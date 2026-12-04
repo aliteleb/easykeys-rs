@@ -31,10 +31,8 @@ impl App {
         store.setting_bool("ProfileSwitching", false).then(|| store.setting_str("ActiveProfile"))
     }
 
+    /// Any window without its own profile, EasyKeys' included, gets Desktop.
     pub fn on_window(&self, w: Window) {
-        if w.pid == std::process::id() {
-            return; // keep the current profile while using EasyKeys itself
-        }
         *self.window.lock().unwrap() = w;
         self.apply();
     }
