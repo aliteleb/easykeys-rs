@@ -38,6 +38,8 @@ struct Bindings {
 
 struct State {
     paused: bool,
+    /// An editor is recording: inputs go to the page, not to bindings or apps.
+    capture: bool,
     pressed: HashSet<Key>,
     bindings: Bindings,
     /// Single keys held right now, with the action they started. The release
@@ -71,6 +73,7 @@ pub fn engine() -> &'static Engine {
         Engine {
             state: Mutex::new(State {
                 paused: false,
+                capture: false,
                 pressed: HashSet::new(),
                 bindings: Bindings::default(),
                 held_actions: HashMap::new(),
@@ -96,6 +99,16 @@ impl Engine {
 
     pub fn active_profile(&self) -> String {
         self.state.lock().unwrap().profile.clone()
+    }
+
+    /// Recording for the editors. Left click still works (to press Stop).
+    pub fn set_capture(&self, on: bool) {
+        let mut st = self.state.lock().unwrap();
+        if on && !st.capture {
+            release_all(&mut st, &self.remap_tx);
+        }
+        st.capture = on;
+        st.pressed.clear();
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -142,6 +155,20 @@ impl Engine {
     /// Called by the hooks for every key/button change. `down` is false for
     /// releases; wheel notches arrive as a single `down`.
     pub fn on_input(&self, key: Key, down: bool) -> Verdict {
+        {
+            let mut st = self.state.lock().unwrap();
+            if st.capture {
+                let repeat = down && !key.is_wheel() && !st.pressed.insert(key.clone());
+                if !down {
+                    st.pressed.remove(&key);
+                }
+                drop(st);
+                if !repeat {
+                    emit(Event::Captured { key: key.clone(), down });
+                }
+                return if key == Key::Mouse("LButton".into()) { Verdict::Pass } else { Verdict::Block };
+            }
+        }
         if key == Key::Kb(PAUSE_VK) {
             if down {
                 let paused = !self.is_paused();

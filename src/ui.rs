@@ -18,8 +18,22 @@ use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuIt
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{WebContext, WebView, WebViewBuilder};
 
-const PAGE: &str = include_str!("../assets/ui/index.html");
+const SHELL: &str = include_str!("../assets/ui/index.html");
+const CSS: &str = include_str!("../assets/ui/style.css");
+const JS: &str = include_str!("../assets/ui/app.js");
+
+/// The page: the shell with its stylesheet and script put in place.
+fn page() -> String {
+    SHELL.replacen("/*CSS*/", CSS, 1).replacen("/*JS*/", JS, 1)
+}
 const BG: (u8, u8, u8) = (0x12, 0x12, 0x12);
+
+static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// The open window, to own dialogs (null when closed).
+pub fn main_hwnd() -> windows::Win32::Foundation::HWND {
+    windows::Win32::Foundation::HWND(MAIN_HWND.load(std::sync::atomic::Ordering::Relaxed) as _)
+}
 
 #[derive(Debug)]
 pub enum UserEvent {
@@ -27,6 +41,7 @@ pub enum UserEvent {
     BuildPage,
     RevealPage,
     Ipc(String),
+    Reply(u64, Value),
     Engine(EngineEvent),
     Menu(String),
     TrayClick,
@@ -98,6 +113,7 @@ pub fn run(start_hidden: bool) -> ! {
                 UserEvent::BuildPage => ui.build_page(),
                 UserEvent::RevealPage => ui.reveal(),
                 UserEvent::Ipc(raw) => ui.on_ipc(&raw),
+                UserEvent::Reply(id, v) => ui.reply(id, v),
                 UserEvent::Engine(ev) => ui.on_engine(ev),
                 UserEvent::Menu(id) => match id.as_str() {
                     "open" => ui.show(target),
@@ -106,6 +122,8 @@ pub fn run(start_hidden: bool) -> ! {
                         ui.close();
                         ui.tray = None;
                         engine().set_paused(true);
+                        crate::hardware::shutdown();
+                        crate::hardware::rgb::set_enabled(false);
                         *flow = ControlFlow::Exit;
                     }
                     _ => {}
@@ -155,6 +173,7 @@ impl Ui {
             .build(target)
             .expect("window");
         set_dark_titlebar(&window);
+        MAIN_HWND.store(window.hwnd() as isize, std::sync::atomic::Ordering::Relaxed);
         window.set_visible(true);
         self.window = Some(window);
         self.revealed = false;
@@ -181,7 +200,7 @@ impl Ui {
                 size: wry::dpi::PhysicalSize::new(1, 1).into(),
             })
             .with_background_color((BG.0, BG.1, BG.2, 255))
-            .with_html(PAGE)
+            .with_html(page())
             .with_devtools(cfg!(debug_assertions))
             .with_ipc_handler(move |req| {
                 let _ = p.send_event(UserEvent::Ipc(req.body().to_string()));
@@ -220,6 +239,8 @@ impl Ui {
 
     /// Closing the window frees it and its WebView2; EasyKeys stays in the tray.
     fn close(&mut self) {
+        MAIN_HWND.store(0, std::sync::atomic::Ordering::Relaxed);
+        crate::engine::engine().set_capture(false);
         self.webview = None;
         self.window = None;
         self.revealed = false;
@@ -238,8 +259,28 @@ impl Ui {
         }
     }
 
+    fn reply(&self, id: u64, v: Value) {
+        if let Some(wv) = &self.webview {
+            let _ = wv.evaluate_script(&format!("window.ek && ek._reply({id}, {v})"));
+        }
+    }
+
     fn on_ipc(&mut self, raw: &str) {
         let Ok(msg) = serde_json::from_str::<Value>(raw) else { return };
+        // Requests with an id get an answer; they run off the UI thread.
+        if let Some(id) = msg["id"].as_u64() {
+            let p = self.proxy.clone();
+            std::thread::spawn(move || {
+                let cmd = msg["cmd"].as_str().unwrap_or("").to_string();
+                let result = crate::api::handle(&cmd, &msg);
+                let v = match result {
+                    Ok(v) => json!({ "ok": v }),
+                    Err(e) => json!({ "error": e }),
+                };
+                let _ = p.send_event(UserEvent::Reply(id, v));
+            });
+            return;
+        }
         match msg["cmd"].as_str() {
             Some("ready") => {
                 self.push_state();
@@ -261,15 +302,28 @@ impl Ui {
         {
             item.set_checked(p);
         }
-        if let EngineEvent::MicMuted(m) = &ev
-            && let Some(wv) = &self.webview
-        {
-            let _ = wv.evaluate_script(&format!("window.ek && ek.toast({})", json!(if *m { "Microphone muted" } else { "Microphone on" })));
-        }
         if let Some(t) = &self.tray {
             let _ = t.set_tooltip(Some(self.tooltip()));
         }
-        self.push_state();
+        let Some(wv) = &self.webview else { return };
+        let event = match &ev {
+            EngineEvent::Captured { key, down } => {
+                let (device, k) = match key {
+                    crate::data::Key::Kb(vk) => ("Keyboard", vk.to_string()),
+                    crate::data::Key::Mouse(n) => ("Mouse", n.clone()),
+                };
+                json!({ "type": "captured", "device": device, "key": k, "down": down })
+            }
+            EngineEvent::MicMuted(m) => json!({ "type": "mic", "muted": m }),
+            EngineEvent::Hardware { name, down } => json!({ "type": "hardware", "name": name, "down": down }),
+            EngineEvent::Learn(v) => json!({ "type": "learn", "data": v }),
+            EngineEvent::DataChanged => json!({ "type": "data" }),
+            EngineEvent::Profile(_) | EngineEvent::Paused(_) => json!({ "type": "status" }),
+        };
+        let _ = wv.evaluate_script(&format!("window.ek && ek.event({event})"));
+        if !matches!(ev, EngineEvent::Captured { .. } | EngineEvent::Hardware { .. } | EngineEvent::Learn(_)) {
+            self.push_state();
+        }
     }
 }
 

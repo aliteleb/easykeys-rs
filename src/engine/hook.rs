@@ -76,6 +76,15 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                 },
                 _ => None,
             };
+            // Side buttons that raw input drives per device are left to it.
+            if let Some((name, _)) = event
+                && name.starts_with("XButton")
+            {
+                let bit = if name == "XButton1" { 1 } else { 2 };
+                if crate::hardware::raw::RAW_BUTTONS.load(std::sync::atomic::Ordering::Relaxed) & bit != 0 && !engine().is_paused() {
+                    return LRESULT(1);
+                }
+            }
             if let Some((name, down)) = event
                 && engine().on_input(Key::Mouse(name.to_string()), down) == Verdict::Block
             {

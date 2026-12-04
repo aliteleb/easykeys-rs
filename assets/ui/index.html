@@ -3,139 +3,28 @@
 <head>
 <meta charset="utf-8">
 <title>Easy Keys</title>
-<style>
-  :root {
-    --bg: #121212; --panel: #1d1d1d; --panel-2: #252525; --line: #2e2e2e;
-    --text: #e6e6e6; --muted: #8a8a8a; --accent: #0099ff; --ok: #3ccf6e; --warn: #f0a030;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
-  .app { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
-  nav { background: var(--panel); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; }
-  .brand { font-size: 18px; font-weight: 650; padding: 0 10px 18px; letter-spacing: .2px; }
-  .brand span { color: var(--accent); }
-  nav button { all: unset; cursor: default; padding: 9px 12px; border-radius: 8px; color: var(--muted); }
-  nav button.on { background: var(--panel-2); color: var(--text); }
-  nav button:disabled { opacity: .45; }
-  nav .soon { font-size: 11px; color: var(--muted); margin-left: 6px; }
-  main { padding: 28px 34px; overflow: auto; }
-  h1 { font-size: 22px; font-weight: 600; margin: 0 0 20px; }
-  .row { display: flex; gap: 16px; flex-wrap: wrap; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
-  .status { flex: 1 1 320px; display: flex; align-items: center; gap: 16px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px #3ccf6e22; flex: none; }
-  .paused .dot { background: var(--warn); box-shadow: 0 0 0 4px #f0a03022; }
-  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
-  .big { font-size: 18px; font-weight: 600; }
-  .grow { flex: 1; }
-  .switch { position: relative; width: 44px; height: 24px; border-radius: 12px; background: #3a3a3a; flex: none; transition: background .15s; }
-  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #ddd; transition: left .15s; }
-  .switch.on { background: var(--accent); }
-  .switch.on::after { left: 23px; }
-  h2 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 28px 0 12px; display: flex; align-items: center; gap: 12px; }
-  .list { display: grid; gap: 8px; }
-  .profile { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .profile.active { border-color: var(--accent); }
-  .swatch { width: 10px; height: 34px; border-radius: 4px; flex: none; }
-  .pname { font-weight: 600; }
-  .papp { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
-  .tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--panel-2); color: var(--muted); }
-  .tag.live { background: #0099ff22; color: var(--accent); }
-  .btn { all: unset; padding: 6px 12px; border-radius: 7px; background: var(--panel-2); color: var(--text); font-size: 12px; }
-  .btn:hover { background: #303030; }
-  .btn.primary { background: var(--accent); color: #fff; }
-  .hint { color: var(--muted); font-size: 12px; margin-top: 26px; }
-  kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 12px Consolas, monospace; }
-  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; background: #2a2a2a; border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; transition: all .2s; }
-  #toast.show { opacity: 1; transform: translateX(-50%); }
-</style>
+<style>/*CSS*/</style>
 </head>
 <body>
 <div class="app">
-  <nav>
-    <div class="brand">Easy <span>Keys</span></div>
-    <button class="on">Home</button>
-    <button disabled>Profiles<span class="soon">soon</span></button>
-    <button disabled>Macros<span class="soon">soon</span></button>
-    <button disabled>Hardware<span class="soon">soon</span></button>
-    <button disabled>Settings<span class="soon">soon</span></button>
-  </nav>
-  <main>
-    <h1>Home</h1>
-    <div class="row">
-      <div class="card status" id="status">
-        <div class="dot"></div>
-        <div class="grow">
-          <div class="label" id="state">Running</div>
-          <div class="big" id="active">—</div>
-        </div>
-        <div class="label">Active</div>
-        <div class="switch on" id="run" title="Pause or resume (Insert)"></div>
+  <nav id="nav">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M19,10H17V8H19M19,13H17V11H19M16,10H14V8H16M16,13H14V11H16M16,17H8V15H16M7,10H5V8H7M7,13H5V11H7M8,11H10V13H8M8,8H10V10H8M11,11H13V13H11M11,8H13V10H11M20,5H4C2.89,5 2,5.89 2,7V17A2,2 0 0,0 4,19H20A2,2 0 0,0 22,17V7C22,5.89 21.1,5 20,5Z"/></svg></div>
+      <div><b>Easy Keys</b><small id="ver"></small></div>
+    </div>
+    <div id="navItems"></div>
+    <div class="nav-spacer"></div>
+    <div class="nav-status" id="navStatus" title="Pause or resume (Insert)">
+      <div class="pulse"></div>
+      <div class="grow">
+        <div class="t" id="navState">Running</div>
+        <div class="v" id="navProfile">—</div>
       </div>
     </div>
-
-    <h2>
-      Profiles
-      <span class="grow"></span>
-      <span class="label" id="modeLabel">Switches with the app in front</span>
-      <div class="switch" id="auto" title="Switch profiles automatically"></div>
-    </h2>
-    <div class="list" id="profiles"></div>
-
-    <p class="hint">Press <kbd>Insert</kbd> anywhere to pause or resume Easy Keys. Closing this window keeps Easy Keys running in the tray.</p>
-  </main>
+  </nav>
+  <main id="main"></main>
 </div>
-<div id="toast"></div>
-<script>
-  const $ = (id) => document.getElementById(id);
-  const send = (msg) => window.ipc.postMessage(JSON.stringify(msg));
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let state = null;
-
-  window.ek = {
-    update(s) {
-      state = s;
-      $("status").classList.toggle("paused", s.paused);
-      $("state").textContent = s.paused ? "Paused" : "Running";
-      $("active").textContent = s.active || "—";
-      $("run").classList.toggle("on", !s.paused);
-      $("auto").classList.toggle("on", !s.pinned);
-      $("modeLabel").textContent = s.pinned ? "Pinned to " + s.pinned : "Switches with the app in front";
-      $("profiles").innerHTML = s.profiles.map((p) => {
-        const live = p.name === s.active;
-        const pinned = p.name === s.pinned;
-        return `<div class="profile ${live ? "active" : ""}">
-          <div class="swatch" style="background:${esc(p.color) || "#555"}"></div>
-          <div class="grow">
-            <div class="pname">${esc(p.name)}</div>
-            <div class="papp">${p.builtin ? "Used when no app profile matches" : esc(p.app)}</div>
-          </div>
-          ${live ? '<span class="tag live">Active</span>' : ""}
-          <span class="tag">${p.bindings} binding${p.bindings === 1 ? "" : "s"}</span>
-          <button class="btn ${pinned ? "primary" : ""}" data-pin="${esc(p.name)}">${pinned ? "Pinned" : "Pin"}</button>
-        </div>`;
-      }).join("");
-    },
-    toast(text) {
-      const t = $("toast");
-      t.textContent = text;
-      t.classList.add("show");
-      clearTimeout(t._h);
-      t._h = setTimeout(() => t.classList.remove("show"), 1800);
-    },
-  };
-
-  $("run").onclick = () => send({ cmd: "pause", value: !state.paused });
-  $("auto").onclick = () => send({ cmd: "pin", name: state.pinned ? null : state.active });
-  $("profiles").onclick = (e) => {
-    const b = e.target.closest("[data-pin]");
-    if (!b) return;
-    const name = b.dataset.pin;
-    send({ cmd: "pin", name: state.pinned === name ? null : name });
-  };
-  document.addEventListener("contextmenu", (e) => e.preventDefault());
-  send({ cmd: "ready" });
-</script>
+<div id="toasts"></div>
+<script>/*JS*/</script>
 </body>
 </html>

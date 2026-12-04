@@ -48,6 +48,8 @@ impl Step {
         };
         match part(0) {
             "Keyboard" => Some(Step::Key { vk: part(1).parse().ok()?, down: down(part(2))? }),
+            // The C# app wrote wheel notches as `Mouse; Wheel; Up;`.
+            "Mouse" if part(1) == "Wheel" => Some(Step::Mouse { button: format!("Wheel{}", part(2)), down: true }),
             "Mouse" => Some(Step::Mouse { button: part(1).to_string(), down: down(part(2))? }),
             "MouseMovement" => {
                 let (x, y) = part(2).split_once(',')?;

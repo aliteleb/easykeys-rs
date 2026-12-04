@@ -119,7 +119,7 @@ fn current() -> Option<Window> {
     Some(Window { path, title, pid })
 }
 
-fn window_title(hwnd: HWND) -> String {
+pub fn window_title(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         if len <= 0 {

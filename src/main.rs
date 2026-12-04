@@ -1,18 +1,42 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Easy Keys: keyboard and mouse remapping, macros and per-app profiles.
 
+mod api;
 mod app;
 mod data;
 mod engine;
 mod events;
+mod hardware;
 mod log;
 mod mic;
+mod overlay;
 mod single_instance;
+mod startup;
+mod sysinfo;
 mod ui;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
+
+    // `--hid`: list HID collections (diagnostics).
+    if has("--hid") {
+        for i in hardware::hid::list() {
+            println!("{:04X}:{:04X} page {:04X} usage {:04X} in {} out {} feat {}  {}", i.vid, i.pid, i.usage_page, i.usage, i.input_len, i.output_len, i.feature_len, hardware::hid::product(&i.path));
+        }
+        return;
+    }
+
+    // `--decrypt <file>`: print a data.db as plain JSON (diagnostics).
+    if let Some(i) = args.iter().position(|a| a == "--decrypt") {
+        let path = args.get(i + 1).map(std::path::PathBuf::from).unwrap_or_else(data::data_path);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        match data::crypto::decrypt(&text) {
+            Ok(plain) => println!("{plain}"),
+            Err(e) => println!("cannot read {}: {e}", path.display()),
+        }
+        return;
+    }
 
     // `--check-data <file>`: read a data.db and print what it holds (diagnostics).
     if let Some(i) = args.iter().position(|a| a == "--check-data") {
@@ -47,6 +71,13 @@ fn main() {
         return;
     }
 
+    // "Run as administrator": start again elevated (unless declined).
+    let path = data::data_path();
+    let store = data::Store::load(&path);
+    if store.setting_bool("RunAsadministrator", false) && !startup::is_elevated() && !has("--no-elevate") && startup::relaunch_elevated() {
+        return;
+    }
+
     let _guard = match single_instance::acquire() {
         single_instance::Role::Primary(g) => g,
         single_instance::Role::HandedOff => return,
@@ -54,12 +85,62 @@ fn main() {
 
     std::panic::set_hook(Box::new(|info| crate::log::warn(&format!("panic: {info}"))));
 
-    let path = data::data_path();
-    log::info(&format!("starting, data at {}", path.display()));
-    app::init(data::Store::load(&path));
+    log::info(&format!("starting, data at {}{}", path.display(), if startup::is_elevated() { " (administrator)" } else { "" }));
+    app::init(store);
 
     engine::hook::start();
     engine::foreground::start(|w| app::app().on_window(w));
+    apply_startup_settings();
 
     ui::run(has("--startup"));
+}
+
+fn setting(key: &str, default: bool) -> bool {
+    app::app().store.lock().unwrap().setting_bool(key, default)
+}
+
+/// What the saved settings turn on at start.
+/// Runs on its own thread: the audio code sets up COM for many threads, and
+/// the main thread must stay free for the window's single-threaded COM.
+fn apply_startup_settings() {
+    std::thread::spawn(|| {
+        mic::set_lock(setting("LockMicState", true));
+        if setting("MicRgbSync", false) && !hardware::rgb::set_enabled(true) {
+            log::warn("Mic RGB sync is on but no MSI Mystic Light controller was found");
+        }
+        overlay::start();
+        hardware::start();
+    });
+}
+
+/// A setting changed from the page: apply what it affects right away.
+/// Returns a message for the user when it couldn't be applied.
+pub fn settings_changed(key: &str) -> Option<String> {
+    match key {
+        "ProfileSwitching" | "ActiveProfile" => app::app().apply(),
+        "LockMicState" => mic::set_lock(setting(key, true)),
+        "MicRgbSync" => {
+            let on = setting(key, false);
+            if !hardware::rgb::set_enabled(on) {
+                let _ = api::edit(|doc| {
+                    doc["Settings"]["MicRgbSync"] = serde_json::json!(false);
+                    Ok(())
+                });
+                return Some("No MSI Mystic Light RGB controller was found.".into());
+            }
+        }
+        "StartEasyKeysOnSystemStartup" | "RunAsadministrator" => {
+            let (start, admin) = (setting("StartEasyKeysOnSystemStartup", false), setting("RunAsadministrator", false));
+            if let Err(problem) = startup::sync(start, admin) {
+                let _ = api::edit(|doc| {
+                    doc["Settings"][key] = serde_json::json!(!setting(key, false));
+                    Ok(())
+                });
+                return Some(problem);
+            }
+        }
+        "ShowMicOverlay" | "ShowAppStatus" | "ShowMicToast" | "ShowMicScreenBorder" | "IndicatorPosition" => overlay::refresh(),
+        _ => {}
+    }
+    None
 }

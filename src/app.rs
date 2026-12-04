@@ -34,6 +34,7 @@ impl App {
     /// Any window without its own profile, EasyKeys' included, gets Desktop.
     pub fn on_window(&self, w: Window) {
         *self.window.lock().unwrap() = w;
+        crate::overlay::foreground_changed();
         self.activate(false);
     }
 
