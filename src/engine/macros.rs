@@ -1,0 +1,155 @@
+//! Running macros. Each bound macro gets its own worker thread, so a long or
+//! looping macro never delays key remaps or other macros.
+
+use crate::data::{Macro, MacroKind, Step};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub struct Runner {
+    kind: MacroKind,
+    held: Arc<AtomicBool>,
+    /// Toggle macros: whether the loop is on.
+    looping: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    tx: Sender<()>,
+}
+
+impl Runner {
+    pub fn start(m: Macro) -> Arc<Runner> {
+        let (tx, rx) = channel::<()>();
+        let held = Arc::new(AtomicBool::new(false));
+        let looping = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), stop: stop.clone(), tx });
+        let name = format!("macro {}", m.name);
+        let _ = std::thread::Builder::new().name(name).spawn(move || {
+            for () in rx {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                match m.kind {
+                    MacroKind::NoRepeat | MacroKind::RepeatTimes => run(&m.on_press, &stop),
+                    MacroKind::Repeat => {
+                        while held.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                            run_loop_body(&m.on_press, &stop);
+                        }
+                    }
+                    MacroKind::Toggle => {
+                        while looping.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                            run_loop_body(&m.on_press, &stop);
+                        }
+                    }
+                    MacroKind::Advanced => {
+                        run(&m.on_press, &stop);
+                        while held.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                            run_loop_body(&m.while_holding, &stop);
+                        }
+                        run(&m.on_release, &stop);
+                    }
+                }
+            }
+        });
+        runner
+    }
+
+    /// The trigger went down (`repeat`: keyboard auto-repeat) or up.
+    pub fn trigger(&self, down: bool, repeat: bool) {
+        if repeat {
+            return;
+        }
+        self.held.store(down, Ordering::Relaxed);
+        if !down {
+            return;
+        }
+        if self.kind == MacroKind::Toggle {
+            let was = self.looping.fetch_xor(true, Ordering::Relaxed);
+            if was {
+                return; // this press turned it off
+            }
+        }
+        let _ = self.tx.send(());
+    }
+
+    /// A one-shot press and release (mouse wheel notches).
+    pub fn tap(&self) {
+        self.trigger(true, false);
+        if self.kind != MacroKind::Advanced {
+            self.trigger(false, false);
+        } else {
+            // Let the press steps start before releasing.
+            std::thread::sleep(Duration::from_millis(15));
+            self.trigger(false, false);
+        }
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.held.store(false, Ordering::Relaxed);
+        self.looping.store(false, Ordering::Relaxed);
+        let _ = self.tx.send(());
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// A loop body that might be empty: avoid spinning the CPU.
+fn run_loop_body(steps: &[Step], stop: &AtomicBool) {
+    if steps.is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    } else {
+        run(steps, stop);
+    }
+}
+
+pub fn run(steps: &[Step], stop: &AtomicBool) {
+    for step in steps {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        perform(step, stop);
+    }
+}
+
+fn perform(step: &Step, stop: &AtomicBool) {
+    match step {
+        Step::Key { vk, down } => super::input::key(*vk, *down),
+        Step::Mouse { button, down } => {
+            super::input::mouse_button(button, *down);
+        }
+        Step::Move { relative, x, y } => super::input::move_mouse(*relative, *x, *y),
+        Step::Sleep(ms) => sleep_unless_stopped(*ms, stop),
+        Step::LaunchApp { path, args } => launch(path, args),
+        Step::MuteMic => {
+            let muted = crate::mic::toggle_mute();
+            crate::events::emit(crate::events::Event::MicMuted(muted));
+        }
+    }
+}
+
+fn sleep_unless_stopped(ms: u64, stop: &AtomicBool) {
+    let end = Instant::now() + Duration::from_millis(ms);
+    loop {
+        let now = Instant::now();
+        if now >= end || stop.load(Ordering::Relaxed) {
+            return;
+        }
+        std::thread::sleep((end - now).min(Duration::from_millis(50)));
+    }
+}
+
+fn launch(path: &str, args: &str) {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR};
+    let file = HSTRING::from(path);
+    let params = HSTRING::from(args);
+    unsafe {
+        ShellExecuteW(None, &HSTRING::from("open"), &file, if args.is_empty() { PCWSTR::null() } else { PCWSTR(params.as_ptr()) }, PCWSTR::null(), SW_SHOWNORMAL);
+    }
+}
