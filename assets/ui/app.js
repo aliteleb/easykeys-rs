@@ -1,4 +1,10 @@
 "use strict";
+// Show script errors instead of leaving a blank window.
+window.addEventListener("error", (e) => {
+  const m = document.getElementById("main");
+  if (m && !m.firstChild) m.innerHTML = `<div style="padding:30px;color:#ff8a8a;font:13px Consolas,monospace;white-space:pre-wrap">${String(e.message)}
+${e.filename || ""}:${e.lineno || ""}</div>`;
+});
 /* Easy Keys UI. Talks to Rust through window.ipc (requests with ids, answered
    via ek._reply) and gets pushed state through ek.update / ek.event. */
 
@@ -975,8 +981,13 @@ function newMacroModal(forProfile) {
 }
 
 // ------------------------------------------------------------------ macro editor
-const STD = { on: localStorage.getItem("ek.std") !== "0", ms: +(localStorage.getItem("ek.stdms") || 25) };
-const saveStd = () => { localStorage.setItem("ek.std", STD.on ? "1" : "0"); localStorage.setItem("ek.stdms", String(STD.ms)); };
+// The page is loaded from memory, where localStorage may be unavailable.
+const store = {
+  get(k) { try { return window.localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch {} },
+};
+const STD = { on: store.get("ek.std") !== "0", ms: +(store.get("ek.stdms") || 25) };
+const saveStd = () => { store.set("ek.std", STD.on ? "1" : "0"); store.set("ek.stdms", String(STD.ms)); };
 const SECTIONS = [["OnPress", "On press"], ["WhileHolding", "While holding"], ["OnRelease", "On release"]];
 
 /** Display tokens for a section: with standard delays on, sleeps hide and Down/Up pairs merge. */
