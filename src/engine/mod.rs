@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Insert pauses and resumes EasyKeys, as in the C# version.
 pub const PAUSE_VK: u16 = 0x2D;
 
+#[derive(Clone)]
 enum Action {
     Key(Key),
     Macro(Arc<Runner>),
@@ -39,7 +40,11 @@ struct State {
     paused: bool,
     pressed: HashSet<Key>,
     bindings: Bindings,
-    /// Remap targets currently held down, released on a profile change.
+    /// Single keys held right now, with the action they started. The release
+    /// goes to that same action even if the profile changed in between (the
+    /// Alt+Tab switcher coming to the front must not leave Alt held).
+    held_actions: HashMap<Key, Action>,
+    /// Combo remap targets currently held down.
     held_targets: HashSet<Key>,
     profile: String,
 }
@@ -68,6 +73,7 @@ pub fn engine() -> &'static Engine {
                 paused: false,
                 pressed: HashSet::new(),
                 bindings: Bindings::default(),
+                held_actions: HashMap::new(),
                 held_targets: HashSet::new(),
                 profile: String::new(),
             }),
@@ -108,17 +114,23 @@ impl Engine {
 
     /// Makes `system` + `profile` the active bindings (the app profile wins
     /// where both bind the same key).
-    pub fn activate(&self, model: &Model, system: Option<&Profile>, profile: Option<&Profile>) {
+    /// Unless `force`, re-activating the profile that is already active does
+    /// nothing (window changes inside one profile keep everything as it is).
+    pub fn activate(&self, model: &Model, system: Option<&Profile>, profile: Option<&Profile>, force: bool) {
+        let name = profile.or(system).map(|p| p.name.clone()).unwrap_or_default();
+        if !force && self.state.lock().unwrap().profile == name {
+            return;
+        }
         let mut b = Bindings::default();
         for p in system.into_iter().chain(profile) {
             for c in &p.configs {
                 add_binding(&mut b, model, c);
             }
         }
-        let name = profile.or(system).map(|p| p.name.clone()).unwrap_or_default();
         let mut st = self.state.lock().unwrap();
-        release_all(&mut st, &self.remap_tx);
-        st.bindings = b; // old macro runners stop as they drop
+        // Held single keys keep their action until released; only combos reset.
+        release_combos(&mut st, &self.remap_tx);
+        st.bindings = b; // old macro runners finish (and run their release steps) as they drop
         let changed = st.profile != name;
         st.profile = name.clone();
         drop(st);
@@ -143,31 +155,43 @@ impl Engine {
         }
         let wheel = key.is_wheel();
         let repeat = down && !wheel && !st.pressed.insert(key.clone());
-        if !down {
-            st.pressed.remove(&key);
+        if !down && !st.pressed.remove(&key) {
+            // A release whose press we never saw (it went to an elevated window,
+            // or came while paused): the app got the press, so it must get the
+            // release too, or the key stays stuck down there.
+            return Verdict::Pass;
         }
 
         let mut verdict = Verdict::Pass;
         let st = &mut *st;
-        match st.bindings.single.get(&key) {
+        // The action for this key: the current binding when it goes down, and
+        // whatever it started with while it's held and when it comes up.
+        let action = if wheel {
+            st.bindings.single.get(&key).cloned()
+        } else if down && !repeat {
+            let a = st.bindings.single.get(&key).cloned();
+            if let Some(a) = &a {
+                st.held_actions.insert(key.clone(), a.clone());
+            }
+            a
+        } else if down {
+            st.held_actions.get(&key).cloned()
+        } else {
+            st.held_actions.remove(&key)
+        };
+        match action {
             Some(Action::Key(target)) => {
                 if wheel {
                     let _ = self.remap_tx.send((target.clone(), true));
-                    let _ = self.remap_tx.send((target.clone(), false));
+                    let _ = self.remap_tx.send((target, false));
                 } else {
-                    if down {
-                        st.held_targets.insert(target.clone());
-                    } else {
-                        st.held_targets.remove(target);
-                    }
-                    let _ = self.remap_tx.send((target.clone(), down));
+                    let _ = self.remap_tx.send((target, down));
                 }
                 verdict = Verdict::Block;
             }
             Some(Action::Macro(runner)) => {
                 if wheel {
-                    let r = runner.clone();
-                    std::thread::spawn(move || r.tap());
+                    std::thread::spawn(move || runner.tap());
                 } else {
                     runner.trigger(down, repeat);
                 }
@@ -221,7 +245,20 @@ impl Engine {
     }
 }
 
+/// Pausing: let go of everything EasyKeys is holding.
 fn release_all(st: &mut State, tx: &Sender<(Key, bool)>) {
+    for (_, action) in st.held_actions.drain() {
+        match action {
+            Action::Key(t) => {
+                let _ = tx.send((t, false));
+            }
+            Action::Macro(r) => r.trigger(false, false),
+        }
+    }
+    release_combos(st, tx);
+}
+
+fn release_combos(st: &mut State, tx: &Sender<(Key, bool)>) {
     for t in st.held_targets.drain() {
         let _ = tx.send((t, false));
     }

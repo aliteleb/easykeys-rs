@@ -25,10 +25,18 @@ fn main() {
                 println!("profiles: {}", model.profiles.len());
                 for p in &model.profiles {
                     println!("  {} ({:?}) bindings={}", p.name, p.detection, p.configs.len());
+                    if has("--verbose") {
+                        for c in &p.configs {
+                            println!("      {c:?}");
+                        }
+                    }
                 }
                 println!("macros: {}", model.macros.len());
                 for m in &model.macros {
                     println!("  {} {:?} press={} hold={} release={}", m.name, m.kind, m.on_press.len(), m.while_holding.len(), m.on_release.len());
+                    if has("--verbose") {
+                        println!("      press: {:?}\n      hold: {:?}\n      release: {:?}", m.on_press, m.while_holding, m.on_release);
+                    }
                 }
                 // Re-encrypting must give back the same text the C# version wrote.
                 let again = data::crypto::encrypt(&plain);

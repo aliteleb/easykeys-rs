@@ -12,7 +12,6 @@ pub struct Runner {
     held: Arc<AtomicBool>,
     /// Toggle macros: whether the loop is on.
     looping: Arc<AtomicBool>,
-    stop: Arc<AtomicBool>,
     tx: Sender<()>,
 }
 
@@ -22,7 +21,7 @@ impl Runner {
         let held = Arc::new(AtomicBool::new(false));
         let looping = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), stop: stop.clone(), tx });
+        let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), tx });
         let name = format!("macro {}", m.name);
         let _ = std::thread::Builder::new().name(name).spawn(move || {
             for () in rx {
@@ -84,17 +83,16 @@ impl Runner {
         }
     }
 
-    pub fn stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-        self.held.store(false, Ordering::Relaxed);
-        self.looping.store(false, Ordering::Relaxed);
-        let _ = self.tx.send(());
-    }
 }
 
+/// A runner that is no longer bound (profile change, reload) winds down the
+/// way a release would: loops end, and Advanced macros still run their
+/// release steps, so nothing it pressed stays held. Its thread ends once the
+/// work already queued is done.
 impl Drop for Runner {
     fn drop(&mut self) {
-        self.stop();
+        self.held.store(false, Ordering::Relaxed);
+        self.looping.store(false, Ordering::Relaxed);
     }
 }
 

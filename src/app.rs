@@ -34,11 +34,17 @@ impl App {
     /// Any window without its own profile, EasyKeys' included, gets Desktop.
     pub fn on_window(&self, w: Window) {
         *self.window.lock().unwrap() = w;
-        self.apply();
+        self.activate(false);
     }
 
-    /// Activates the right profile for the current state.
+    /// Re-activates the right profile, rebuilding its bindings.
     pub fn apply(&self) {
+        self.activate(true);
+    }
+
+    /// Activates the right profile for the current state; unless `force`,
+    /// staying in the same profile changes nothing.
+    fn activate(&self, force: bool) {
         let model = self.model.lock().unwrap();
         let pinned = self.pinned();
         let w = self.window.lock().unwrap().clone();
@@ -46,7 +52,13 @@ impl App {
             Some(name) => model.named(name).or(model.desktop()),
             None => model.match_app(&w.path, &w.title).or(model.desktop()),
         };
-        engine().activate(&model, model.system(), profile.filter(|p| p.name != "System"));
+        crate::log::info(&format!(
+            "window '{}' ({}) -> profile {}",
+            w.title,
+            w.path,
+            profile.map(|p| p.name.as_str()).unwrap_or("(none)")
+        ));
+        engine().activate(&model, model.system(), profile.filter(|p| p.name != "System"), force);
     }
 
     pub fn pin(&self, name: Option<String>) {
