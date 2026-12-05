@@ -316,10 +316,20 @@ pub fn start() {
                 }
                 if woke {
                     // It answers once it has settled.
-                    std::thread::sleep(Duration::from_millis(600));
+                    std::thread::sleep(Duration::from_millis(800));
+                }
+                let learning = LEARN.lock().unwrap().is_some();
+                // A mouse switched on or awake again: set everything up from
+                // the start, the same as when its receiver is plugged in (a
+                // part-way fix left some buttons on the mouse's own job).
+                if woke && !learning {
+                    crate::log::info("Logitech: a mouse connected, setting it up again");
+                    release_held();
+                    start();
+                    return;
                 }
                 // While learning, only keep the buttons coming here.
-                if LEARN.lock().unwrap().is_some() {
+                if learning {
                     if let Some(leases) = MANAGER.lock().unwrap().as_ref().map(|m| m.leases.clone()) {
                         for l in leases.lock().unwrap().iter_mut() {
                             l.maintain();
