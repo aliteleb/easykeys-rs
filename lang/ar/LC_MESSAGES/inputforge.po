@@ -2615,3 +2615,6 @@ msgstr "‏Share"
 
 msgid "PS button"
 msgstr "‏زر PS"
+
+msgid "Turns MSI Mystic Light green while the mic is on, and off while it's muted."
+msgstr "‏يجعل إضاءة MSI Mystic Light خضراء ما دام الميكروفون يعمل، ويطفئها عند كتمه."

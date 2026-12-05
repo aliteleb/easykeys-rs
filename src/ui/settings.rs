@@ -17,7 +17,7 @@ const GENERAL: [Item; 2] = [
 ];
 const MIC: [Item; 2] = [
     ("LockMicState", "lock", crate::i18n::mark("Lock the microphone state"), crate::i18n::mark("Keeps the microphone muted or unmuted the way you set it, even if another app changes it.")),
-    ("MicRgbSync", "rgb", crate::i18n::mark("Mic light on the motherboard"), crate::i18n::mark("Turns MSI Mystic Light red while muted and makes it pulse green with your voice.")),
+    ("MicRgbSync", "rgb", crate::i18n::mark("Mic light on the motherboard"), crate::i18n::mark("Turns MSI Mystic Light green while the mic is on, and off while it's muted.")),
 ];
 /// On the Tools page, under the microphone.
 const MIC_IND: [Item; 3] = [

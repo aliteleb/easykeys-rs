@@ -1,5 +1,5 @@
-//! Case RGB follows the microphone (setting MicRgbSync): solid red while muted,
-//! green that glows with the voice while on. MSI Mystic Light 185-byte
+//! Case RGB follows the microphone (setting MicRgbSync): green while it's on,
+//! dark while muted. MSI Mystic Light 185-byte
 //! protocol; the board's own lighting comes back when this is turned off.
 
 use super::hid::{self, Device};
@@ -76,20 +76,12 @@ pub fn set_enabled(on: bool) -> bool {
     let thread = std::thread::Builder::new()
         .name("mic rgb".into())
         .spawn(move || {
-            let mut smooth = 0f32;
             let mut last: Option<(u8, u8)> = None;
             let mut sent = Instant::now();
             while !s.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(25));
                 let live = *level.lock().unwrap();
-                let (r, g) = if live.muted {
-                    smooth = 0.0;
-                    (255u8, 0u8)
-                } else {
-                    let target = (live.peak * 1.6).clamp(0.0, 1.0).sqrt();
-                    smooth += (target - smooth) * if target > smooth { 0.75 } else { 0.12 };
-                    (0, ((25.0 + smooth * 230.0) as u32 & !3).min(255) as u8)
-                };
+                let (r, g) = if live.muted { (0u8, 0u8) } else { (0, 255) };
                 if last != Some((r, g)) || sent.elapsed() >= Duration::from_secs(2) {
                     if board.dev.set_feature(&packet(&board.original, r, g, 0)) {
                         last = Some((r, g));

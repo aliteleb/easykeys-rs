@@ -101,10 +101,15 @@ pub fn newer(a: &str, b: &str) -> bool {
 
 /// The latest release, if it's newer than this version.
 pub fn check() -> Result<Option<Release>, String> {
+    check_from(env!("CARGO_PKG_VERSION"))
+}
+
+/// The latest release, if it's newer than `current`.
+pub fn check_from(current: &str) -> Result<Option<Release>, String> {
     let body = get(LATEST)?;
     let v: Value = serde_json::from_slice(&body).map_err(|_| crate::i18n::tr("GitHub's answer couldn't be read"))?;
     let tag = v["tag_name"].as_str().unwrap_or("").to_string();
-    if tag.is_empty() || !newer(&tag, env!("CARGO_PKG_VERSION")) {
+    if tag.is_empty() || !newer(&tag, current) {
         return Ok(None);
     }
     let setup = v["assets"].as_array().into_iter().flatten().find(|a| {
@@ -137,6 +142,19 @@ pub fn install(r: &Release) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    /// `cargo test finds_release -- --ignored --nocapture`: what a copy at
+    /// version 0.2.0 sees on GitHub now.
+    #[test]
+    #[ignore]
+    fn finds_release() {
+        let r = super::check_from("0.2.0").expect("GitHub answers");
+        match r {
+            Some(r) => println!("found {} -> {}", r.version, r.setup_url),
+            None => println!("nothing newer than 0.2.0"),
+        }
+        println!("this build ({}) sees: {:?}", env!("CARGO_PKG_VERSION"), super::check().map(|r| r.map(|r| r.version)));
+    }
+
     #[test]
     fn versions() {
         assert!(super::newer("v0.2.0", "0.1.9"));

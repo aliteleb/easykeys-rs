@@ -657,9 +657,6 @@ impl Snip {
                 if let Some(r) = to {
                     self.sel = Some(r);
                     self.annot_dirty = true;
-                    if self.tool == Tool::Select && !self.ocr_only {
-                        self.tool = Tool::Arrow;
-                    }
                 }
             }
             Act::Tool(t) => self.tool = t,
@@ -882,10 +879,7 @@ impl Snip {
                     self.finish(Finish::Text);
                     return;
                 }
-                if self.sel.is_some() && self.tool == Tool::Select && !self.ocr_only {
-                    // Ready to draw straight away.
-                    self.tool = Tool::Arrow;
-                }
+                // The area stays on Move & resize: drag it, or pick a tool to draw.
             }
             Drag::Draw => {
                 if let Some(sh) = self.shapes.last()
