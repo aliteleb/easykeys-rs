@@ -15,6 +15,8 @@ pub struct Release {
     pub version: String,
     pub notes: String,
     pub setup_url: String,
+    /// Its size in bytes (0 when GitHub didn't say).
+    pub setup_size: u64,
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -40,6 +42,12 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
 /// The same, telling `progress` (got, total) as it downloads; total is 0
 /// when the server doesn't say.
 pub fn get_with(url: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+    fetch(url, None, progress)
+}
+
+/// GET, of the bytes `from..=to` only when `range` is given (the answer must
+/// then be 206, a part).
+fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
     let fail = |what: &str| crate::trf!("{} failed ({})", crate::i18n::tr(what), windows::core::Error::from_thread().message());
     let w = wide(url);
     let mut host = vec![0u16; 256];
@@ -69,7 +77,11 @@ pub fn get_with(url: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>
         if req.0.is_null() {
             return Err(fail(crate::i18n::mark("Connecting")));
         }
-        let headers: Vec<u16> = "Accept: application/vnd.github+json, application/octet-stream\r\n".encode_utf16().collect();
+        let mut headers = String::from("Accept: application/vnd.github+json, application/octet-stream\r\n");
+        if let Some((from, to)) = range {
+            headers.push_str(&format!("Range: bytes={from}-{to}\r\n"));
+        }
+        let headers: Vec<u16> = headers.encode_utf16().collect();
         WinHttpSendRequest(req.0, Some(&headers), None, 0, 0, 0).map_err(|_| fail(crate::i18n::mark("Connecting")))?;
         WinHttpReceiveResponse(req.0, std::ptr::null_mut()).map_err(|_| fail(crate::i18n::mark("Waiting for the answer")))?;
         let mut status = 0u32;
@@ -94,7 +106,8 @@ pub fn get_with(url: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>
             body.truncate(start + read as usize);
             progress(body.len() as u64, total as u64);
         }
-        if status != 200 {
+        let want = if range.is_some() { 206 } else { 200 };
+        if status != want {
             return Err(crate::trf!("GitHub answered {}", status));
         }
         Ok(body)
@@ -130,15 +143,20 @@ pub fn check_from(current: &str) -> Result<Option<Release>, String> {
     let Some(setup) = setup else { return Ok(None) };
     Ok(Some(Release {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
-        notes: v["body"].as_str().unwrap_or("").replace("**", "").replace('\r', "").chars().take(900).collect(),
+        notes: notes_for(v["body"].as_str().unwrap_or(""), crate::i18n::is_arabic()),
         setup_url: setup["browser_download_url"].as_str().unwrap_or("").to_string(),
+        setup_size: setup["size"].as_u64().unwrap_or(0),
     }))
 }
 
 /// Downloads the setup (telling `progress` how far) and starts it; it
 /// installs and starts the new version once this copy has closed.
 pub fn install(r: &Release, progress: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
-    let data = get_with(&r.setup_url, progress)?;
+    let data = match download_parts(&r.setup_url, r.setup_size, progress) {
+        Some(d) => d,
+        // One connection, if the parts didn't work out.
+        None => get_with(&r.setup_url, progress)?,
+    };
     if data.len() < 100_000 || &data[..2] != b"MZ" {
         return Err(crate::i18n::tr("The download isn't a program. Try again later."));
     }
@@ -149,6 +167,55 @@ pub fn install(r: &Release, progress: &mut dyn FnMut(u64, u64)) -> Result<(), St
     crate::log::info(&format!("installing update {}", r.version));
     std::process::Command::new(&exe).arg("--auto").spawn().map_err(|e| crate::trf!("Starting the update failed: {}", e))?;
     Ok(())
+}
+
+/// Connections used at once for the update: faster where one is held back.
+const PARTS: u64 = 8;
+
+/// The file in `PARTS` pieces downloaded side by side; None if a piece
+/// failed or the size isn't known (then it's fetched in one go).
+fn download_parts(url: &str, size: u64, progress: &mut dyn FnMut(u64, u64)) -> Option<Vec<u8>> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    if size < 1_000_000 {
+        return None;
+    }
+    let got = Arc::new(AtomicU64::new(0));
+    let failed = Arc::new(AtomicBool::new(false));
+    let step = size.div_ceil(PARTS);
+    let workers: Vec<_> = (0..PARTS)
+        .map(|i| {
+            let (from, to) = (i * step, ((i + 1) * step).min(size) - 1);
+            let (url, got, failed) = (url.to_string(), got.clone(), failed.clone());
+            std::thread::spawn(move || {
+                let mut last = 0u64;
+                let r = fetch(&url, Some((from, to)), &mut |n, _| {
+                    got.fetch_add(n - last, Ordering::Relaxed);
+                    last = n;
+                });
+                match r {
+                    Ok(b) if b.len() as u64 == to - from + 1 => Some(b),
+                    other => {
+                        if let Err(e) = other {
+                            crate::log::warn(&format!("update part {i}: {e}"));
+                        }
+                        failed.store(true, Ordering::Relaxed);
+                        None
+                    }
+                }
+            })
+        })
+        .collect();
+    while !workers.iter().all(|w| w.is_finished()) && !failed.load(Ordering::Relaxed) {
+        progress(got.load(Ordering::Relaxed), size);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let mut data = Vec::with_capacity(size as usize);
+    for w in workers {
+        data.extend(w.join().ok()??);
+    }
+    progress(size, size);
+    (data.len() as u64 == size).then_some(data)
 }
 
 #[cfg(test)]
@@ -166,11 +233,56 @@ mod tests {
         println!("this build ({}) sees: {:?}", env!("CARGO_PKG_VERSION"), super::check().map(|r| r.map(|r| r.version)));
     }
 
+    /// `cargo test parts_download -- --ignored --nocapture`: the latest setup
+    /// in pieces: all of it, and how long it took.
+    #[test]
+    #[ignore]
+    fn parts_download() {
+        let r = super::check_from("0.0.1").unwrap().unwrap();
+        let t = std::time::Instant::now();
+        let a = super::download_parts(&r.setup_url, r.setup_size, &mut |_, _| {}).expect("parts");
+        println!("{} parts: {:?}", super::PARTS, t.elapsed());
+        assert_eq!(a.len() as u64, r.setup_size);
+        assert_eq!(&a[..2], b"MZ");
+    }
+
     #[test]
     fn versions() {
         assert!(super::newer("v0.2.0", "0.1.9"));
         assert!(super::newer("0.1.10", "0.1.9"));
         assert!(!super::newer("v0.1.0", "0.1.0"));
         assert!(!super::newer("0.0.9", "0.1.0"));
+    }
+}
+
+/// The release notes in the app's language: they are written in English, then
+/// a line of `---`, then in Arabic. Without that line, all of it.
+fn notes_for(body: &str, arabic: bool) -> String {
+    let body = body.replace("**", "").replace('\r', "");
+    let mut parts = body.split("\n---\n");
+    let english = parts.next().unwrap_or("");
+    let text = match parts.next() {
+        Some(ar) if arabic => ar,
+        _ => english,
+    };
+    let lines: Vec<String> = text
+        .trim()
+        .lines()
+        .map(|l| match l.trim_start().strip_prefix("- ") {
+            Some(rest) => format!("• {rest}"),
+            None => l.to_string(),
+        })
+        .collect();
+    lines.join("\n").chars().take(900).collect()
+}
+
+#[cfg(test)]
+mod notes_tests {
+    #[test]
+    fn picks_the_language() {
+        let body = "- **One:** first\r\n\r\n---\r\n\r\n- واحد: أول\r\n";
+        assert_eq!(super::notes_for(body, false), "• One: first");
+        assert_eq!(super::notes_for(body, true), "• واحد: أول");
+        assert_eq!(super::notes_for("- only", true), "• only");
     }
 }

@@ -21,5 +21,7 @@ for ($i = 0; $i -lt 40; $i++) {
     try { Copy-Item target\debug\inputforge.exe target\debug\inputforge.dev.exe -Force -ErrorAction Stop; break }
     catch { if ($i -eq 39) { throw }; Start-Sleep -Milliseconds 250 }
 }
-Start-Process (Resolve-Path target\debug\inputforge.dev.exe) -WorkingDirectory (Resolve-Path target\debug)
+# Through Explorer: started from a packaged app (an editor, Claude), Windows
+# would give it that app's private copy of %LOCALAPPDATA%, not the real data.
+Start-Process explorer.exe -ArgumentList "`"$(Resolve-Path target\debug\inputforge.dev.exe)`""
 exit 0

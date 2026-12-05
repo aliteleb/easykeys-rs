@@ -232,9 +232,17 @@ impl Lease {
     /// Still in host mode with the spy on? Recovers when the mouse reset
     /// itself (sleep, reconnect). Returns false when capture was lost.
     pub fn maintain(&mut self) -> bool {
-        let Some(prof) = self.profiles else { return true };
+        // Newer mice (G502 X…) wake from sleep still in host mode but with
+        // every control back to normal: ask, and divert them again.
+        let divert_lost = self.diversion_lost();
+        if divert_lost {
+            crate::log::info(&format!("Logitech {:04X}: buttons were reset (sleep or reconnect), taking them again", self.link.pid));
+            let want = std::mem::take(&mut self.diverted);
+            self.divert(&want);
+        }
+        let Some(prof) = self.profiles else { return !divert_lost };
         if self.host && self.link.request(self.dev, prof, 2, &[]).map(|r| r[4]) == Some(2) {
-            return true;
+            return !divert_lost;
         }
         let desired = self.desired_dpi;
         if self.spy.is_some()
@@ -252,6 +260,16 @@ impl Lease {
             let _ = self.set_dpi(d);
         }
         false
+    }
+
+    /// The first diverted control answers that it isn't diverted any more.
+    /// No answer (the mouse is asleep) counts as not lost.
+    fn diversion_lost(&self) -> bool {
+        let (Some(f), Some(&c)) = (self.reprog, self.diverted.first()) else { return false };
+        match self.link.request(self.dev, f, 2, &[(c >> 8) as u8, c as u8]) {
+            Some(r) if r.len() > 6 && (r[4] as u16) << 8 | r[5] as u16 == c => r[6] & 0x01 == 0,
+            _ => false,
+        }
     }
 
     /// DPI values this sensor accepts, from its list (ranges are expanded).

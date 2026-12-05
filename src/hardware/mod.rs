@@ -297,7 +297,9 @@ pub fn start() {
         *MANAGER.lock().unwrap() = Some(m);
         // Keep the devices in our mode; reload when they change.
         std::thread::spawn(move || {
+            let mut round = 0u32;
             while !stop.load(Ordering::Relaxed) {
+                round += 1;
                 for _ in 0..30 {
                     std::thread::sleep(Duration::from_millis(100));
                     if stop.load(Ordering::Relaxed) {
@@ -319,6 +321,11 @@ pub fn start() {
                     return;
                 }
                 let leases = MANAGER.lock().unwrap().as_ref().map(|m| m.leases.clone());
+                // A mouse asleep when this started didn't answer: try it again
+                // now and then (only one with learned buttons).
+                if round % 10 == 0 {
+                    retry_missing();
+                }
                 if let Some(leases) = leases {
                     let mut lost = false;
                     for l in leases.lock().unwrap().iter_mut() {
@@ -938,6 +945,30 @@ fn saved_lighting(doc: &Value) -> Option<u8> {
     let v = &doc["HardwareLightingSettings"];
     let e = if v.is_array() { v.as_array()?.iter().find(|e| int(&e["PID"]) == Some(gm226::PID as i64))? } else { v };
     int(&e["Mode"]).map(|m| m as u8)
+}
+
+/// Takes over the Logitech mice that have learned buttons but no capture yet.
+fn retry_missing() {
+    let (links, leases) = {
+        let g = MANAGER.lock().unwrap();
+        let Some(m) = g.as_ref() else { return };
+        (m.links.clone(), m.leases.clone())
+    };
+    let wanted: HashSet<u16> = MAPS.lock().unwrap().iter().filter(|m| m.vid == LOGITECH).map(|m| m.pid).collect();
+    let have: HashSet<String> = leases.lock().unwrap().iter().map(|l| l.link.key.clone()).collect();
+    let mut found = false;
+    for link in links.iter().filter(|l| wanted.contains(&l.pid) && !have.contains(&l.key)) {
+        if let Some(lease) = Lease::prepare(link.clone()) {
+            leases.lock().unwrap().push(lease);
+            found = true;
+        }
+    }
+    if found {
+        apply_diversions(&leases);
+        if let Some(m) = MANAGER.lock().unwrap().as_ref() {
+            restore_saved(m);
+        }
+    }
 }
 
 fn restore_saved(m: &Manager) {
