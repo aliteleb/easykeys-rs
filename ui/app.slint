@@ -1,0 +1,376 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon, Rise } from "widgets.slint";
+import { State, Api, FindRow } from "state.slint";
+import { LineEdit } from "std-widgets.slint";
+import { HomePage, ProfilesPage, NewProfileDialog } from "pages/home.slint";
+import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
+import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
+import { HardwarePage, SettingsPage, AboutPage, ConfirmDialog } from "pages/other.slint";
+
+import { SetupWindow } from "setup.slint";
+
+export { State, Api, Icons, Theme, SetupWindow }
+
+/// A side menu button: the icon with its name under it.
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on;
+    callback clicked;
+    height: 58px;
+    border-radius: 12px * Theme.round;
+    background: on ? Theme.accent.with-alpha(0.12) : nta.pressed ? #ffffff10 : nta.has-hover ? #ffffff08 : #ffffff00;
+    animate background { duration: 120ms; }
+    nta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Icon { d: root.icon; size: 20px; color: on ? Theme.accent : nta.has-hover ? Theme.text : Theme.text2; }
+        }
+        Text {
+            text: root.text;
+            horizontal-alignment: center;
+            color: on ? #d6e5ff : nta.has-hover ? Theme.text : Theme.muted;
+            font-size: 11px;
+            font-weight: 600;
+        }
+    }
+}
+
+component CapBtn inherits Rectangle {
+    in property <string> icon;
+    in property <bool> danger;
+    // Set from Windows for the maximize button (its mouse events are Windows').
+    in property <bool> hover-in;
+    in property <bool> pressed-in;
+    property <bool> hot: cta.has-hover || hover-in;
+    callback clicked;
+    width: 46px;
+    background: cta.pressed || pressed-in ? (danger ? #c50f1f : #ffffff18) : hot ? (danger ? #e81123 : #ffffff10) : #ffffff00;
+    cta := TouchArea { clicked => { root.clicked(); } }
+    Icon { d: root.icon; size: 15px; color: hot && danger ? #ffffff : hot ? Theme.text : Theme.text2; }
+}
+
+/// The window's own title bar: the logo above the side menu, where you are,
+/// a quick finder and the window buttons.
+component TitleBar inherits Rectangle {
+    in property <length> side-width;
+    height: 44px;
+    background: Theme.bg;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    WindowMoveArea {
+        TouchArea { double-clicked => { Api.win-max(); } }
+    }
+    HorizontalLayout {
+        Rectangle {
+            width: root.side-width;
+            background: Theme.side;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px * Theme.round;
+                        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
+                        Icon { d: Icons.keyboard; color: #ffffff; size: 17px; }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 18px;
+            spacing: 6px;
+            horizontal-stretch: 1;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 26px;
+                    width: c1.preferred-width + 12px;
+                    border-radius: 6px * Theme.round;
+                    background: State.crumb-sub != "" && c1a.has-hover ? #ffffff0c : #ffffff00;
+                    c1a := TouchArea {
+                        mouse-cursor: State.crumb-sub != "" ? pointer : default;
+                        clicked => { if State.crumb-sub != "" { Api.go(State.crumb-page, ""); } }
+                    }
+                    c1 := Text {
+                        text: State.crumb;
+                        color: State.crumb-sub != "" ? Theme.muted : Theme.text;
+                        font-size: 13px;
+                        font-weight: State.crumb-sub != "" ? 500 : 600;
+                    }
+                }
+            }
+            if State.crumb-sub != "": Icon { d: Icons.chevron-right; size: 14px; color: #5b5d6b; }
+            if State.crumb-sub != "": Text {
+                text: State.crumb-sub;
+                color: Theme.text;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                max-width: 320px;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                padding-right: 10px;
+                Rectangle {
+                    width: 230px;
+                    height: 28px;
+                    border-radius: 8px * Theme.round;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: fe.has-focus ? Theme.accent : Theme.line2;
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 4px;
+                        spacing: 4px;
+                        VerticalLayout { alignment: center; Icon { d: Icons.search; size: 14px; color: Theme.muted; } }
+                        fe := TextInput {
+                            text <=> State.find-text;
+                            color: Theme.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            edited => { Api.find(self.text); }
+                            accepted => { if State.find-rows.length > 0 { Api.find-pick(0); } }
+                        }
+                        if State.find-text != "": Rectangle {
+                            width: 22px;
+                            xta := TouchArea { mouse-cursor: pointer; clicked => { State.find-text = ""; Api.find(""); } }
+                            Icon { d: Icons.close; size: 12px; color: xta.has-hover ? Theme.text : Theme.muted; }
+                        }
+                    }
+                    if State.find-text == "" && !fe.has-focus: Text {
+                        x: 30px;
+                        text: "Find a profile or macro";
+                        color: Theme.muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            CapBtn { icon: Icons.minimize; clicked => { Api.win-min(); } }
+            CapBtn { icon: State.maximized ? Icons.restore : Icons.maximize; hover-in: State.max-hover; pressed-in: State.max-pressed; clicked => { Api.win-max(); } }
+            CapBtn { icon: Icons.close; danger: true; clicked => { Api.win-close(); } }
+        }
+    }
+}
+
+/// Matches for the title bar search.
+component FindList inherits Rectangle {
+    width: 300px;
+    height: min(lay.preferred-height, 420px);
+    border-radius: 12px * Theme.round;
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line2;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #000000b0;
+    clip: true;
+    lay := VerticalLayout {
+        padding: 6px;
+        spacing: 2px;
+        for r[i] in State.find-rows: Rectangle {
+            height: 42px;
+            border-radius: 8px * Theme.round;
+            background: rta.has-hover ? #ffffff0e : i == 0 ? #ffffff06 : #ffffff00;
+            rta := TouchArea { mouse-cursor: pointer; clicked => { Api.find-pick(i); } }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 10px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px * Theme.round;
+                        background: r.has-icon ? #ffffff0a : r.kind == 1 ? #7a5cff26 : r.color.transparentize(0.75);
+                        if r.has-icon: Image { width: 18px; height: 18px; source: r.icon; }
+                        if !r.has-icon && r.glyph != "": Icon { d: r.glyph; size: 15px; color: r.kind == 1 ? Theme.violet : #ffffff; }
+                        if !r.has-icon && r.glyph == "": Text { text: r.letter; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: r.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    Text { text: r.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
+                }
+            }
+        }
+        if State.find-rows.length == 0: Text {
+            text: "Nothing matches";
+            color: Theme.muted;
+            font-size: 12px;
+            horizontal-alignment: center;
+            height: 40px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Easy Keys";
+    preferred-width: 1080px;
+    preferred-height: 700px;
+    min-width: 780px;
+    min-height: 540px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 14px;
+    no-frame: true;
+    // The resize edges come from Windows (src/ui/caption.rs).
+    resize-border-width: 0px;
+
+    property <string> root-page: State.page == "profile" ? "profiles" : State.page == "macro" ? "macros" : State.page;
+
+    property <length> side-width: 76px;
+
+    VerticalLayout {
+    TitleBar { side-width: root.side-width; }
+    main := Rectangle {
+    vertical-stretch: 1;
+    HorizontalLayout {
+        Rectangle {
+            width: root.side-width;
+            background: Theme.side;
+            animate width { duration: 200ms; easing: ease-out; }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            VerticalLayout {
+                padding: 8px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 4px;
+                NavItem { text: "Home"; icon: Icons.home; on: root-page == "home"; clicked => { Api.go("home", ""); } }
+                NavItem { text: "Profiles"; icon: Icons.profiles; on: root-page == "profiles"; clicked => { Api.go("profiles", ""); } }
+                NavItem { text: "Macros"; icon: Icons.macro; on: root-page == "macros"; clicked => { Api.go("macros", ""); } }
+                NavItem { text: "Mouse"; icon: Icons.mouse; on: root-page == "hardware"; clicked => { Api.go("hardware", ""); } }
+                Rectangle { vertical-stretch: 1; }
+                NavItem { text: "Settings"; icon: Icons.settings; on: root-page == "settings"; clicked => { Api.go("settings", ""); } }
+                NavItem { text: "About"; icon: Icons.info; on: root-page == "about"; clicked => { Api.go("about", ""); } }
+                Rectangle { height: 1px; background: Theme.line; }
+                // Status: click to pause or resume.
+                Rectangle {
+                    height: 50px;
+                    border-radius: 12px * Theme.round;
+                    background: sta.has-hover ? #ffffff08 : #ffffff00;
+                    sta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Api.set-paused(!State.paused); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 5px;
+                                background: State.paused ? Theme.warn : Theme.ok;
+                                drop-shadow-blur: 8px;
+                                drop-shadow-color: State.paused ? #ffb54766 : #3fd27a66;
+                            }
+                        }
+                        Text {
+                            text: State.paused ? "Paused" : "On";
+                            horizontal-alignment: center;
+                            color: State.paused ? Theme.warn : Theme.ok;
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if State.page == "home": HomePage { }
+            if State.page == "profiles": ProfilesPage { }
+            if State.page == "profile": ProfilePage { }
+            if State.page == "macros": MacrosPage { }
+            if State.page == "macro": MacroPage { }
+            if State.page == "hardware": HardwarePage { }
+            if State.page == "settings": SettingsPage { }
+            if State.page == "about": AboutPage { }
+        }
+    }
+
+    if State.modal == "new-profile": NewProfileDialog { }
+    if State.modal == "details": DetailsDialog { }
+    if State.modal == "binding": BindingDialog { }
+    if State.modal == "new-macro": NewMacroDialog { }
+    if State.modal == "keys": KeyPickDialog { }
+    if State.modal == "confirm": ConfirmDialog { }
+
+    // Toasts, newest at the bottom.
+    VerticalLayout {
+        x: parent.width - 360px;
+        y: parent.height - self.preferred-height - 20px;
+        width: 340px;
+        spacing: 8px;
+        alignment: end;
+        for t in State.toasts: Rise {
+            height: 44px;
+            border-radius: 12px * Theme.round;
+            background: Theme.panel2;
+            border-width: 1px;
+            border-color: t.kind == 2 ? #ff5a6a66 : t.kind == 1 ? #3fd27a55 : Theme.line2;
+            drop-shadow-blur: 22px;
+            drop-shadow-color: #000000a0;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 8px; height: 8px; border-radius: 4px; background: t.kind == 2 ? Theme.danger : t.kind == 1 ? Theme.ok : Theme.accent; }
+                }
+                Text { text: t.text; color: Theme.text; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+    if State.find-text != "": FindList {
+        x: parent.width - self.width - 148px;
+        y: 2px;
+    }
+    // The button being dragged from a profile's button list, under the pointer.
+    if State.drag-on: Rectangle {
+        x: State.drag-x - main.absolute-position.x + 14px;
+        y: State.drag-y - main.absolute-position.y + 8px;
+        width: gl.preferred-width;
+        height: 34px;
+        border-radius: 9px * Theme.round;
+        background: Theme.panel3;
+        border-width: 1px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #000000b0;
+        opacity: 0.95;
+        gl := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 12px;
+            spacing: 8px;
+            Icon { d: State.drag-hw ? Icons.chip : Icons.mouse; size: 15px; color: State.drag-hw ? Theme.teal : Theme.violet; }
+            Text {
+                text: State.drag-target >= 0 ? State.drag-label + "  →  replace trigger" : State.drag-target == -1 ? State.drag-label + "  →  new binding" : State.drag-label;
+                color: Theme.text;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+    }
+    }
+}

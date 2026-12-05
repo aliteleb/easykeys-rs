@@ -43,7 +43,7 @@ pub fn handle(cmd: &str, msg: &Value) -> Reply {
 }
 
 /// The parts of data.db the page edits, as they are stored.
-fn doc() -> Value {
+pub fn doc() -> Value {
     let store = app().store.lock().unwrap();
     let d = &store.doc;
     json!({
@@ -206,8 +206,9 @@ fn save_macro(msg: &Value) -> Reply {
     }
     m["Name"] = json!(name);
     // Every line must parse, or the macro would silently do nothing.
-    for part in ["OnPress", "WhileHolding", "OnRelease"] {
-        for line in m[part].as_array().cloned().unwrap_or_default() {
+    let holds: Vec<Value> = m["WhileHoldingKeys"].as_array().into_iter().flatten().map(|h| h["Steps"].clone()).collect();
+    for part in ["OnPress", "WhileHolding", "OnRelease"].iter().map(|p| m[*p].clone()).chain(holds) {
+        for line in part.as_array().cloned().unwrap_or_default() {
             let text = line.as_str().unwrap_or("");
             if crate::data::Step::parse(text).is_none() {
                 return Err(format!("This step can't be read: {text}"));

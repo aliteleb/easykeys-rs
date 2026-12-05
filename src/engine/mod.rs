@@ -11,6 +11,7 @@ use crate::events::{Event, emit};
 use macros::Runner;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Insert pauses and resumes EasyKeys, as in the C# version.
@@ -58,6 +59,23 @@ pub struct Engine {
 
 static ENGINE: OnceLock<Engine> = OnceLock::new();
 
+/// Set while a screen shows the mouse, so button presses are reported to it.
+pub static WATCH_MOUSE: AtomicBool = AtomicBool::new(false);
+
+/// Set while a profile or macro is open for editing. Bindings then don't fire
+/// while Easy Keys itself is in front, so they can't upset what's being edited.
+pub static EDITING: AtomicBool = AtomicBool::new(false);
+
+fn editing_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    if !EDITING.load(Ordering::Relaxed) {
+        return false;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
 pub fn engine() -> &'static Engine {
     ENGINE.get_or_init(|| {
         let (tx, rx) = channel::<(Key, bool)>();
@@ -99,6 +117,10 @@ impl Engine {
 
     pub fn active_profile(&self) -> String {
         self.state.lock().unwrap().profile.clone()
+    }
+
+    pub fn is_capturing(&self) -> bool {
+        self.state.lock().unwrap().capture
     }
 
     /// Recording for the editors. Left click still works (to press Stop).
@@ -155,6 +177,12 @@ impl Engine {
     /// Called by the hooks for every key/button change. `down` is false for
     /// releases; wheel notches arrive as a single `down`.
     pub fn on_input(&self, key: Key, down: bool) -> Verdict {
+        if let Key::Mouse(name) = &key
+            && !key.is_wheel()
+            && WATCH_MOUSE.load(Ordering::Relaxed)
+        {
+            emit(Event::MouseButton { name: name.clone(), down });
+        }
         {
             let mut st = self.state.lock().unwrap();
             if st.capture {
@@ -175,6 +203,16 @@ impl Engine {
                 self.set_paused(paused);
             }
             return Verdict::Block;
+        }
+        // A held macro takes the buttons it has "pressed while holding" steps for.
+        // (Not the trigger's own key repeat: only buttons not already down.)
+        let fresh = !down || !self.state.lock().unwrap().pressed.contains(&key);
+        if fresh && !self.is_paused() && macros::take_key(&key, down) {
+            return Verdict::Block;
+        }
+        // Only presses are skipped: a release still ends what its press started.
+        if down && editing_in_front() {
+            return Verdict::Pass;
         }
         let mut st = self.state.lock().unwrap();
         if st.paused {

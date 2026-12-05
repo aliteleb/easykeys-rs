@@ -98,7 +98,7 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
         obj.insert("Settings".into(), json!({}));
         changed = true;
     }
-    let defaults: [(&str, Value); 17] = [
+    let defaults: [(&str, Value); 18] = [
         ("NightMode", json!(true)),
         ("AutoHideSideMenu", json!(false)),
         ("ShowAppBorders", json!(false)),
@@ -115,6 +115,7 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
         ("ShowMicScreenBorder", json!(false)),
         ("ShowMicToast", json!(true)),
         ("ShowAppStatus", json!(false)),
+        ("DragIndicators", json!(false)),
         ("IndicatorPosition", json!("Top Right")),
     ];
     let settings = obj.get_mut("Settings").unwrap().as_object_mut().unwrap();
@@ -145,6 +146,9 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
             changed = true;
         }
     }
+    if super::builtin::ensure(obj.get_mut("Macros").unwrap().as_array_mut().unwrap()) {
+        changed = true;
+    }
     changed
 }
 
@@ -159,6 +163,9 @@ mod tests {
         let names: Vec<_> = doc["Profiles"].as_array().unwrap().iter().map(|p| p["Name"].as_str().unwrap()).collect();
         assert_eq!(names, ["System", "Desktop"]);
         assert!(!ensure_schema(&mut doc));
+        let macros = doc["Macros"].as_array().unwrap();
+        assert!(macros.iter().any(|m| m["Name"] == "Alt + Tab"));
+        assert!(macros.iter().all(|m| crate::data::model::Macro::from_json(m).is_some_and(|x| !x.on_press.is_empty() || !x.on_release.is_empty())));
     }
 
     #[test]

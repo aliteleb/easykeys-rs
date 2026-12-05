@@ -1,0 +1,470 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { ScrollView } from "std-widgets.slint";
+
+/// A key or button shown as a keycap. kind: 0 keyboard, 1 mouse, 2 wheel, 3 learned button.
+export struct Chip { text: string, kind: int }
+
+export component Icon {
+    in property <string> d;
+    in property <brush> color: Theme.text2;
+    in property <length> size: 18px;
+    // Fills the row it sits in and draws centered, so icons line up with text.
+    width: size;
+    min-height: size;
+    preferred-height: size;
+    Path {
+        commands: root.d;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        width: root.size;
+        height: root.size;
+        y: (root.height - root.size) / 2;
+    }
+}
+
+/// kind: 0 normal, 1 primary, 2 danger, 3 ghost, 4 recording
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> kind: 0;
+    in property <bool> enabled: true;
+    in property <bool> small;
+    callback clicked;
+    height: small ? 30px : 36px;
+    horizontal-stretch: 0;
+    border-radius: (small ? 8px : 10px) * Theme.round;
+    opacity: enabled ? 1 : 0.4;
+    background: !enabled ? Theme.panel2
+        : kind == 1 ? (ta.pressed ? Theme.accent.darker(0.2) : ta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent)
+        : kind == 2 ? (ta.has-hover ? #ff5a6a38 : #ff5a6a1c)
+        : kind == 3 ? (ta.has-hover ? #ffffff10 : #ffffff00)
+        : kind == 4 ? Theme.danger
+        : (ta.pressed ? Theme.panel2 : ta.has-hover ? Theme.panel3 : #1f2029);
+    border-width: kind == 0 ? 1px : 0px;
+    border-color: Theme.line2;
+    animate background { duration: 120ms; }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: root.text == "" ? (small ? 7px : 9px) : (small ? 10px : 14px);
+        padding-right: root.text == "" ? (small ? 7px : 9px) : (small ? 11px : 15px);
+        spacing: 7px;
+        alignment: center;
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                d: root.icon;
+                size: small ? 15px : 17px;
+                color: kind == 1 ? Theme.on-accent : kind == 4 ? #ffffff : kind == 2 ? Theme.danger : Theme.text2;
+            }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: small ? 12px : 13px;
+            font-weight: 600;
+            color: kind == 1 ? Theme.on-accent : kind == 4 ? #ffffff : kind == 2 ? Theme.danger : Theme.text;
+        }
+    }
+}
+
+/// A delete button that asks for a second click.
+export component DeleteBtn inherits HorizontalLayout {
+    in property <string> text: "Delete";
+    in property <bool> small;
+    callback confirmed;
+    property <bool> armed;
+    Btn {
+        kind: 2;
+        small: root.small;
+        icon: Icons.trash;
+        text: armed ? "Click again" : root.text;
+        clicked => {
+            if (armed) {
+                armed = false;
+                root.confirmed();
+            } else {
+                armed = true;
+            }
+        }
+    }
+    Timer {
+        interval: 2600ms;
+        running: armed;
+        triggered => { armed = false; }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    callback toggled(bool);
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: on ? Theme.accent : #34353f;
+    animate background { duration: 180ms; }
+    Rectangle {
+        x: on ? 21px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: on ? #ffffff : #d9dae3;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000066;
+        animate x { duration: 180ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+export struct SegItem { text: string, icon: string }
+
+/// Segmented choice. Sized to its items and doesn't stretch, so nothing
+/// moves when the choice changes or when things appear beside it.
+export component Seg inherits Rectangle {
+    in property <[SegItem]> items;
+    in property <int> current;
+    callback picked(int);
+    height: 36px;
+    horizontal-stretch: 0;
+    border-radius: 11px * Theme.round;
+    background: Theme.bg2;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for it[i] in root.items: Rectangle {
+            border-radius: 8px * Theme.round;
+            background: i == root.current ? Theme.panel3 : sta.has-hover ? #ffffff08 : #ffffff00;
+            drop-shadow-blur: i == root.current ? 3px : 0px;
+            drop-shadow-color: #00000055;
+            sta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(i); }
+            }
+            HorizontalLayout {
+                padding-left: 11px;
+                padding-right: 12px;
+                spacing: 6px;
+                alignment: center;
+                if it.icon != "": Icon {
+                    d: it.icon;
+                    size: 15px;
+                    color: i == root.current ? #ffffff : Theme.text2;
+                }
+                Text {
+                    text: it.text;
+                    vertical-alignment: center;
+                    font-size: 13px;
+                    font-weight: 550;
+                    color: i == root.current ? #ffffff : Theme.text2;
+                }
+            }
+        }
+    }
+}
+
+export component KeyCap inherits Rectangle {
+    in property <Chip> chip;
+    height: 28px;
+    border-radius: 7px * Theme.round;
+    background: chip.kind == 0 ? @linear-gradient(180deg, #2a5bb0 0%, #1c4089 100%)
+        : chip.kind == 3 ? @linear-gradient(180deg, #144040 0%, #0f2d2e 100%)
+        : @linear-gradient(180deg, #3a2a70 0%, #2a1f52 100%);
+    border-width: 1px;
+    border-color: chip.kind == 0 ? #3a6fc4 : chip.kind == 3 ? #22686a : #54449a;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: chip.kind == 0 ? #0f2246 : chip.kind == 3 ? #071a1b : #170f30;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 10px;
+        spacing: 5px;
+        alignment: center;
+        if chip.kind != 0: Icon {
+            d: chip.kind == 1 ? Icons.mouse : chip.kind == 2 ? Icons.wheel : Icons.chip;
+            size: 14px;
+            color: chip.kind == 3 ? Theme.teal : #d2c4ff;
+        }
+        Text {
+            text: chip.text;
+            font-size: 12px;
+            font-weight: 650;
+            color: #ffffff;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Keys inherits HorizontalLayout {
+    in property <[Chip]> keys;
+    spacing: 5px;
+    alignment: start;
+    for k[i] in root.keys: HorizontalLayout {
+        spacing: 5px;
+        if i > 0: Text {
+            text: "+";
+            color: Theme.muted;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        KeyCap { chip: k; }
+    }
+}
+
+/// kind: 0 gray, 1 green, 2 blue, 3 orange, 4 red, 5 violet
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> kind;
+    // Only as wide as its text, so it never takes a row's free space.
+    horizontal-stretch: 0;
+    property <color> fg: kind == 1 ? Theme.ok : kind == 2 ? #8dbbff : kind == 3 ? Theme.orange : kind == 4 ? Theme.danger : kind == 5 ? Theme.violet : Theme.text2;
+    height: 22px;
+    border-radius: 11px;
+    background: kind == 1 ? #3fd27a1f : kind == 2 ? Theme.accent.with-alpha(0.15) : kind == 3 ? #ff9a2e22 : kind == 4 ? #ff5a6a22 : kind == 5 ? #7a5cff26 : #ffffff0f;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 4px;
+        alignment: center;
+        if root.icon != "": Icon {
+            d: root.icon;
+            size: 12px;
+            color: root.fg;
+        }
+        Text {
+            text: root.text;
+            font-size: 11px;
+            font-weight: 650;
+            color: root.fg;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AppIcon inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> letter;
+    in property <string> glyph;
+    in property <color> tint: Theme.accent;
+    in property <length> size: 42px;
+    width: size;
+    height: size;
+    border-radius: size * 0.28 * Theme.round;
+    background: glyph != "" ? @linear-gradient(135deg, tint 0%, tint.darker(45%) 100%)
+        : @linear-gradient(135deg, tint.with-alpha(0.42) 0%, tint.with-alpha(0.12) 100%);
+    if has-icon: Image {
+        source: root.icon;
+        width: root.size * 0.68;
+        height: root.size * 0.68;
+    }
+    if !has-icon && glyph != "": Icon {
+        d: root.glyph;
+        color: #ffffff;
+        size: root.size * 0.5;
+    }
+    if !has-icon && glyph == "": Text {
+        text: root.letter;
+        color: #ffffff;
+        font-size: root.size * 0.42;
+        font-weight: 700;
+    }
+}
+
+/// Fades and grows into place when created. `order` staggers siblings.
+export component Rise inherits Rectangle {
+    in property <int> order;
+    property <bool> shown;
+    // Turned on a frame after the element is first drawn, so the change animates.
+    Timer {
+        interval: 30ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    opacity: shown ? 1 : 0;
+    transform-scale-x: shown ? 1 : 0.965;
+    transform-scale-y: shown ? 1 : 0.965;
+    animate opacity, transform-scale-x, transform-scale-y {
+        duration: 300ms;
+        delay: 60ms + min(root.order, 12) * 28ms;
+        easing: ease-out;
+    }
+}
+
+export component Card inherits Rise {
+    border-radius: 14px * Theme.round;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+}
+
+/// The scrolling frame every page sits in.
+/// Grid pages fill the window; pages of text set `max-content` to stay readable.
+export component Page inherits ScrollView {
+    in property <length> max-content: 0px;
+    property <length> side: root.max-content > 0px ? max(34px, (root.visible-width - root.max-content) / 2) : 34px;
+    property <bool> shown;
+    // Turned on a frame after the element is first drawn, so the change animates.
+    Timer {
+        interval: 30ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: 220ms; easing: ease-out; }
+    content-width: self.visible-width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        width: root.visible-width;
+        padding-top: root.shown ? 28px : 46px;
+        padding-bottom: 40px;
+        animate padding-top { duration: 340ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 0px;
+        alignment: start;
+        @children
+    }
+}
+
+export component PageHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> sub;
+    spacing: 10px;
+    padding-bottom: 22px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 3px;
+        alignment: center;
+        Text {
+            text: Theme.caps ? root.title.to-uppercase() : root.title;
+            letter-spacing: Theme.caps ? 2px : 0px;
+            color: Theme.caps ? Theme.accent : #ffffff;
+            font-size: 26px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        if root.sub != "": Text {
+            text: root.sub;
+            color: Theme.muted;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+    @children
+}
+
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    padding-top: 24px;
+    padding-bottom: 10px;
+    spacing: 8px;
+    Text {
+        text: root.text;
+        color: Theme.muted;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+export component Swatches inherits Rectangle {
+    in property <color> current;
+    callback picked(color);
+    property <length> s: (self.width - 11 * 6px) / 12;
+    height: 4 * s + 3 * 6px;
+    for c[i] in Theme.colors: Rectangle {
+        x: Math.mod(i, 12) * (root.s + 6px);
+        y: Math.floor(i / 12) * (root.s + 6px);
+        width: root.s;
+        height: root.s;
+        border-radius: 7px * Theme.round;
+        background: c;
+        border-width: c == root.current ? 2px : 0px;
+        border-color: #ffffff;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(c); }
+        }
+    }
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 6px;
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    @children
+}
+
+/// A dialog over the page. Clicking outside closes it.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 560px;
+    callback close;
+    property <bool> shown;
+    // Turned on a frame after the element is first drawn, so the change animates.
+    Timer {
+        interval: 30ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    background: shown ? #000000a8 : #00000000;
+    animate background { duration: 200ms; easing: ease-out; }
+    TouchArea {
+        clicked => { root.close(); }
+    }
+    panel := Rectangle {
+        width: min(root.panel-width, root.width - 60px);
+        height: min(body.preferred-height, root.height - 60px);
+        border-radius: 18px * Theme.round;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line2;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #000000c0;
+        clip: true;
+        opacity: root.shown ? 1 : 0;
+        transform-scale-x: root.shown ? 1 : 0.94;
+        transform-scale-y: root.shown ? 1 : 0.94;
+        animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+        TouchArea { }
+        body := VerticalLayout {
+            HorizontalLayout {
+                padding: 20px;
+                padding-bottom: 6px;
+                spacing: 10px;
+                Text {
+                    text: root.title;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: #ffffff;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Btn {
+                    kind: 3;
+                    icon: Icons.close;
+                    clicked => { root.close(); }
+                }
+            }
+            @children
+        }
+    }
+}

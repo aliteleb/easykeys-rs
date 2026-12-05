@@ -88,6 +88,9 @@ pub struct Macro {
     pub on_press: Vec<Step>,
     pub while_holding: Vec<Step>,
     pub on_release: Vec<Step>,
+    /// Advanced macros: other buttons pressed while the trigger is held run
+    /// these steps instead of doing what they normally do.
+    pub hold_keys: Vec<(Key, Vec<Step>)>,
 }
 
 /// Like the C# version, a script with any line it can't read runs nothing.
@@ -119,12 +122,18 @@ impl Macro {
             let once = std::mem::take(&mut on_press);
             on_press = (0..times).flat_map(|_| once.iter().cloned()).collect();
         }
-        let (while_holding, on_release) = if kind == MacroKind::Advanced {
-            (parse_steps(&v["WhileHolding"]), parse_steps(&v["OnRelease"]))
+        let (while_holding, on_release, hold_keys) = if kind == MacroKind::Advanced {
+            let holds = v["WhileHoldingKeys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|h| Some((Key::parse(h["Device"].as_str()?, &value_text(&h["Key"]))?, parse_steps(&h["Steps"]))))
+                .collect();
+            (parse_steps(&v["WhileHolding"]), parse_steps(&v["OnRelease"]), holds)
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         };
-        Some(Macro { name, kind, on_press, while_holding, on_release })
+        Some(Macro { name, kind, on_press, while_holding, on_release, hold_keys })
     }
 }
 

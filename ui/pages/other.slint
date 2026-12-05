@@ -1,0 +1,532 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, SectionTitle, Tag, Toggle, Keys, Dialog } from "../widgets.slint";
+import { State, Api, SettingRow, DeviceRow } from "../state.slint";
+import { LineEdit, ScrollView, Slider, ComboBox } from "std-widgets.slint";
+
+component DeviceCard inherits Card {
+    in property <DeviceRow> d;
+    in property <int> index;
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 46px;
+                height: 46px;
+                border-radius: 13px * Theme.round;
+                background: @linear-gradient(135deg, Theme.accent.with-alpha(0.16) 0%, #7a5cff2a 100%);
+                Icon { d: Icons.mouse; size: 24px; color: #9fc2ff; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: d.name; color: #ffffff; font-weight: 650; font-size: 15px; overflow: elide; }
+                Text { text: d.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+            }
+            if d.mapped > 0: VerticalLayout { alignment: center; Tag { text: d.mapped == 1 ? "1 learned button" : d.mapped + " learned buttons"; kind: 2; } }
+        }
+        if d.has-dpi: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                Icon { d: Icons.speed; size: 15px; color: Theme.muted; }
+                Text { text: "  DPI"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text {
+                    text: d.dpi-values[Math.round(sl.value)];
+                    font-size: 22px;
+                    font-weight: 700;
+                    color: #ffffff;
+                }
+            }
+            sl := Slider {
+                minimum: 0;
+                maximum: max(1, d.dpi-values.length - 1);
+                value: d.dpi-index;
+                changed(v) => { Api.hw-dpi(root.index, Math.round(v)); }
+            }
+            HorizontalLayout {
+                Text { text: d.dpi-values[0]; color: Theme.muted; font-size: 11px; horizontal-stretch: 1; }
+                Text { text: d.dpi-values[d.dpi-values.length - 1]; color: Theme.muted; font-size: 11px; }
+            }
+        }
+        if d.has-lighting: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 6px;
+                Icon { d: Icons.light; size: 15px; color: Theme.muted; }
+                Text { text: "Lighting"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            }
+            ComboBox {
+                model: ["Breathing · slow", "Breathing", "Breathing · medium", "Cycle", "Cycle · fast", "Cycle · fastest", "Steady", "Off"];
+                current-index: d.lighting;
+                selected => { Api.hw-light(self.current-index); }
+            }
+        }
+        if !d.has-dpi && !d.has-lighting: Text {
+            text: "No DPI or lighting control for this mouse. Its extra buttons can still be learned below.";
+            color: Theme.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component HardwarePage inherits Page {
+    PageHead {
+        title: "Mouse";
+        sub: "DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile.";
+        VerticalLayout { alignment: center; Btn { text: "Refresh"; icon: Icons.repeat; clicked => { Api.hw-refresh(); } } }
+    }
+    Text { text: "DEVICES"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Rectangle { height: 10px; }
+    if State.hw-loading: Card { height: 60px; Text { text: "Looking for mice…"; color: Theme.muted; } }
+    if !State.hw-loading && State.hw-devices.length == 0: Card { height: 60px; Text { text: "No mice found."; color: Theme.muted; } }
+    VerticalLayout {
+        spacing: 12px;
+        for d[i] in State.hw-devices: DeviceCard { d: d; index: i; order: i; }
+    }
+    SectionTitle { text: "LEARN A BUTTON"; }
+    Card {
+        border-color: State.hw-learn == 1 ? #ff9a2e66 : State.hw-learn == 2 ? #3fd27a66 : Theme.line;
+        HorizontalLayout {
+            padding: 18px;
+            spacing: 18px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 16px * Theme.round;
+                    background: State.hw-learn == 1 ? #ff9a2e22 : State.hw-learn == 2 ? #3fd27a1f : Theme.panel3;
+                    Icon {
+                        d: State.hw-learn == 2 ? Icons.check : Icons.chip;
+                        size: 28px;
+                        color: State.hw-learn == 1 ? Theme.orange : State.hw-learn == 2 ? Theme.ok : Theme.text2;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Text {
+                    text: State.hw-learn == 0 ? "Teach Easy Keys an extra mouse button" : State.hw-learn == 1 ? "● Listening… press the button now" : State.hw-learn-dup != "" ? "Already learned" : "Button found";
+                    color: State.hw-learn == 1 ? Theme.orange : State.hw-learn-dup != "" ? Theme.danger : #ffffff;
+                    font-weight: 700;
+                }
+                if State.hw-learn == 0: Text {
+                    text: "Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored.";
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if State.hw-learn == 1: Text {
+                    text: "Press the button once and let go. Stopping in " + State.hw-learn-left + " s.";
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if State.hw-learn == 2 && State.hw-learn-dup != "": Text {
+                    text: "This button is already saved as \"" + State.hw-learn-dup + "\". Listen again for another one.";
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    LineEdit {
+                        width: 260px;
+                        text <=> State.hw-name;
+                        placeholder-text: "Name it, e.g. G7 or Sniper";
+                        // Ready to type over the suggested name.
+                        init => {
+                            self.focus();
+                            self.select-all();
+                        }
+                        accepted => { Api.hw-save-map(); }
+                    }
+                    Btn { kind: 1; text: "Save button"; icon: Icons.check; enabled: State.hw-name != ""; clicked => { Api.hw-save-map(); } }
+                }
+                if State.hw-learn == 2: Text { text: State.hw-learn-info; color: Theme.text2; font-size: 12px; }
+                if State.hw-learn == 2 && State.hw-learn-note != "" && State.hw-learn-dup == "": Text { text: State.hw-learn-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                if State.hw-learn == 0: Btn { kind: 1; text: "Start"; icon: Icons.record; clicked => { Api.hw-learn-start(); } }
+                if State.hw-learn == 2: Btn { text: "Listen again"; icon: Icons.repeat; clicked => { Api.hw-learn-again(); } }
+                if State.hw-learn != 0: Btn { text: State.hw-learn == 2 ? "Cancel" : "Stop"; icon: Icons.stop; clicked => { Api.hw-learn-stop(); } }
+            }
+        }
+    }
+    SectionTitle {
+        text: "LEARNED BUTTONS";
+        Tag { text: State.hw-maps.length; }
+        Rectangle { horizontal-stretch: 1; }
+        if State.hw-maps.length > 0: Text { text: "Press one to see it light up · double-click a name to rename"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+    if State.hw-maps.length == 0: Card { height: 70px; Text { text: "No learned buttons yet."; color: Theme.muted; } }
+    mg := Rectangle {
+        property <int> cols: max(1, Math.floor((self.width + 10px) / 260px));
+        property <length> cw: (self.width - (cols - 1) * 10px) / cols;
+        height: max(0px, Math.ceil(State.hw-maps.length / cols) * 72px - 10px);
+        for m[i] in State.hw-maps: Rise {
+            order: i;
+            x: Math.mod(i, mg.cols) * (mg.cw + 10px);
+            y: Math.floor(i / mg.cols) * 72px;
+            width: mg.cw;
+            height: 62px;
+            border-radius: 12px * Theme.round;
+            background: m.down ? #3a2306 : Theme.panel;
+            border-width: 1px;
+            border-color: m.down ? Theme.orange : Theme.line;
+            animate background, border-color { duration: 90ms; }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        border-radius: 10px * Theme.round;
+                        background: #10292a;
+                        Text { text: m.short; color: Theme.teal; font-size: 10px; font-weight: 800; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    if State.hw-renaming != m.name: Text {
+                        text: m.name;
+                        color: #ffffff;
+                        font-weight: 650;
+                        overflow: elide;
+                        TouchArea { double-clicked => { State.hw-renaming = m.name; } }
+                    }
+                    if State.hw-renaming == m.name: LineEdit {
+                        height: 28px;
+                        text: m.name;
+                        init => {
+                            self.focus();
+                            self.select-all();
+                        }
+                        accepted(t) => { Api.hw-rename(m.name, t); }
+                        changed has-focus => {
+                            if (!self.has-focus && State.hw-renaming == m.name) {
+                                Api.hw-rename(m.name, self.text);
+                            }
+                        }
+                    }
+                    Text { text: m.kind + " · " + m.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                }
+                VerticalLayout { alignment: center; DeleteBtn { small: true; text: ""; confirmed => { Api.hw-remove(m.name); } } }
+            }
+        }
+    }
+    if State.hw-log != "" && State.hw-learn != 0: SectionTitle { text: "REPORTS"; }
+    if State.hw-log != "" && State.hw-learn != 0: Rectangle {
+        height: 170px;
+        border-radius: 12px * Theme.round;
+        background: Theme.bg2;
+        border-width: 1px;
+        border-color: Theme.line;
+        ScrollView {
+            content-width: self.visible-width;
+            content-height: lt.preferred-height + 20px;
+            lt := Text {
+                x: 12px;
+                y: 10px;
+                text: State.hw-log;
+                font-family: "Cascadia Mono";
+                font-size: 12px;
+                color: #9da0b5;
+            }
+        }
+    }
+}
+
+component SettingLine inherits Rectangle {
+    in property <SettingRow> r;
+    in property <bool> last;
+    height: 70px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                border-radius: 11px * Theme.round;
+                background: Theme.panel3;
+                Icon { d: r.icon; color: Theme.text2; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: r.title; color: Theme.text; font-weight: 600; }
+            Text { text: r.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; Toggle { on: r.on; toggled(v) => { Api.setting(r.key, v); } } }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component SettingGroup inherits Card {
+    in property <[SettingRow]> rows;
+    in property <bool> more;
+    VerticalLayout {
+        for r[i] in root.rows: SettingLine { r: r; last: i == root.rows.length - 1 && !root.more; }
+        @children
+    }
+}
+
+/// A small picture of a theme: its background, two tiles and its accent.
+component ThemeTile inherits Rise {
+    in property <string> name;
+    in property <color> bg;
+    in property <color> panel;
+    in property <color> acc;
+    in property <length> r;
+    in property <bool> on;
+    callback clicked;
+    width: 180px;
+    height: 128px;
+    border-radius: 12px * Theme.round;
+    background: Theme.panel;
+    border-width: on ? 2px : 1px;
+    border-color: on ? Theme.accent : ta.has-hover ? Theme.line2 : Theme.line;
+    animate border-color { duration: 150ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: parent.width - 20px;
+        height: 78px;
+        border-radius: 8px * Theme.round;
+        background: root.bg;
+        clip: true;
+        Rectangle { x: 0; y: 0; width: 18px; height: parent.height; background: #00000060; }
+        Rectangle { x: 26px; y: 10px; width: 56px; height: 40px; border-radius: root.r; background: root.panel; border-width: 1px; border-color: root.acc; }
+        Rectangle { x: 88px; y: 10px; width: 56px; height: 40px; border-radius: root.r; background: root.panel; }
+        Rectangle { x: 26px; y: 58px; width: 40px; height: 8px; border-radius: root.r; background: root.acc; }
+        Rectangle { x: 72px; y: 58px; width: 72px; height: 8px; border-radius: root.r; background: root.panel; }
+    }
+    HorizontalLayout {
+        y: 96px;
+        height: 24px;
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: root.name; color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        if root.on: Text { text: "In use"; color: Theme.accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+    }
+}
+
+export component SettingsPage inherits Page {
+    max-content: 900px;
+    PageHead { title: "Settings"; sub: "Changes apply right away."; }
+    Text { text: "APPEARANCE"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Rectangle { height: 10px; }
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        for t[i] in [
+            { name: "Hub", bg: #000000, panel: #1c1d20, acc: #00b4ff, r: 2px },
+            { name: "Neon", bg: #0b0b0b, panel: #161616, acc: #44d62c, r: 1px }]: ThemeTile {
+            order: i;
+            name: t.name;
+            bg: t.bg;
+            panel: t.panel;
+            acc: t.acc;
+            r: t.r;
+            on: Theme.style == i;
+            clicked => { Api.theme(i); }
+        }
+    }
+    Rectangle { height: 24px; }
+    Text { text: "GENERAL"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Rectangle { height: 10px; }
+    SettingGroup { rows: State.set-general; }
+    SectionTitle { text: "MICROPHONE"; }
+    SettingGroup { order: 1; rows: State.set-mic; }
+    SectionTitle { text: "INDICATORS"; }
+    SettingGroup {
+        order: 2;
+        rows: State.set-ind;
+        more: true;
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 11px * Theme.round;
+                    background: Theme.panel3;
+                    Icon { d: Icons.position; color: Theme.text2; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                Text { text: "Indicator position"; color: Theme.text; font-weight: 600; }
+                Text { text: "Where the microphone and paused badges appear. Click a spot on the screen."; color: Theme.muted; font-size: 12px; }
+                Text {
+                    text: ["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"][State.set-position];
+                    color: Theme.accent;
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+            }
+            Rectangle {
+                width: 160px;
+                height: 100px;
+                border-radius: 8px * Theme.round;
+                background: @linear-gradient(135deg, #1a2238 0%, #121522 100%);
+                border-width: 2px;
+                border-color: #2c2f40;
+                Rectangle { y: parent.height - 11px; height: 9px; x: 2px; width: parent.width - 4px; background: #0b0c12; border-radius: 4px * Theme.round; }
+                for spot[i] in [
+                    { x: 8, y: 8 }, { x: 72, y: 8 }, { x: 136, y: 8 },
+                    { x: 8, y: 38 }, { x: 136, y: 38 },
+                    { x: 8, y: 68 }, { x: 72, y: 68 }, { x: 136, y: 68 }]: Rectangle {
+                    x: spot.x * 1px;
+                    y: spot.y * 1px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: i == State.set-position ? Theme.ok : spta.has-hover ? Theme.accent.with-alpha(0.33) : #ffffff00;
+                    border-width: i == State.set-position ? 0px : 1.5px;
+                    border-color: spta.has-hover ? Theme.accent : #63667f;
+                    spta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Api.position(i); }
+                    }
+                }
+            }
+        }
+    }
+    SectionTitle { text: "DATA"; }
+    Card {
+        height: 74px;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.folder; color: Theme.text2; } }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: "Data folder"; color: Theme.text; font-weight: 600; }
+                Text { text: "Profiles, macros and settings live in data.db, in the same format as before."; color: Theme.muted; font-size: 12px; }
+            }
+            VerticalLayout { alignment: center; Btn { text: "Open"; icon: Icons.launch; clicked => { Api.open-data(); } } }
+        }
+    }
+}
+
+export component AboutPage inherits Page {
+    max-content: 900px;
+    VerticalLayout {
+        padding-top: 30px;
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 80px;
+                height: 80px;
+                border-radius: 22px * Theme.round;
+                background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
+                drop-shadow-blur: 30px;
+                drop-shadow-color: #3d8bff66;
+                Icon { d: Icons.keyboard; size: 42px; color: #ffffff; }
+            }
+        }
+        Rectangle { height: 8px; }
+        Text { text: "Easy Keys"; font-size: 30px; font-weight: 750; color: #ffffff; horizontal-alignment: center; }
+        Text { text: "Version " + State.version + " · rebuilt in Rust"; color: Theme.muted; horizontal-alignment: center; }
+        Text {
+            text: "Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray.";
+            color: Theme.text2;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        padding-top: 26px;
+        alignment: center;
+        spacing: 14px;
+        for s[i] in [
+            { v: State.n-profiles, l: "App profiles", i: Icons.profiles, c: #7fb0ff },
+            { v: State.n-macros, l: "Macros", i: Icons.macro, c: #b8a6ff },
+            { v: State.n-maps, l: "Mouse buttons", i: Icons.chip, c: #5ff0e0 }]: Card {
+            order: i;
+            width: 200px;
+            height: 76px;
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 14px;
+                Rectangle { width: 42px; height: 42px; border-radius: 12px * Theme.round; background: s.c.with-alpha(0.14); Icon { d: s.i; color: s.c; size: 21px; } }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: s.v; font-size: 20px; font-weight: 700; color: #ffffff; }
+                    Text { text: s.l; font-size: 12px; color: Theme.muted; }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-top: 18px;
+        alignment: center;
+        Card {
+            width: 628px;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text { text: "Shortcuts"; color: #ffffff; font-weight: 700; }
+                HorizontalLayout {
+                    Text { text: "Pause or resume everywhere"; color: Theme.text2; horizontal-stretch: 1; vertical-alignment: center; }
+                    Keys { keys: [{ text: "Insert", kind: 0 }]; }
+                }
+                HorizontalLayout {
+                    Text { text: "Show this window"; color: Theme.text2; horizontal-stretch: 1; }
+                    Text { text: "Click the tray icon"; color: Theme.muted; }
+                }
+            }
+        }
+    }
+    Text { text: "Copyright © 2022–2026 Ali Teleb"; color: Theme.muted; horizontal-alignment: center; }
+}
+
+export component ConfirmDialog inherits Dialog {
+    title: "Are you sure?";
+    panel-width: 440px;
+    close => { Api.confirm(false); }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 6px;
+        spacing: 18px;
+        Text { text: State.confirm-text; color: Theme.text2; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Btn { text: "Cancel"; clicked => { Api.confirm(false); } }
+            Btn { kind: 2; text: State.confirm-yes; clicked => { Api.confirm(true); } }
+        }
+    }
+}

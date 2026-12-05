@@ -1,0 +1,36 @@
+export global Theme {
+    /// 0 Hub, 1 Neon. Set from the saved "UiTheme" setting.
+    in-out property <int> style: 0;
+    /// Corner roundness relative to the default look.
+    out property <float> round: style == 1 ? 0.15 : 0.3;
+    /// Text and icons drawn on the accent color.
+    out property <color> on-accent: style == 1 ? #031a00 : #001b27;
+    out property <color> side: #000000;
+    out property <string> font: style == 1 ? "Bahnschrift" : "Segoe UI Variable Text";
+    /// Neon shows titles in capitals with wide spacing.
+    out property <bool> caps: style == 1;
+    out property <color> bg: style == 1 ? #0b0b0b : #000000;
+    out property <color> bg2: style == 1 ? #101010 : #0a0a0b;
+    out property <color> panel: style == 1 ? #161616 : #1c1d20;
+    out property <color> panel2: style == 1 ? #1f1f1f : #242528;
+    out property <color> panel3: style == 1 ? #282828 : #2c2d31;
+    out property <color> line: style == 1 ? #262626 : #202124;
+    out property <color> line2: style == 1 ? #333333 : #303135;
+    out property <color> text: style == 1 ? #f0f0f0 : #f2f3f5;
+    out property <color> text2: style == 1 ? #bdbdbd : #b9bbc1;
+    out property <color> muted: style == 1 ? #8a8a8a : #8b8d94;
+    out property <color> accent: style == 1 ? #44d62c : #00b4ff;
+    out property <color> accent2: #7a5cff;
+    out property <color> ok: #3fd27a;
+    out property <color> warn: #f6b93b;
+    out property <color> danger: #ff5a6a;
+    out property <color> orange: #ff9a2e;
+    out property <color> pink: #ff7cf0;
+    out property <color> violet: #b8a6ff;
+    out property <color> teal: #5ff0e0;
+    out property <[color]> colors: [
+        #FFCCCC, #FFCCFF, #CCFFCC, #FFFFCC, #CCCCFF, #CCFFFF, #FF9999, #FF99FF, #99FF99, #FFFF99, #9999FF, #99FFFF,
+        #FF0000, #FF00FF, #00FF00, #FFFF00, #0000FF, #00FFFF, #CC0000, #CC00CC, #00CC00, #CCCC00, #0000CC, #00CCCC,
+        #FF0077, #FF7777, #77FF00, #77FF77, #0077FF, #77FFFF, #FF7700, #FF77FF, #00FF77, #FFFF77, #7700FF, #7777FF,
+        #990000, #990099, #009900, #999900, #000099, #009999, #770000, #770077, #007700, #777700, #000077, #007777];
+}

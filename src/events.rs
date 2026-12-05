@@ -11,6 +11,8 @@ pub enum Event {
     DataChanged,
     /// Recording: an input the user made, for the editors.
     Captured { key: crate::data::Key, down: bool },
+    /// A mouse button went down or up (only while the UI asks to see them).
+    MouseButton { name: String, down: bool },
     /// A learned hardware button went down or up.
     Hardware { name: String, down: bool },
     /// Progress of learning a new hardware button.

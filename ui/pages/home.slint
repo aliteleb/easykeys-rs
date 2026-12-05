@@ -1,0 +1,436 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Btn, Toggle, Icon, Card, Rise, Page, PageHead, SectionTitle, AppIcon, Tag, Swatches, Field, Dialog, Seg } from "../widgets.slint";
+import { State, Api, ProfileRow } from "../state.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+
+component ToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in property <bool> on;
+    callback toggled(bool);
+    height: 58px;
+    border-radius: 12px * Theme.round;
+    background: #ffffff08;
+    border-width: 1px;
+    border-color: #ffffff0d;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-weight: 600; font-size: 13px; }
+            Text { text: root.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle { on: root.on; toggled(v) => { root.toggled(v); } }
+        }
+    }
+}
+
+component Stat inherits Card {
+    in property <string> icon;
+    in property <color> tint;
+    in property <string> value;
+    in property <string> label;
+    callback clicked;
+    height: 76px;
+    horizontal-stretch: 1;
+    TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px * Theme.round;
+            background: root.tint.with-alpha(0.14);
+            Icon { d: root.icon; color: root.tint; size: 21px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.value; font-size: 20px; font-weight: 700; color: #ffffff; }
+            Text { text: root.label; font-size: 12px; color: Theme.muted; }
+        }
+    }
+}
+
+component PItem inherits Rise {
+    in property <ProfileRow> p;
+    border-radius: 12px * Theme.round;
+    background: ta.has-hover ? Theme.panel2 : Theme.panel;
+    border-width: 1px;
+    border-color: p.active ? p.color.with-alpha(0.7) : Theme.line;
+    animate background { duration: 120ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.pin(p.pinned ? "" : p.name); }
+    }
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 12px;
+        AppIcon { size: 38px; icon: p.icon; has-icon: p.has-icon; letter: p.letter; glyph: p.glyph; tint: p.color; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: p.name; color: Theme.text; font-weight: 650; overflow: elide; }
+            Text { text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            if p.pinned: Tag { text: "Pinned"; icon: Icons.pin; kind: 2; }
+            if !p.pinned && p.active: Tag { text: "Active"; kind: 1; }
+        }
+    }
+}
+
+export component HomePage inherits Page {
+    Rectangle {
+        border-radius: 20px * Theme.round;
+        background: State.paused ? @linear-gradient(120deg, #3a2c12 0%, #17181f 65%) : @linear-gradient(120deg, #1a2a52 0%, #1e1b3a 40%, #17181f 75%);
+        border-width: 1px;
+        border-color: Theme.line;
+        HorizontalLayout {
+            padding: 26px;
+            spacing: 24px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 16px;
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 9px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 4.5px;
+                            background: State.paused ? Theme.warn : Theme.ok;
+                        }
+                    }
+                    Text {
+                        text: State.paused ? "Paused — press Insert to resume" : State.pinned != "" ? "Running · profile pinned" : "Running · following the app in front";
+                        color: State.paused ? Theme.warn : Theme.ok;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    AppIcon {
+                        size: 60px;
+                        icon: State.current.icon;
+                        has-icon: State.current.has-icon;
+                        letter: State.current.letter;
+                        glyph: State.current.glyph;
+                        tint: State.current.color;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        Text { text: State.current.name; font-size: 28px; font-weight: 750; color: #ffffff; overflow: elide; }
+                        Text { text: State.current.sub + " · " + State.current.bindings + " bindings"; color: Theme.text2; overflow: elide; }
+                    }
+                }
+            }
+            VerticalLayout {
+                width: 300px;
+                spacing: 10px;
+                alignment: center;
+                ToggleRow {
+                    title: "Easy Keys enabled";
+                    desc: "Insert pauses anywhere";
+                    on: !State.paused;
+                    toggled(v) => { Api.set-paused(!v); }
+                }
+                ToggleRow {
+                    title: "Follow the app in front";
+                    desc: State.pinned != "" ? "Pinned to " + State.pinned : "Profiles switch on their own";
+                    on: State.pinned == "";
+                    toggled(v) => { Api.pin(v ? "" : State.active); }
+                }
+                Btn {
+                    text: "Edit this profile";
+                    icon: Icons.edit;
+                    clicked => { Api.go("profile", State.active); }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-top: 16px;
+        spacing: 14px;
+        Stat { icon: Icons.profiles; tint: #7fb0ff; value: State.n-profiles; label: "Profiles"; clicked => { Api.go("profiles", ""); } }
+        Stat { order: 1; icon: Icons.macro; tint: #b8a6ff; value: State.n-macros; label: "Macros"; clicked => { Api.go("macros", ""); } }
+        Stat { order: 2; icon: Icons.keyboard; tint: #ffb766; value: State.n-bindings; label: "Bindings"; }
+        Stat {
+            order: 3;
+            icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
+            tint: State.mic == 1 ? Theme.danger : Theme.ok;
+            value: State.mic == -1 ? "Microphone" : State.mic == 1 ? "Muted" : "On";
+            label: State.mic == -1 ? "Checking…" : State.mic == 1 ? "Click to unmute" : "Click to mute";
+            clicked => { Api.toggle-mic(); }
+        }
+    }
+    SectionTitle {
+        text: "PROFILES";
+        Rectangle { horizontal-stretch: 1; }
+        Btn { kind: 3; small: true; text: "Manage"; icon: Icons.arrow-right; clicked => { Api.go("profiles", ""); } }
+    }
+    grid := Rectangle {
+        property <int> cols: max(1, Math.floor((self.width + 10px) / 270px));
+        property <length> cw: (self.width - (cols - 1) * 10px) / cols;
+        height: max(0px, Math.ceil(State.home-profiles.length / cols) * 70px - 10px);
+        for p[i] in State.home-profiles: PItem {
+            order: 4 + i;
+            x: Math.mod(i, grid.cols) * (grid.cw + 10px);
+            y: Math.floor(i / grid.cols) * 70px;
+            width: grid.cw;
+            height: 60px;
+            p: p;
+        }
+    }
+    Rectangle { height: 14px; }
+    Text {
+        text: "Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray.";
+        color: Theme.muted;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 0px; }
+}
+
+component PCard inherits Rise {
+    in property <ProfileRow> p;
+    callback clicked;
+    border-radius: 16px * Theme.round;
+    background: ta.has-hover ? Theme.panel2 : Theme.panel;
+    border-width: 1px;
+    border-color: p.active ? p.color.with-alpha(0.75) : ta.has-hover ? Theme.line2 : Theme.line;
+    drop-shadow-blur: ta.has-hover ? 18px : 0px;
+    drop-shadow-color: #00000080;
+    animate background, drop-shadow-blur { duration: 150ms; }
+    clip: true;
+    Rectangle {
+        y: 0;
+        height: 3px;
+        background: p.color;
+        opacity: 0.85;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        padding: 18px;
+        spacing: 4px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: space-between;
+            AppIcon { size: 46px; icon: p.icon; has-icon: p.has-icon; letter: p.letter; glyph: p.glyph; tint: p.color; }
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                if p.active: Tag { text: "Active"; kind: 1; }
+                if p.pinned: Tag { text: "Pinned"; icon: Icons.pin; kind: 2; }
+                if p.builtin: Tag { text: "Built-in"; }
+            }
+        }
+        Rectangle { height: 10px; }
+        Text { text: p.name; color: #ffffff; font-size: 15px; font-weight: 650; overflow: elide; }
+        Text { text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+        Text { text: p.bindings + " bindings"; color: Theme.muted; font-size: 12px; }
+    }
+}
+
+export component ProfilesPage inherits Page {
+    PageHead {
+        title: "Profiles";
+        sub: "Each app can have its own keys. The last matching profile wins.";
+        VerticalLayout {
+            alignment: center;
+            LineEdit {
+                width: 220px;
+                placeholder-text: "Search profiles";
+                edited(t) => { Api.profile-search(t); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn { kind: 1; text: "New profile"; icon: Icons.plus; clicked => { Api.new-profile(); } }
+        }
+    }
+    grid := Rectangle {
+        property <int> count: State.profiles.length + (State.searching-profiles ? 0 : 1);
+        property <int> cols: max(1, Math.floor((self.width + 14px) / 214px));
+        property <length> cw: (self.width - (cols - 1) * 14px) / cols;
+        height: max(0px, Math.ceil(count / cols) * 186px - 14px);
+        for p[i] in State.profiles: PCard {
+            order: i;
+            x: Math.mod(i, grid.cols) * (grid.cw + 14px);
+            y: Math.floor(i / grid.cols) * 186px;
+            width: grid.cw;
+            height: 172px;
+            p: p;
+            clicked => { Api.go("profile", p.name); }
+        }
+        if !State.searching-profiles: Rectangle {
+            x: Math.mod(State.profiles.length, grid.cols) * (grid.cw + 14px);
+            y: Math.floor(State.profiles.length / grid.cols) * 186px;
+            width: grid.cw;
+            height: 172px;
+            border-radius: 16px * Theme.round;
+            border-width: 1.5px;
+            border-color: ata.has-hover ? Theme.accent : Theme.line2;
+            background: ata.has-hover ? #3d8bff10 : #ffffff00;
+            ata := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Api.new-profile(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: Theme.accent.with-alpha(0.13);
+                        Icon { d: Icons.plus; color: Theme.accent; size: 24px; }
+                    }
+                }
+                Text { text: "New profile"; color: Theme.text2; font-weight: 600; horizontal-alignment: center; }
+            }
+        }
+    }
+}
+
+export component NewProfileDialog inherits Dialog {
+    title: "New profile";
+    panel-width: 820px;
+    close => { Api.close-modal(); }
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 10px;
+        spacing: 22px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                Seg {
+                    items: [{ text: "Open apps", icon: Icons.apps }, { text: "Choose a file", icon: Icons.folder }];
+                    current: State.np-source;
+                    picked(i) => { Api.np-source(i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if State.np-source == 0: Seg {
+                    items: [{ text: "By app", icon: "" }, { text: "By window title", icon: "" }];
+                    current: State.np-detect;
+                    picked(i) => { Api.np-detect(i); }
+                }
+            }
+            if State.np-source == 0: Rectangle {
+                height: 340px;
+                border-radius: 12px * Theme.round;
+                background: Theme.bg2;
+                border-width: 1px;
+                border-color: Theme.line;
+                if State.np-loading: Text { text: "Looking for open apps…"; color: Theme.muted; }
+                if !State.np-loading && State.np-windows.length == 0: Text { text: "No open apps found"; color: Theme.muted; }
+                ScrollView {
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 2px;
+                        for w[i] in State.np-windows: Rectangle {
+                            height: 50px;
+                            border-radius: 9px * Theme.round;
+                            background: w.selected ? Theme.accent.with-alpha(0.15) : wta.has-hover ? #ffffff0a : #ffffff00;
+                            wta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Api.np-pick(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    AppIcon { size: 32px; icon: w.icon; has-icon: w.has-icon; letter: w.letter; tint: #5a6a90; }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: w.title; color: Theme.text; font-weight: 600; overflow: elide; }
+                                    Text { text: w.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if State.np-source == 1: Rectangle {
+                height: 160px;
+                border-radius: 14px * Theme.round;
+                background: Theme.bg2;
+                border-width: 1px;
+                border-color: Theme.line2;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    padding: 16px;
+                    Text {
+                        text: State.np-picked ? State.np-path : "Pick the program (.exe) this profile is for";
+                        color: Theme.text2;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Btn { text: "Browse…"; icon: Icons.folder; clicked => { Api.np-browse(); } }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            width: 300px;
+            spacing: 14px;
+            PCard {
+                height: 160px;
+                p: {
+                    name: State.np-name == "" ? "Profile name" : State.np-name,
+                    sub: State.np-picked ? State.np-sub : "Choose an app",
+                    letter: "",
+                    glyph: State.np-has-icon ? "" : Icons.apps,
+                    color: State.np-color,
+                    icon: State.np-icon,
+                    has-icon: State.np-has-icon,
+                    bindings: 0,
+                };
+            }
+            Field {
+                label: "Name";
+                LineEdit { text <=> State.np-name; placeholder-text: "Profile name"; }
+            }
+            Field {
+                label: "Color";
+                Swatches { current: State.np-color; picked(c) => { Api.np-color(c); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 4px;
+        spacing: 10px;
+        Text { text: State.np-error; color: Theme.danger; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn { text: "Cancel"; clicked => { Api.close-modal(); } }
+        Btn { kind: 1; text: "Create"; icon: Icons.check; clicked => { Api.np-create(); } }
+    }
+}

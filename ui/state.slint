@@ -1,0 +1,297 @@
+import { Chip } from "widgets.slint";
+
+export struct ProfileRow {
+    name: string, sub: string, letter: string, glyph: string, color: color,
+    icon: image, has-icon: bool, active: bool, pinned: bool, builtin: bool, bindings: int,
+}
+/// kind: 0 key, 1 macro, 2 command
+export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool }
+export struct ButtonRow { key: string, label: string, target: string, bound: bool, hw: bool, down: bool }
+export struct MacroRow {
+    name: string, preview: string, type-name: string, type-icon: string,
+    builtin: bool, command: bool, profile: string, bindings: int,
+}
+/// kind: 0 key, 1 wheel, 2 delay, 3 move, 4 launch, 5 mute mic, 6 unreadable
+export struct StepRow {
+    id: string, kind: int, text: string, detail: string, ms: string, x: string, y: string,
+    to: bool, args: string, icon: image, has-icon: bool, selected: bool, mouse: bool,
+    /// A shortcut's keys ("A + B"); empty for other steps.
+    caps: [string],
+    /// Grid view: place and width of the chip, and whether it ends its row.
+    gx: length, gy: length, gw: length, row-end: bool,
+}
+export struct SectionRow {
+    key: string, title: string, lines: int, steps: [StepRow], hold: bool, can-hold: bool,
+    /// Grid view: height of the chips, and where "Add step" goes.
+    gh: length, ax: length, ay: length,
+}
+/// An entry in a picker: a header spans the row; others sit at row/col.
+export struct PickItem { id: string, text: string, tag: string, icon: string, kind: int, selected: bool, header: bool, row: int, col: int }
+export struct WinRow { title: string, sub: string, letter: string, icon: image, has-icon: bool, selected: bool }
+export struct DeviceRow {
+    name: string, sub: string, mapped: int,
+    has-dpi: bool, dpi-values: [int], dpi-index: int,
+    has-lighting: bool, lighting: int,
+}
+export struct MapRow { name: string, sub: string, short: string, down: bool, kind: string }
+export struct SettingRow { key: string, title: string, desc: string, icon: string, on: bool }
+export struct ToastRow { id: int, text: string, kind: int }
+export struct FindRow { kind: int, name: string, sub: string, letter: string, glyph: string, color: color, icon: image, has-icon: bool }
+
+export global State {
+    // status
+    in property <string> page: "home";
+    in property <string> active;
+    in property <bool> paused;
+    in property <string> pinned;
+    in property <string> version;
+    in property <int> mic: -1;
+    in property <bool> compact;
+    in property <[ToastRow]> toasts;
+    in property <string> modal;
+
+    // title bar
+    in property <bool> maximized;
+    in property <bool> max-hover;
+    in property <bool> max-pressed;
+    in property <string> crumb;
+    in property <string> crumb-page;
+    in property <string> crumb-sub;
+    in-out property <string> find-text;
+    in property <[FindRow]> find-rows;
+
+    // home + profiles
+    in property <ProfileRow> current;
+    in property <[ProfileRow]> home-profiles;
+    in property <[ProfileRow]> profiles;
+    in property <bool> searching-profiles;
+    in property <int> n-profiles;
+    in property <int> n-macros;
+    in property <int> n-bindings;
+    in property <int> n-maps;
+
+    // profile editor
+    in property <bool> pe-exists;
+    in property <ProfileRow> pe;
+    in property <bool> pe-system;
+    in property <string> pe-path;
+    in property <string> pe-where;
+    in property <[BindingRow]> pe-bindings;
+    in property <[ButtonRow]> pe-buttons;
+    in property <[ButtonRow]> pe-hw;
+    in property <[bool]> pe-mouse-bound: [false, false, false, false, false];
+    in property <[bool]> pe-mouse-down: [false, false, false, false, false];
+    // A mouse button being dragged from the profile's button list (window coordinates).
+    in-out property <string> pe-hover-key;
+    in-out property <bool> drag-on;
+    in-out property <string> drag-key;
+    in-out property <string> drag-label;
+    in-out property <bool> drag-hw;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    /// Where it would land: a binding index, -1 for "new binding", -2 for nowhere.
+    in-out property <int> drag-target: -2;
+
+    // new profile
+    in property <int> np-source;
+    in property <int> np-detect;
+    in property <bool> np-loading;
+    in property <[WinRow]> np-windows;
+    in-out property <string> np-name;
+    in property <string> np-path;
+    in property <string> np-sub;
+    in property <color> np-color;
+    in property <bool> np-picked;
+    in property <image> np-icon;
+    in property <bool> np-has-icon;
+    in property <string> np-error;
+
+    // profile details
+    in-out property <string> pd-name;
+    in-out property <string> pd-path;
+    in-out property <string> pd-title;
+    in property <int> pd-detect;
+    in property <color> pd-color;
+
+    // binding dialog
+    in property <string> bd-title;
+    in property <[Chip]> bd-keys;
+    in property <bool> bd-recording;
+    in property <int> bd-tab;
+    in property <[PickItem]> bd-items;
+    in property <int> bd-rows;
+    in property <string> bd-target;
+    in property <bool> bd-can-apply;
+
+    // macros
+    in property <[MacroRow]> macros;
+    in property <bool> show-commands;
+    in property <bool> searching-macros;
+
+    // new macro
+    in property <string> nm-title;
+    in-out property <string> nm-name;
+    in property <int> nm-type: 2;
+    in-out property <int> nm-times: 2;
+
+    // macro editor
+    in property <bool> me-exists;
+    in property <bool> me-ro;
+    in property <bool> me-dirty;
+    in property <bool> me-command;
+    in-out property <string> me-name;
+    in property <string> me-sub;
+    in property <int> me-type;
+    in-out property <int> me-times: 1;
+    in property <bool> me-std: true;
+    in property <bool> me-split;
+    in property <bool> me-grid;
+    // Dragging a step to a new place: its section, where it was, where it would go.
+    in-out property <bool> me-drag-on;
+    // A box being dragged to select steps, in window coordinates.
+    in-out property <bool> me-band-on;
+    in-out property <string> me-band-sec;
+    in-out property <length> me-band-x0;
+    in-out property <length> me-band-y0;
+    in-out property <length> me-band-x1;
+    in-out property <length> me-band-y1;
+    in-out property <string> me-drag-sec;
+    in-out property <int> me-drag-from: -1;
+    in-out property <int> me-drag-to: -1;
+    in-out property <int> me-std-ms: 25;
+    in property <bool> me-recording;
+    in property <string> me-active;
+    in property <int> me-selected;
+    in property <[SectionRow]> me-sections;
+
+    // key picker
+    in property <[PickItem]> kp-items;
+    in property <int> kp-rows;
+    in property <string> kp-title: "Add a key";
+
+    // hardware
+    in property <bool> hw-loading;
+    in property <[DeviceRow]> hw-devices;
+    in property <int> hw-learn;
+    in property <string> hw-learn-info;
+    // Seconds left to press a button while listening.
+    in property <int> hw-learn-left;
+    in property <string> hw-learn-note;
+    // The name it's already learned under, if it is.
+    in property <string> hw-learn-dup;
+    // The learned button being renamed.
+    in-out property <string> hw-renaming;
+    in-out property <string> hw-name;
+    in property <[MapRow]> hw-maps;
+    in property <string> hw-log;
+
+    // settings
+    in property <[SettingRow]> set-general;
+    in property <[SettingRow]> set-mic;
+    in property <[SettingRow]> set-ind;
+    in property <int> set-position;
+
+    // confirm
+    in property <string> confirm-text;
+    in property <string> confirm-yes;
+}
+
+export global Api {
+    callback go(string, string);
+    callback set-paused(bool);
+    callback pin(string);
+    callback toggle-mic();
+    callback close-modal();
+
+    callback profile-search(string);
+    callback new-profile();
+    callback np-source(int);
+    callback np-detect(int);
+    callback np-pick(int);
+    callback np-browse();
+    callback np-color(color);
+    callback np-create();
+
+    callback pe-pin();
+    callback pe-delete();
+    callback pe-details();
+    callback pe-add();
+    callback pe-edit(int);
+    callback pe-remove(int);
+    callback pe-bind(string);
+    callback pe-drop(string, int);
+    callback pd-detect(int);
+    callback pd-color(color);
+    callback pd-browse();
+    callback pd-save();
+
+    callback bd-record();
+    callback bd-stop();
+    callback bd-tab(int);
+    callback bd-query(string);
+    callback bd-pick(string);
+    callback bd-apply();
+
+    callback macro-search(string);
+    callback show-commands(bool);
+    callback macro-dup(string);
+    callback macro-delete(string);
+    callback new-macro(string);
+    callback nm-type(int);
+    callback nm-create();
+
+    callback me-name-edited();
+    callback me-type(int);
+    callback me-times-edited();
+    callback me-std(bool);
+    callback me-std-ms-edited();
+    callback me-save();
+    callback me-test();
+    callback me-section(string);
+    callback me-step(string, int);
+    callback me-key(string);
+    callback me-field(string, string, string);
+    callback me-move-mode(string);
+    callback me-add(string);
+    callback me-add-at(string, string);
+    callback me-hold-add();
+    callback me-grid-width(length);
+    callback me-drag-at(string, length, length);
+    callback me-hold-remove(string);
+    callback me-pick(string);
+    callback me-select-all(string);
+    callback me-band-start(string, bool);
+    callback me-band-hit(string, bool);
+    callback me-record();
+    callback me-delete();
+    callback me-shift(int);
+    callback me-split(bool);
+    callback me-grid(bool);
+    callback me-move(string, int, int);
+    callback me-clear();
+    callback kp-query(string);
+    callback kp-pick(string);
+
+    callback hw-refresh();
+    callback hw-dpi(int, int);
+    callback hw-light(int);
+    callback hw-learn-start();
+    callback hw-learn-stop();
+    callback hw-save-map();
+    callback hw-remove(string);
+    callback hw-learn-again();
+    callback hw-rename(string, string);
+
+    callback setting(string, bool);
+    callback position(int);
+    callback theme(int);
+    callback open-data();
+    callback confirm(bool);
+
+    // title bar
+    callback win-min();
+    callback win-max();
+    callback win-close();
+    callback find(string);
+    callback find-pick(int);
+}

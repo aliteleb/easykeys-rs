@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 //! Easy Keys: keyboard and mouse remapping, macros and per-app profiles.
 
 mod api;
@@ -10,6 +10,7 @@ mod hardware;
 mod log;
 mod mic;
 mod overlay;
+mod setup;
 mod single_instance;
 mod startup;
 mod sysinfo;
@@ -18,6 +19,12 @@ mod ui;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
+
+    // "Easy Keys Setup.exe", `--setup` or `--remove`: install or remove.
+    if let Some(mode) = setup::mode(&args) {
+        setup::run(mode);
+        return;
+    }
 
     // `--hid`: list HID collections (diagnostics).
     if has("--hid") {
@@ -139,7 +146,18 @@ pub fn settings_changed(key: &str) -> Option<String> {
                 return Some(problem);
             }
         }
-        "ShowMicOverlay" | "ShowAppStatus" | "ShowMicToast" | "ShowMicScreenBorder" | "IndicatorPosition" => overlay::refresh(),
+        // Picking a spot in Settings brings dragged badges back to it.
+        "IndicatorPosition" => {
+            let _ = api::edit(|doc| {
+                if let Some(m) = doc["Settings"].as_object_mut() {
+                    m.remove(overlay::MIC_AT);
+                    m.remove(overlay::STATUS_AT);
+                }
+                Ok(())
+            });
+            overlay::refresh();
+        }
+        "ShowMicOverlay" | "ShowAppStatus" | "ShowMicToast" | "ShowMicScreenBorder" | "DragIndicators" => overlay::refresh(),
         _ => {}
     }
     None

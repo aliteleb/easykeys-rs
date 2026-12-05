@@ -2,8 +2,9 @@
 //! indicator (with a voice meter), the running/paused indicator, the mute
 //! toast and the 1 px screen border while the mic is on.
 //!
-//! They live on one thread, are click-through, never take focus, and are drawn
-//! with per-pixel alpha (tiny-skia) so edges stay smooth at any DPI.
+//! They live on one thread, never take focus, and are drawn with per-pixel
+//! alpha (tiny-skia) so edges stay smooth at any DPI. The mic and status
+//! badges can be dragged anywhere; the rest is click-through.
 
 mod svg;
 
@@ -22,6 +23,11 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, HTCAPTION, IDC_SIZEALL, LoadCursorW, SetCursor, WM_EXITSIZEMOVE, WM_NCHITTEST, WM_SETCURSOR,
+    WINDOW_EX_STYLE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HWND_TOPMOST, LWA_ALPHA, MA_NOACTIVATE, MSG,
     PM_REMOVE, PeekMessageW, RegisterClassW, SPI_GETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
@@ -46,6 +52,8 @@ enum Cmd {
 }
 
 static TX: OnceLock<Sender<Cmd>> = OnceLock::new();
+/// A badge window the user just finished dragging, and where it ended up.
+static MOVED: Mutex<Option<(isize, i32, i32)>> = Mutex::new(None);
 static LIVE: Mutex<crate::mic::Live> = Mutex::new(crate::mic::Live { muted: true, peak: 0.0 });
 
 fn send(c: Cmd) {
@@ -82,6 +90,29 @@ struct Config {
     toast: bool,
     border: bool,
     position: String,
+    /// The mic and status badges can be dragged (off: click-through).
+    drag: bool,
+    /// Where the badges were dragged to (window top-left), if they were.
+    mic_at: Option<(i32, i32)>,
+    status_at: Option<(i32, i32)>,
+}
+
+pub const MIC_AT: &str = "MicIndicatorAt";
+pub const STATUS_AT: &str = "StatusIndicatorAt";
+
+/// A saved "x,y", if it's still on a screen.
+fn spot(v: &str) -> Option<(i32, i32)> {
+    let (x, y) = v.split_once(',')?;
+    let (x, y) = (x.trim().parse().ok()?, y.trim().parse().ok()?);
+    let on_screen = unsafe { !MonitorFromPoint(POINT { x: x + 20, y: y + 20 }, MONITOR_DEFAULTTONULL).is_invalid() };
+    on_screen.then_some((x, y))
+}
+
+fn save_spot(key: &'static str, x: i32, y: i32) {
+    let _ = crate::api::edit(|doc| {
+        doc["Settings"][key] = serde_json::json!(format!("{x},{y}"));
+        Ok(())
+    });
 }
 
 fn config() -> Config {
@@ -92,14 +123,34 @@ fn config() -> Config {
         toast: s.setting_bool("ShowMicToast", true),
         border: s.setting_bool("ShowMicScreenBorder", false),
         position: s.setting_str("IndicatorPosition"),
+        drag: s.setting_bool("DragIndicators", false),
+        mic_at: spot(&s.setting_str(MIC_AT)),
+        status_at: spot(&s.setting_str(STATUS_AT)),
     }
 }
 
 // ---------------------------------------------------------------- windows
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if msg == WM_MOUSEACTIVATE {
-        return LRESULT(MA_NOACTIVATE as isize);
+    match msg {
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // Only the badges get mouse input at all: anywhere on them drags them.
+        WM_NCHITTEST => return LRESULT(HTCAPTION as isize),
+        WM_SETCURSOR => {
+            unsafe {
+                if let Ok(c) = LoadCursorW(None, IDC_SIZEALL) {
+                    SetCursor(Some(c));
+                }
+            }
+            return LRESULT(1);
+        }
+        WM_EXITSIZEMOVE => {
+            let mut r = RECT::default();
+            if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() {
+                *MOVED.lock().unwrap() = Some((hwnd.0 as isize, r.left, r.top));
+            }
+        }
+        _ => {}
     }
     unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
 }
@@ -121,9 +172,14 @@ fn register() {
 }
 
 fn create(class: PCWSTR) -> HWND {
+    create_ex(class, WS_EX_TRANSPARENT)
+}
+
+/// `extra`: WS_EX_TRANSPARENT for click-through, or nothing for a badge that can be dragged.
+fn create_ex(class: PCWSTR, extra: WINDOW_EX_STYLE) -> HWND {
     unsafe {
         CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            WS_EX_LAYERED | extra | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             class,
             w!(""),
             WS_POPUP,
@@ -149,6 +205,19 @@ struct Layer {
 impl Layer {
     fn new() -> Layer {
         Layer { hwnd: create(w!("EasyKeysOverlay")), shown: false }
+    }
+
+    /// Lets the mouse drag this one around, or lets clicks pass through it.
+    fn set_movable(&self, on: bool) {
+        use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW};
+        unsafe {
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let t = WS_EX_TRANSPARENT.0 as isize;
+            let want = if on { ex & !t } else { ex | t };
+            if want != ex {
+                SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, want);
+            }
+        }
     }
 
     fn present(&mut self, pm: &Pixmap, x: i32, y: i32, opacity: f32) {
@@ -404,52 +473,45 @@ fn blit_text(pm: &mut Pixmap, mask: &(u32, u32, Vec<u8>), x: i32, y: i32) {
 struct MicIndicator {
     layer: Layer,
     display: f32,
-    hist: [f32; 7],
 }
 
 impl MicIndicator {
-    fn draw(&mut self, live: crate::mic::Live, position: &str) {
+    fn draw(&mut self, live: crate::mic::Live, position: &str, at: Option<(i32, i32)>) {
         let s = scale();
         let Some((pm, pad)) = self.render(live, s) else { return };
         let size = 44.0 * s;
-        let (x, y) = place(position, size as i32, size as i32, 0, s);
-        self.layer.present(&pm, x - pad as i32, y - pad as i32, 1.0);
+        let (x, y) = at.unwrap_or_else(|| {
+            let (x, y) = place(position, size as i32, size as i32, 0, s);
+            (x - pad as i32, y - pad as i32)
+        });
+        self.layer.present(&pm, x, y, 1.0);
     }
 
     fn render(&mut self, live: crate::mic::Live, s: f32) -> Option<(Pixmap, f32)> {
         let n = if live.muted { 0.0 } else { ((live.peak - 0.004).max(0.0) * 6.0).sqrt().min(1.0) };
         self.display = if n > self.display { n } else { self.display * 0.72 + n * 0.28 };
-        for i in 0..6 {
-            self.hist[i] = self.hist[i + 1] * 0.88;
-        }
-        self.hist[6] = self.display;
 
         let size = 44.0 * s;
-        let pad = (8.0 * s).ceil();
+        let pad = (16.0 * s).ceil();
         let dim = (size + pad * 2.0).ceil() as u32;
         let mut pm = Pixmap::new(dim, dim)?;
         let c = pad + size / 2.0;
-        shadow(&mut pm, |g| PathBuilder::from_circle(c, c, size / 2.0 + g * 0.5), 1.0 * s, 8.0 * s, 0.35);
-        circle(&mut pm, c, c, size / 2.0, Color::from_rgba8(0x1a, 0x1a, 0x2e, 0xAA));
-        let (col, border) = if live.muted { (RED, rgba(RED, 0x88)) } else { (GREEN, rgba(GREEN, 0x88)) };
-        ring(&mut pm, c, c, size / 2.0 - s, 2.0 * s, border);
-
-        // Voice bars behind the icon.
-        let wave = if !live.muted && self.display > 0.008 { (0.25 + self.display * 1.5).min(1.0) } else { 0.0 };
-        if wave > 0.0 {
-            let alphas = [0x88u8, 0xAA, 0xDD, 0xFF, 0xDD, 0xAA, 0x88];
-            let (bw, gap) = (3.0 * s, 2.0 * s);
-            let total = bw * 7.0 + gap * 6.0;
-            let x0 = c - total / 2.0;
-            let bottom = pad + size - 2.0 * s - 4.0 * s;
-            for (i, h) in self.hist.iter().enumerate() {
-                let bh = (2.0 + h * 12.0) * s;
-                if let Some(p) = rounded(x0 + i as f32 * (bw + gap), bottom - bh, bw, bh, 1.5 * s) {
-                    let a = (alphas[i] as f32 * wave) as u8;
-                    pm.fill_path(&p, &paint(rgba(GREEN, a)), FillRule::Winding, Transform::identity(), None);
-                }
+        // While talking: a green glow around the badge that follows the voice.
+        let g = if live.muted { 0.0 } else { self.display };
+        if g > 0.01 {
+            let reach = (4.0 + 11.0 * g) * s;
+            let steps = 10;
+            for i in (1..=steps).rev() {
+                let k = i as f32 / steps as f32;
+                let a = (g.min(1.0) * 46.0 * (1.0 - k * 0.85)) as u8;
+                circle(&mut pm, c, c, size / 2.0 + reach * k, rgba(GREEN, a));
             }
+        } else {
+            shadow(&mut pm, |g| PathBuilder::from_circle(c, c, size / 2.0 + g * 0.5), 1.0 * s, 8.0 * s, 0.35);
         }
+        circle(&mut pm, c, c, size / 2.0, Color::from_rgba8(0x1a, 0x1a, 0x2e, 0xCC));
+        let (col, border) = if live.muted { (RED, rgba(RED, 0x88)) } else { (GREEN, rgba(GREEN, (0x88 as f32 + g * 0x77 as f32) as u8)) };
+        ring(&mut pm, c, c, size / 2.0 - s, (2.0 + g * 1.5) * s, border);
         let isz = 16.0 * s;
         icon(&mut pm, MIC, c - isz / 2.0, c - isz / 2.0, isz, rgba(col, 0xFF));
         if live.muted {
@@ -465,12 +527,15 @@ impl MicIndicator {
     }
 }
 
-fn draw_status(layer: &mut Layer, paused: bool, position: &str) {
+fn draw_status(layer: &mut Layer, paused: bool, position: &str, at: Option<(i32, i32)>) {
     let s = scale();
     let Some((pm, pad)) = render_status(paused, s) else { return };
     let size = 36.0 * s;
-    let (x, y) = place(position, size as i32, size as i32, 1, s);
-    layer.present(&pm, x - pad as i32, y - pad as i32, 1.0);
+    let (x, y) = at.unwrap_or_else(|| {
+        let (x, y) = place(position, size as i32, size as i32, 1, s);
+        (x - pad as i32, y - pad as i32)
+    });
+    layer.present(&pm, x, y, 1.0);
 }
 
 fn render_status(paused: bool, s: f32) -> Option<(Pixmap, f32)> {
@@ -645,7 +710,7 @@ impl Border {
 fn run(rx: Receiver<Cmd>) {
     register();
     let mut cfg = Config::default();
-    let mut mic = MicIndicator { layer: Layer::new(), display: 0.0, hist: [0.0; 7] };
+    let mut mic = MicIndicator { layer: Layer::new(), display: 0.0 };
     let mut status = Layer::new();
     let mut toast = Toast { layer: Layer::new(), started: Instant::now(), pm: None, pad: 0 };
     let mut border = Border { edges: Vec::new(), monitors: Vec::new(), shown: false, display: 0.0 };
@@ -669,6 +734,8 @@ fn run(rx: Receiver<Cmd>) {
                 Cmd::Refresh => {
                     cfg = config();
                     last_status = None;
+                    mic.layer.set_movable(cfg.drag);
+                    status.set_movable(cfg.drag);
                     let want = cfg.mic || cfg.border;
                     if want && !listening {
                         crate::mic::listen("overlay", |l| *LIVE.lock().unwrap() = l);
@@ -703,15 +770,26 @@ fn run(rx: Receiver<Cmd>) {
                 DispatchMessageW(&msg);
             }
         }
+        // A badge was dragged: it stays there (until a spot is picked in Settings).
+        if let Some((h, x, y)) = MOVED.lock().unwrap().take() {
+            if h == mic.layer.hwnd.0 as isize {
+                cfg.mic_at = Some((x, y));
+                save_spot(MIC_AT, x, y);
+            } else if h == status.hwnd.0 as isize {
+                cfg.status_at = Some((x, y));
+                last_status = None;
+                save_spot(STATUS_AT, x, y);
+            }
+        }
         let live = *LIVE.lock().unwrap();
         let position = if cfg.position.is_empty() { "Top Right".to_string() } else { cfg.position.clone() };
         if cfg.mic {
-            mic.draw(live, &position);
+            mic.draw(live, &position, cfg.mic_at);
         }
         if cfg.status {
             let paused = crate::engine::engine().is_paused();
             if last_status.as_ref() != Some(&(paused, position.clone())) {
-                draw_status(&mut status, paused, &position);
+                draw_status(&mut status, paused, &position, cfg.status_at);
                 last_status = Some((paused, position.clone()));
             }
         }
@@ -746,7 +824,7 @@ mod tests {
             std::fs::write(dir.join(name), png).unwrap();
         };
         let s = 3.0;
-        let mut m = MicIndicator { layer: Layer { hwnd: HWND::default(), shown: false }, display: 0.0, hist: [0.0; 7] };
+        let mut m = MicIndicator { layer: Layer { hwnd: HWND::default(), shown: false }, display: 0.0 };
         save("mic-muted.png", &m.render(crate::mic::Live { muted: true, peak: 0.0 }, s).unwrap().0);
         for p in [0.05, 0.2, 0.4, 0.3, 0.15, 0.35, 0.25] {
             m.render(crate::mic::Live { muted: false, peak: p }, s);

@@ -1,10 +1,38 @@
 //! Running macros. Each bound macro gets its own worker thread, so a long or
 //! looping macro never delays key remaps or other macros.
 
-use crate::data::{Macro, MacroKind, Step};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::data::{Key, Macro, MacroKind, Step};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+/// The held Advanced macro with "pressed while holding" buttons, if any:
+/// those buttons go to it instead of to apps or their own bindings.
+static HOLD: Mutex<Option<(u64, HashSet<Key>, Sender<Key>)>> = Mutex::new(None);
+/// Buttons whose press went to a held macro: their release is held back too.
+static TAKEN: Mutex<Option<HashSet<Key>>> = Mutex::new(None);
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Whether a held macro takes this button change (it then runs its steps).
+pub fn take_key(key: &Key, down: bool) -> bool {
+    let mut taken = TAKEN.lock().unwrap();
+    let taken = taken.get_or_insert_with(HashSet::new);
+    if !down {
+        return taken.remove(key);
+    }
+    let hold = HOLD.lock().unwrap();
+    match hold.as_ref() {
+        Some((_, keys, tx)) if keys.contains(key) => {
+            let _ = tx.send(key.clone());
+            if !key.is_wheel() {
+                taken.insert(key.clone());
+            }
+            true
+        }
+        _ => false,
+    }
+}
 use std::time::{Duration, Instant};
 
 pub struct Runner {
@@ -13,6 +41,9 @@ pub struct Runner {
     /// Toggle macros: whether the loop is on.
     looping: Arc<AtomicBool>,
     tx: Sender<()>,
+    id: u64,
+    /// Buttons pressed while held, and where they go.
+    hold: Option<(HashSet<Key>, Sender<Key>)>,
 }
 
 impl Runner {
@@ -21,7 +52,24 @@ impl Runner {
         let held = Arc::new(AtomicBool::new(false));
         let looping = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), tx });
+        let hold = if m.kind == MacroKind::Advanced && !m.hold_keys.is_empty() {
+            let (htx, hrx) = channel::<Key>();
+            let holds = m.hold_keys.clone();
+            let keys = holds.iter().map(|(k, _)| k.clone()).collect();
+            let stop = stop.clone();
+            let _ = std::thread::Builder::new().name(format!("macro {} holds", m.name)).spawn(move || {
+                for key in hrx {
+                    if let Some((_, steps)) = holds.iter().find(|(k, _)| *k == key) {
+                        run(steps, &stop);
+                    }
+                }
+            });
+            Some((keys, htx))
+        } else {
+            None
+        };
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), tx, id, hold });
         let name = format!("macro {}", m.name);
         let _ = std::thread::Builder::new().name(name).spawn(move || {
             for () in rx {
@@ -59,6 +107,14 @@ impl Runner {
             return;
         }
         self.held.store(down, Ordering::Relaxed);
+        if let Some((keys, tx)) = &self.hold {
+            let mut slot = HOLD.lock().unwrap();
+            if down {
+                *slot = Some((self.id, keys.clone(), tx.clone()));
+            } else if slot.as_ref().is_some_and(|(id, _, _)| *id == self.id) {
+                *slot = None;
+            }
+        }
         if !down {
             return;
         }
@@ -93,6 +149,10 @@ impl Drop for Runner {
     fn drop(&mut self) {
         self.held.store(false, Ordering::Relaxed);
         self.looping.store(false, Ordering::Relaxed);
+        let mut slot = HOLD.lock().unwrap();
+        if slot.as_ref().is_some_and(|(id, _, _)| *id == self.id) {
+            *slot = None;
+        }
     }
 }
 

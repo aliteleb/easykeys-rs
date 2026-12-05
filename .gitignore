@@ -4,3 +4,4 @@
 *.log
 *.log.old
 /WebView2
+/dist

@@ -90,6 +90,61 @@ pub fn open_path(path: &std::path::Path) {
 /// A program's icon as a `data:image/png;base64,…` URL, 48 px.
 pub fn icon_data_url(path: &str) -> Option<String> {
     use base64::Engine as _;
+    let (w, h, px) = icon_rgba(path)?;
+    let png = encode_png(w, h, &px);
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
+/// The logo of a Microsoft Store app (its exe has no icon inside): the PNG its
+/// package manifest names, in the size closest to 48 px.
+pub fn package_logo(exe: &str) -> Option<std::path::PathBuf> {
+    let exe_path = std::path::Path::new(exe);
+    // The package root is the nearest folder above the exe with a manifest.
+    let mut root = exe_path.parent()?;
+    let manifest = loop {
+        let m = root.join("AppxManifest.xml");
+        if m.is_file() {
+            break std::fs::read_to_string(m).ok()?;
+        }
+        root = root.parent()?;
+    };
+    let rel = exe_path.strip_prefix(root).ok()?.to_string_lossy().to_ascii_lowercase();
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let at = tag.find(&format!("{name}=\""))? + name.len() + 2;
+        Some(tag[at..].split('"').next()?.to_string())
+    };
+    // The <Application> whose Executable is this exe (else the first one).
+    let apps: Vec<&str> = manifest.split("<Application ").skip(1).collect();
+    let app = apps
+        .iter()
+        .find(|a| attr(a, "Executable").is_some_and(|e| e.replace('/', "\\").to_ascii_lowercase() == rel))
+        .or(apps.first())?;
+    let logo = ["Square44x44Logo", "Square150x150Logo", "Logo"].iter().find_map(|n| attr(app, n))?;
+    let logo = root.join(logo.replace('/', "\\"));
+    let dir = logo.parent()?;
+    let stem = logo.file_stem()?.to_string_lossy().to_ascii_lowercase();
+    // Variants look like AppList.targetsize-48_altform-unplated.png or AppList.scale-200.png.
+    let score = |name: &str| -> Option<i32> {
+        let n = name.to_ascii_lowercase();
+        if !n.starts_with(&format!("{stem}.")) || !n.ends_with(".png") || n.contains("contrast") || n.contains("lightunplated") {
+            return None;
+        }
+        let num = |key: &str| n.split(key).nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()?.parse::<i32>().ok());
+        let size = num("targetsize-").or_else(|| num("scale-").map(|s| 44 * s / 100)).unwrap_or(44);
+        let fit = if size >= 48 { size - 48 } else { (48 - size) * 3 };
+        Some(fit + if n.contains("unplated") { 0 } else { 20 })
+    };
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter_map(|e| score(&e.file_name().to_string_lossy()).map(|s| (s, e.path())))
+        .min_by_key(|(s, _)| *s)
+        .map(|(_, p)| p)
+        .or_else(|| logo.is_file().then_some(logo))
+}
+
+/// An app's 48 px icon as RGBA pixels.
+pub fn icon_rgba(path: &str) -> Option<(u32, u32, Vec<u8>)> {
     use windows::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits,
         GetObjectW, BITMAP,
@@ -149,8 +204,7 @@ pub fn icon_data_url(path: &str) -> Option<String> {
         for p in px.chunks_mut(4) {
             p.swap(0, 2);
         }
-        let png = encode_png(w, h, &px);
-        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+        Some((w, h, px))
     }
 }
 

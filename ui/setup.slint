@@ -1,0 +1,290 @@
+// Easy Keys' own setup window, for installing, updating and removing
+// (src/setup.rs). Same look as the app: Hub colors, rounded pill buttons.
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "widgets.slint";
+
+component SetupButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> danger;
+    callback clicked;
+    height: 40px;
+    width: max(132px, bl.preferred-width + 44px);
+    border-radius: 20px;
+    background: primary
+        ? (danger ? (ta.pressed ? #d9404f : ta.has-hover ? #ff7380 : Theme.danger) : (ta.pressed ? Theme.accent.darker(0.2) : ta.has-hover ? Theme.accent.brighter(0.12) : Theme.accent))
+        : (ta.pressed ? #ffffff22 : ta.has-hover ? #ffffff16 : #ffffff0c);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.line2;
+    animate background { duration: 120ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    bl := Text {
+        text: root.text;
+        color: root.primary ? (root.danger ? #ffffff : Theme.on-accent) : Theme.text;
+        font-size: 14px;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Check inherits HorizontalLayout {
+    in property <string> text;
+    in-out property <bool> checked;
+    spacing: 10px;
+    alignment: center;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            background: root.checked ? Theme.accent : #00000000;
+            border-width: root.checked ? 0px : 1.5px;
+            border-color: Theme.muted;
+            animate background { duration: 120ms; }
+            if root.checked: Icon { d: Icons.check; size: 14px; color: Theme.on-accent; }
+        }
+    }
+    Text { text: root.text; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+export component SetupWindow inherits Window {
+    /// "install" or "remove".
+    in property <string> mode: "install";
+    /// "welcome", "working", "done" or "failed".
+    in property <string> phase: "welcome";
+    /// Installs: "fresh", "update", "reinstall" or "older".
+    in property <string> kind: "fresh";
+    in property <string> version;
+    in property <string> installed-version;
+    in property <float> progress;
+    in property <string> step;
+    in property <string> message;
+    in property <string> install-dir;
+    /// First installs can pick the folder.
+    in property <bool> can-choose-dir;
+    in property <string> dir-note;
+    in property <bool> dir-refused;
+    in-out property <bool> desktop-shortcut: true;
+    in-out property <bool> remove-data;
+    in property <image> app-icon: @image-url("../assets/app/icon.png");
+
+    callback primary();
+    callback secondary();
+    callback change-dir();
+    callback close-window();
+
+    property <bool> removing: mode == "remove";
+
+    title: removing ? "Remove Easy Keys" : "Easy Keys Setup";
+    icon: app-icon;
+    width: 600px;
+    height: 480px;
+    no-frame: true;
+    background: #0e0f11;
+    default-font-family: Theme.font;
+
+    // Soft glow behind the icon.
+    Rectangle {
+        x: (parent.width - 360px) / 2;
+        y: -140px;
+        width: 360px;
+        height: 360px;
+        border-radius: 180px;
+        background: @radial-gradient(circle, (root.phase == "failed" ? Theme.danger : root.removing ? Theme.muted : Theme.accent).with-alpha(0.16) 0%, #00000000 70%);
+    }
+    Rectangle { border-width: 1px; border-color: Theme.line2; }
+
+    WindowMoveArea { }
+
+    // Close.
+    Rectangle {
+        x: parent.width - 46px - 1px;
+        y: 1px;
+        width: 46px;
+        height: 34px;
+        background: cta.pressed ? #c50f1f : cta.has-hover ? #e81123 : #00000000;
+        visible: root.phase != "working";
+        cta := TouchArea { clicked => { root.close-window(); } }
+        Icon { d: Icons.close; size: 13px; color: cta.has-hover ? #ffffff : Theme.text2; }
+    }
+
+    VerticalLayout {
+        width: 440px;
+        x: (parent.width - 440px) / 2;
+        alignment: center;
+        spacing: 0px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 104px;
+                height: 104px;
+                Image {
+                    source: root.app-icon;
+                    width: 96px;
+                    height: 96px;
+                    opacity: root.removing && root.phase == "done" ? 0.45 : 1;
+                    // Breathes while working.
+                    property <float> pulse: root.phase == "working" ? 1 : 0;
+                }
+                if root.phase == "failed": Rectangle {
+                    x: parent.width - 34px;
+                    y: parent.height - 34px;
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: Theme.danger;
+                    border-width: 3px;
+                    border-color: #0e0f11;
+                    Text { text: "!"; color: #ffffff; font-size: 17px; font-weight: 800; }
+                }
+                if root.phase == "done" && !root.removing: Rectangle {
+                    x: parent.width - 34px;
+                    y: parent.height - 34px;
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: Theme.ok;
+                    border-width: 3px;
+                    border-color: #0e0f11;
+                    Icon { d: Icons.check; size: 17px; color: #ffffff; }
+                }
+            }
+        }
+        Rectangle { height: 22px; }
+        Text {
+            horizontal-alignment: center;
+            font-size: 24px;
+            font-weight: 700;
+            color: #ffffff;
+            wrap: word-wrap;
+            text: root.phase == "failed" ? (root.removing ? "Couldn't remove Easy Keys" : "Setup couldn't finish")
+                : root.phase == "working" ? (root.removing ? "Removing Easy Keys…" : root.kind == "update" ? "Updating Easy Keys…" : "Installing Easy Keys…")
+                : root.phase == "done" ? (root.removing ? "Easy Keys is removed" : "Easy Keys is ready")
+                : root.removing ? "Remove Easy Keys?"
+                : root.kind == "update" ? "Update Easy Keys"
+                : root.kind == "reinstall" ? "Reinstall Easy Keys"
+                : root.kind == "older" ? "Install an older version?"
+                : "Install Easy Keys";
+        }
+        Rectangle { height: 10px; }
+        Text {
+            horizontal-alignment: center;
+            font-size: 14px;
+            wrap: word-wrap;
+            color: root.phase == "failed" ? Theme.danger : Theme.text2;
+            text: root.phase == "failed" ? root.message
+                : root.phase == "working" ? root.step
+                : root.phase == "done" ? (root.removing ? "Thanks for using Easy Keys." : "It's in the Start menu, and it waits in the tray next to the clock.")
+                : root.removing ? "Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time."
+                : root.kind == "update" ? "Version " + root.installed-version + " is installed. This updates it to " + root.version + ". Your profiles and macros stay."
+                : root.kind == "reinstall" ? "Version " + root.version + " is already installed. Install it again? Your profiles and macros stay."
+                : root.kind == "older" ? "Version " + root.installed-version + " is installed, which is newer than this one (" + root.version + ")."
+                : "Remap keys and mouse buttons, run macros, and switch profiles by app.";
+        }
+
+        if root.phase == "working": VerticalLayout {
+            padding-top: 26px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 300px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: #ffffff14;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * max(0.03, min(1, root.progress));
+                        border-radius: 3px;
+                        background: root.removing ? Theme.muted : Theme.accent;
+                        animate width { duration: 250ms; easing: ease-out; }
+                    }
+                }
+            }
+        }
+
+        if root.phase != "working": VerticalLayout {
+            padding-top: 30px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                SetupButton {
+                    primary: true;
+                    danger: root.removing && root.phase == "welcome";
+                    text: root.phase == "failed" ? "Try again"
+                        : root.phase == "done" ? (root.removing ? "Close" : "Open Easy Keys")
+                        : root.removing ? "Remove"
+                        : root.kind == "update" ? "Update"
+                        : root.kind == "reinstall" ? "Reinstall"
+                        : root.kind == "older" ? "Install anyway"
+                        : "Install";
+                    clicked => { root.primary(); }
+                }
+                if (root.removing && root.phase == "welcome") || root.phase == "failed" || (root.phase == "done" && !root.removing): SetupButton {
+                    text: root.removing && root.phase == "welcome" ? "Keep Easy Keys" : "Close";
+                    clicked => { root.secondary(); }
+                }
+            }
+        }
+
+        if root.phase == "welcome" && !root.removing: VerticalLayout {
+            padding-top: 22px;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Check { text: "Add a desktop shortcut"; checked <=> root.desktop-shortcut; }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Text {
+                    text: "Installs in " + root.install-dir;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                    max-width: root.can-choose-dir ? 360px : 440px;
+                }
+                if root.can-choose-dir: Text {
+                    text: "Change";
+                    color: chta.has-hover ? Theme.accent.brighter(0.2) : Theme.accent;
+                    font-size: 12px;
+                    font-weight: 650;
+                    chta := TouchArea { mouse-cursor: pointer; clicked => { root.change-dir(); } }
+                }
+            }
+            if root.dir-note != "": Text {
+                text: root.dir-note;
+                color: root.dir-refused ? Theme.danger : Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        if root.phase == "welcome" && root.removing: VerticalLayout {
+            padding-top: 22px;
+            HorizontalLayout {
+                alignment: center;
+                Check { text: "Also delete my profiles, macros and settings"; checked <=> root.remove-data; }
+            }
+        }
+    }
+
+    Text {
+        x: 16px;
+        y: parent.height - 28px;
+        text: "Easy Keys " + root.version;
+        color: Theme.muted;
+        font-size: 11px;
+    }
+}

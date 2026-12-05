@@ -1,6 +1,8 @@
-//! Logitech HID++ 2.0 over the vendor collection (usage page FF00): the button
-//! spy (feature 0x8110) that reports the extra buttons, host mode (0x8100) so
-//! the mouse stops changing DPI on its own, and DPI (0x2201).
+//! Logitech HID++ 2.0 over the vendor collection (usage page FF00, FF43 over
+//! Bluetooth): two ways to read the extra buttons, the button spy (0x8110,
+//! older gaming mice like the G305/G402) and diverted controls (0x1B04, the
+//! G502 / G502 X, MX and most newer mice), host mode (0x8100) so the mouse
+//! stops changing DPI on its own, and DPI (0x2201).
 
 use super::hid::Device;
 use std::sync::mpsc::{Sender, channel};
@@ -9,6 +11,7 @@ use std::time::Duration;
 
 const SW_ID: u8 = 0x0C;
 pub const SPY: u16 = 0x8110;
+pub const REPROG: u16 = 0x1B04;
 const PROFILES: u16 = 0x8100;
 const DPI: u16 = 0x2201;
 const RATE: u16 = 0x8060;
@@ -109,7 +112,15 @@ impl Link {
 pub struct Lease {
     pub link: Arc<Link>,
     pub dev: u8,
-    pub spy: u8,
+    /// Feature index of the button spy, when the mouse has one that works.
+    pub spy: Option<u8>,
+    /// Feature index of the controls (0x1B04), and the controls that can be
+    /// diverted to Easy Keys (not left or right click).
+    pub reprog: Option<u8>,
+    pub controls: Vec<u16>,
+    /// Controls diverted now: their presses come to Easy Keys instead of
+    /// doing their normal job.
+    pub diverted: Vec<u16>,
     pub dpi: Option<u8>,
     profiles: Option<u8>,
     original_mode: Option<u8>,
@@ -119,21 +130,38 @@ pub struct Lease {
 }
 
 impl Lease {
-    /// Turns on the button spy and host mode. Tries the wired index (0xFF),
-    /// then receiver slots.
+    /// Turns on the button spy (or finds the divertable controls) and host
+    /// mode. Tries the wired index (0xFF), then receiver slots.
     pub fn prepare(link: Arc<Link>) -> Option<Lease> {
         let slots: Vec<u8> = if link.pid == 0xC53F { vec![0xFF, 1] } else { vec![0xFF, 1, 2, 3, 4, 5, 6] };
         for dev in slots {
-            let Some(spy) = link.feature(dev, SPY) else { continue };
-            let count = link.request(dev, spy, 0, &[]).map(|r| r[4]).unwrap_or(0);
-            if !(1..=16).contains(&count) {
+            let mut spy = link.feature(dev, SPY);
+            if let Some(f) = spy {
+                let count = link.request(dev, f, 0, &[]).map(|r| r[4]).unwrap_or(0);
+                if !(1..=16).contains(&count) || link.request(dev, f, 1, &[]).is_none() {
+                    link.send(dev, f, 2, &[]);
+                    spy = None;
+                }
+            }
+            let reprog = link.feature(dev, REPROG);
+            let controls = reprog.map(|f| controls(&link, dev, f)).unwrap_or_default();
+            if spy.is_none() && controls.is_empty() {
                 continue;
             }
-            if link.request(dev, spy, 1, &[]).is_none() {
-                link.send(dev, spy, 2, &[]);
-                continue;
-            }
-            let mut lease = Lease { link: link.clone(), dev, spy, dpi: None, profiles: None, original_mode: None, original_stage: None, host: false, desired_dpi: None };
+            let mut lease = Lease {
+                link: link.clone(),
+                dev,
+                spy,
+                reprog: reprog.filter(|_| !controls.is_empty()),
+                controls,
+                diverted: Vec::new(),
+                dpi: None,
+                profiles: None,
+                original_mode: None,
+                original_stage: None,
+                host: false,
+                desired_dpi: None,
+            };
             lease.host_mode();
             crate::log::info(&format!(
                 "Logitech {:04X}: button capture ready{}",
@@ -209,10 +237,15 @@ impl Lease {
             return true;
         }
         let desired = self.desired_dpi;
-        if let Some(spy) = self.link.feature(self.dev, SPY) {
-            self.spy = spy;
+        if self.spy.is_some()
+            && let Some(spy) = self.link.feature(self.dev, SPY)
+        {
+            self.spy = Some(spy);
             let _ = self.link.request(self.dev, spy, 1, &[]);
         }
+        // A reset mouse forgets which controls were diverted.
+        let want = std::mem::take(&mut self.diverted);
+        self.divert(&want);
         self.original_mode = None;
         self.host_mode();
         if let Some(d) = desired {
@@ -271,15 +304,81 @@ impl Lease {
 
     /// Puts the mouse back the way it was.
     pub fn release(&mut self) {
+        self.divert(&[]);
         self.restore();
-        self.link.send(self.dev, self.spy, 2, &[]);
+        if let Some(spy) = self.spy {
+            self.link.send(self.dev, spy, 2, &[]);
+        }
+    }
+
+    /// Diverts exactly these controls (the others go back to normal).
+    pub fn divert(&mut self, cids: &[u16]) {
+        let Some(f) = self.reprog else { return };
+        let want: Vec<u16> = cids.iter().copied().filter(|c| self.controls.contains(c)).collect();
+        for c in self.diverted.clone() {
+            if !want.contains(&c) {
+                let _ = self.link.request(self.dev, f, 3, &[(c >> 8) as u8, c as u8, 0x02, 0, 0]);
+            }
+        }
+        let mut now = Vec::new();
+        for c in want {
+            if self.diverted.contains(&c) || self.link.request(self.dev, f, 3, &[(c >> 8) as u8, c as u8, 0x03, 0, 0]).is_some() {
+                now.push(c);
+            }
+        }
+        self.diverted = now;
     }
 
     /// The 16-button bitmap if `data` is a spy report for this lease.
     pub fn buttons(&self, data: &[u8]) -> Option<u16> {
-        (data.len() >= 6 && data[0] == 0x11 && data[1] == self.dev && data[2] == self.spy && data[3] == 0)
+        let spy = self.spy?;
+        (data.len() >= 6 && data[0] == 0x11 && data[1] == self.dev && data[2] == spy && data[3] == 0)
             .then(|| (data[4] as u16) << 8 | data[5] as u16)
     }
+
+    /// The diverted controls held down now, if `data` is a controls event
+    /// for this lease (up to four at a time).
+    pub fn held_controls(&self, data: &[u8]) -> Option<Vec<u16>> {
+        let f = self.reprog?;
+        if data.len() < 12 || data[0] != 0x11 || data[1] != self.dev || data[2] != f || data[3] >> 4 != 0 {
+            return None;
+        }
+        Some((0..4).map(|i| (data[4 + i * 2] as u16) << 8 | data[5 + i * 2] as u16).filter(|c| *c != 0).collect())
+    }
+}
+
+/// Controls of a mouse (0x1B04) that can be diverted, left and right click left out.
+fn controls(link: &Link, dev: u8, f: u8) -> Vec<u16> {
+    let count = link.request(dev, f, 0, &[]).map(|r| r[4]).unwrap_or(0).min(32);
+    let mut out = Vec::new();
+    for i in 0..count {
+        let Some(r) = link.request(dev, f, 1, &[i]) else { continue };
+        if r.len() < 9 {
+            continue;
+        }
+        let cid = (r[4] as u16) << 8 | r[5] as u16;
+        let divertable = r[8] & 0x20 != 0;
+        if divertable && cid != 0x50 && cid != 0x51 {
+            out.push(cid);
+        }
+    }
+    out
+}
+
+/// A readable name for well-known Logitech control ids.
+pub fn control_name(cid: u16) -> Option<&'static str> {
+    Some(match cid {
+        0x52 => "Middle Button",
+        0x53 => "Back",
+        0x56 => "Forward",
+        0x5B => "Wheel Left",
+        0x5D => "Wheel Right",
+        0xC3 => "Gesture Button",
+        0xC4 => "Shift Wheel Mode",
+        0xD7 => "DPI Switch",
+        0xFD => "DPI Button",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
