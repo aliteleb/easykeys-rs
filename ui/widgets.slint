@@ -13,7 +13,11 @@ export component Icon {
     width: size;
     min-height: size;
     preferred-height: size;
+    // Right to left: only arrows point the other way; other icons (a check,
+    // a mouse…) are drawn as they are.
+    property <bool> directional: root.d == Icons.arrow-right || root.d == Icons.chevron-left || root.d == Icons.chevron-right || root.d == Icons.back;
     Path {
+        transform-scale-x: root.directional ? 100% : Theme.flip;
         commands: root.d;
         viewbox-width: 24;
         viewbox-height: 24;
@@ -63,7 +67,7 @@ export component Btn inherits Rectangle {
                 color: kind == 1 ? Theme.on-accent : kind == 4 ? #ffffff : kind == 2 ? Theme.danger : Theme.text2;
             }
         }
-        if root.text != "": Text {
+        if root.text != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: root.text;
             vertical-alignment: center;
             font-size: small ? 12px : 13px;
@@ -75,7 +79,7 @@ export component Btn inherits Rectangle {
 
 /// A delete button that asks for a second click.
 export component DeleteBtn inherits HorizontalLayout {
-    in property <string> text: "Delete";
+    in property <string> text: @tr("Delete");
     in property <bool> small;
     callback confirmed;
     property <bool> armed;
@@ -83,7 +87,7 @@ export component DeleteBtn inherits HorizontalLayout {
         kind: 2;
         small: root.small;
         icon: Icons.trash;
-        text: armed ? "Click again" : root.text;
+        text: armed ? @tr("Click again") : root.text;
         clicked => {
             if (armed) {
                 armed = false;
@@ -161,7 +165,7 @@ export component Seg inherits Rectangle {
                     size: 15px;
                     color: i == root.current ? #ffffff : Theme.text2;
                 }
-                Text {
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     text: it.text;
                     vertical-alignment: center;
                     font-size: 13px;
@@ -175,15 +179,29 @@ export component Seg inherits Rectangle {
 
 export component KeyCap inherits Rectangle {
     in property <Chip> chip;
+    /// Held down right now: it lights up and pops.
+    in property <bool> lit;
     height: 28px;
+    transform-scale: lit ? 1.1 : 1;
+    animate transform-scale { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     border-radius: 7px * Theme.round;
     background: chip.kind == 0 ? @linear-gradient(180deg, #2a5bb0 0%, #1c4089 100%)
         : chip.kind == 3 ? @linear-gradient(180deg, #144040 0%, #0f2d2e 100%)
         : @linear-gradient(180deg, #3a2a70 0%, #2a1f52 100%);
     border-width: 1px;
     border-color: chip.kind == 0 ? #3a6fc4 : chip.kind == 3 ? #22686a : #54449a;
-    drop-shadow-offset-y: 2px;
-    drop-shadow-color: chip.kind == 0 ? #0f2246 : chip.kind == 3 ? #071a1b : #170f30;
+    drop-shadow-offset-y: lit ? 0px : 2px;
+    drop-shadow-blur: lit ? 16px : 0px;
+    drop-shadow-color: lit ? Theme.accent.with-alpha(0.85) : chip.kind == 0 ? #0f2246 : chip.kind == 3 ? #071a1b : #170f30;
+    animate drop-shadow-blur, drop-shadow-color, drop-shadow-offset-y { duration: 180ms; easing: ease-out; }
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: 1.5px;
+        border-color: #ffffff;
+        background: Theme.accent.with-alpha(0.45);
+        opacity: root.lit ? 1 : 0;
+        animate opacity { duration: 160ms; }
+    }
     HorizontalLayout {
         padding-left: 9px;
         padding-right: 10px;
@@ -194,7 +212,7 @@ export component KeyCap inherits Rectangle {
             size: 14px;
             color: chip.kind == 3 ? Theme.teal : #d2c4ff;
         }
-        Text {
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: chip.text;
             font-size: 12px;
             font-weight: 650;
@@ -206,17 +224,47 @@ export component KeyCap inherits Rectangle {
 
 export component Keys inherits HorizontalLayout {
     in property <[Chip]> keys;
+    /// Which keys are held (a bit per key).
+    in property <int> held;
     spacing: 5px;
     alignment: start;
     for k[i] in root.keys: HorizontalLayout {
         spacing: 5px;
-        if i > 0: Text {
+        if i > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: "+";
             color: Theme.muted;
             font-weight: 700;
             vertical-alignment: center;
         }
-        KeyCap { chip: k; }
+        KeyCap { chip: k; lit: Math.mod(Math.floor(root.held / Math.pow(2, i)), 2) == 1; }
+    }
+}
+
+/// The arrow from a shortcut's keys to what it does. `on`: all keys are held,
+/// it shoots forward and lights up.
+export component FlowArrow inherits Rectangle {
+    in property <bool> on;
+    in property <length> size: 16px;
+    width: size + 14px;
+    height: size;
+    trail := Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        height: 2px;
+        border-radius: 1px;
+        width: root.on ? 14px : 0px;
+        background: @linear-gradient(90deg, Theme.accent.with-alpha(0) 0%, Theme.accent 100%);
+        animate width { duration: 260ms; easing: ease-out; }
+    }
+    Icon {
+        x: root.on ? 12px : 4px;
+        y: 0px;
+        d: Icons.arrow-right;
+        size: root.size;
+        color: root.on ? Theme.accent : Theme.muted;
+        transform-scale: root.on ? 1.3 : 1;
+        animate x, transform-scale { duration: 320ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        animate color { duration: 150ms; }
     }
 }
 
@@ -241,7 +289,7 @@ export component Tag inherits Rectangle {
             size: 12px;
             color: root.fg;
         }
-        Text {
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: root.text;
             font-size: 11px;
             font-weight: 650;
@@ -263,7 +311,7 @@ export component AppIcon inherits Rectangle {
     border-radius: size * 0.28 * Theme.round;
     background: glyph != "" ? @linear-gradient(135deg, tint 0%, tint.darker(45%) 100%)
         : @linear-gradient(135deg, tint.with-alpha(0.42) 0%, tint.with-alpha(0.12) 100%);
-    if has-icon: Image {
+    if has-icon: Image { transform-scale-x: Theme.flip;
         source: root.icon;
         width: root.size * 0.68;
         height: root.size * 0.68;
@@ -273,7 +321,7 @@ export component AppIcon inherits Rectangle {
         color: #ffffff;
         size: root.size * 0.5;
     }
-    if !has-icon && glyph == "": Text {
+    if !has-icon && glyph == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
         text: root.letter;
         color: #ffffff;
         font-size: root.size * 0.42;
@@ -346,15 +394,16 @@ export component PageHead inherits HorizontalLayout {
         horizontal-stretch: 1;
         spacing: 3px;
         alignment: center;
-        Text {
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: Theme.caps ? root.title.to-uppercase() : root.title;
             letter-spacing: Theme.caps ? 2px : 0px;
             color: Theme.caps ? Theme.accent : #ffffff;
-            font-size: 26px;
-            font-weight: 700;
+            font-size: Theme.rtl ? 30px : 26px;
+            font-family: Theme.title-font;
+            font-weight: Theme.rtl ? 400 : 700;
             overflow: elide;
         }
-        if root.sub != "": Text {
+        if root.sub != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: root.sub;
             color: Theme.muted;
             font-size: 13px;
@@ -369,7 +418,7 @@ export component SectionTitle inherits HorizontalLayout {
     padding-top: 24px;
     padding-bottom: 10px;
     spacing: 8px;
-    Text {
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
         text: root.text;
         color: Theme.muted;
         font-size: 11px;
@@ -404,7 +453,7 @@ export component Swatches inherits Rectangle {
 export component Field inherits VerticalLayout {
     in property <string> label;
     spacing: 6px;
-    Text {
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
         text: root.label;
         color: Theme.muted;
         font-size: 12px;
@@ -450,10 +499,11 @@ export component Dialog inherits Rectangle {
                 padding: 20px;
                 padding-bottom: 6px;
                 spacing: 10px;
-                Text {
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     text: root.title;
-                    font-size: 18px;
-                    font-weight: 700;
+                    font-size: Theme.rtl ? 21px : 18px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
                     color: #ffffff;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
@@ -466,5 +516,32 @@ export component Dialog inherits Rectangle {
             }
             @children
         }
+    }
+}
+
+/// Words that change with a number or that name built-in things.
+export global Words {
+    /// "Desktop" and "System" are built-in profiles: shown in the UI language.
+    pure public function profile(name: string) -> string {
+        return name == "Desktop" ? @tr("Desktop") : name == "System" ? @tr("System") : name;
+    }
+    /// "3 bindings", with Arabic's number forms.
+    pure public function bindings(n: int) -> string {
+        if !Theme.rtl {
+            return n == 1 ? "1 binding" : n + " bindings";
+        }
+        return n == 0 ? "لا اختصارات" : n == 1 ? "اختصار واحد" : n == 2 ? "اختصاران" : n <= 10 ? n + " اختصارات" : n + " اختصارًا";
+    }
+    pure public function lines(n: int) -> string {
+        if !Theme.rtl {
+            return n == 1 ? "1 line" : n + " lines";
+        }
+        return n == 0 ? "فارغ" : n == 1 ? "سطر واحد" : n == 2 ? "سطران" : n <= 10 ? n + " أسطر" : n + " سطرًا";
+    }
+    pure public function delete-steps(n: int) -> string {
+        if !Theme.rtl {
+            return "Delete " + n + " steps";
+        }
+        return n == 2 ? "حذف خطوتين" : n <= 10 ? "حذف " + n + " خطوات" : "حذف " + n + " خطوة";
     }
 }

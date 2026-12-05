@@ -1,27 +1,34 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, SectionTitle, AppIcon, Tag, Keys, KeyCap, Swatches, Field, Dialog, Seg, Chip } from "../widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, SectionTitle, AppIcon, Tag, Keys, KeyCap, Swatches, Field, Dialog, Seg, Chip, Words, FlowArrow } from "../widgets.slint";
 import { State, Api, BindingRow, ButtonRow, PickItem } from "../state.slint";
 import { LineEdit, ScrollView } from "std-widgets.slint";
 
-component Target inherits HorizontalLayout {
+export component Target inherits HorizontalLayout {
     in property <BindingRow> b;
     alignment: start;
     spacing: 6px;
-    if b.kind == 0: KeyCap { chip: b.target-chip; }
+    if b.kind == 0: KeyCap { chip: b.target-chip; lit: b.done; }
     if b.kind != 0: Rectangle {
         height: 28px;
         border-radius: 8px * Theme.round;
-        background: b.kind == 2 ? #ff58ff1a : #7a5cff22;
+        background: b.done ? (b.kind == 2 ? #ff58ff44 : #7a5cff55) : b.kind == 2 ? #ff58ff1a : #7a5cff22;
+        border-width: b.done ? 1.5px : 0px;
+        border-color: b.kind == 2 ? Theme.pink : Theme.violet;
+        drop-shadow-blur: b.done ? 18px : 0px;
+        drop-shadow-color: b.kind == 2 ? Theme.pink.with-alpha(0.8) : Theme.violet.with-alpha(0.8);
+        transform-scale: b.done ? 1.08 : 1;
+        animate background, drop-shadow-blur { duration: 200ms; }
+        animate transform-scale { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
         HorizontalLayout {
             padding-left: 9px;
             padding-right: 11px;
             spacing: 6px;
             Icon { d: b.kind == 2 ? Icons.command : Icons.macro; size: 15px; color: b.kind == 2 ? Theme.pink : Theme.violet; }
-            Text { text: b.target; color: Theme.text; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: b.target; color: Theme.text; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
         }
     }
-    if b.missing: Tag { text: "missing"; kind: 4; }
+    if b.missing: Tag { text: @tr("missing"); kind: 4; }
 }
 
 /// The mouse picture. Buttons: 0 left, 1 right, 2 middle, 3 forward (X2), 4 back (X1).
@@ -49,7 +56,18 @@ component MouseArt inherits Rectangle {
         { d: "M94,175 Q94,170 99,170 L102,170 Q107,170 107,175 L107,197 Q107,202 102,202 L99,202 Q94,202 94,197 Z", x: 90, y: 168, w: 20, h: 36 }]: Rectangle {
         property <bool> held: State.pe-mouse-down[i];
         // Hovered here, or its line in the list below.
-        property <bool> hot: ta.has-hover || State.pe-hover-key == root.keys[i];
+        property <bool> hot: ta.has-hover || State.pe-hover-key == root.keys[i] || State.drag-btn == root.keys[i];
+        // A command dragged over it.
+        property <bool> over: State.drag-on && State.drag-cmd != ""
+            && State.drag-x >= ta.absolute-position.x && State.drag-x <= ta.absolute-position.x + ta.width
+            && State.drag-y >= ta.absolute-position.y && State.drag-y <= ta.absolute-position.y + ta.height;
+        changed over => {
+            if (self.over) {
+                State.drag-btn = root.keys[i];
+            } else if (State.drag-btn == root.keys[i]) {
+                State.drag-btn = "";
+            }
+        }
         Path {
             width: root.width;
             height: root.height;
@@ -79,7 +97,19 @@ component ButtonLine inherits Rise {
     height: 38px;
     border-radius: 9px * Theme.round;
     property <bool> dragged;
-    background: r.down ? Theme.accent.with-alpha(0.22) : bta.has-hover ? #ffffff0a : #ffffff00;
+    property <bool> over: State.drag-on && State.drag-cmd != ""
+        && State.drag-x >= self.absolute-position.x && State.drag-x <= self.absolute-position.x + self.width
+        && State.drag-y >= self.absolute-position.y && State.drag-y <= self.absolute-position.y + self.height;
+    changed over => {
+        if (self.over) {
+            State.drag-btn = r.key;
+        } else if (State.drag-btn == r.key) {
+            State.drag-btn = "";
+        }
+    }
+    border-width: State.drag-btn == r.key ? 1.5px : 0px;
+    border-color: Theme.accent;
+    background: r.down || State.drag-btn == r.key ? Theme.accent.with-alpha(0.22) : bta.has-hover ? #ffffff0a : #ffffff00;
     animate background { duration: 110ms; }
     bta := TouchArea {
         mouse-cursor: State.drag-on ? MouseCursor.grabbing : pointer;
@@ -131,43 +161,164 @@ component ButtonLine inherits Rise {
             size: 15px;
             color: r.hw ? Theme.teal : Theme.violet;
         }
-        Text { text: r.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 120px; overflow: elide; }
-        Text {
-            text: r.bound ? r.target : "Click to bind";
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 120px; overflow: elide; }
+        Text { transform-scale-x: Theme.flip;
+            text: r.bound ? r.target : @tr("Click to bind");
             color: r.bound ? Theme.text2 : Theme.muted;
             font-size: 12px;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            horizontal-alignment: right;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
             overflow: elide;
         }
     }
 }
 
+/// One command in the commands column: drag it onto a mouse button or a
+/// binding, or click it to record a shortcut for it.
+component CmdLine inherits Rectangle {
+    in property <PickItem> it;
+    property <bool> dragged;
+    property <color> tint: it.kind == 3 ? Theme.accent : Theme.pink;
+    height: it.header ? 32px : 44px;
+    border-radius: 9px * Theme.round;
+    background: !it.header && (cta.has-hover || State.drag-cmd == it.id) ? #ffffff0c : #ffffff00;
+    if it.header: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        x: 10px;
+        y: parent.height - self.height - 5px;
+        width: parent.width - 20px;
+        text: it.text;
+        color: it.kind == 3 ? Theme.accent : Theme.muted;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+    }
+    cta := TouchArea {
+        enabled: !it.header;
+        mouse-cursor: State.drag-on ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.dragged = false;
+            }
+            if (e.kind == PointerEventKind.up && State.drag-on) {
+                State.drag-on = false;
+                if (State.drag-btn != "" || State.drag-target > -2) {
+                    Api.pe-cmd-drop(State.drag-cmd, State.drag-btn, State.drag-target);
+                }
+                State.drag-target = -2;
+                State.drag-btn = "";
+                State.drag-cmd = "";
+            }
+        }
+        moved => {
+            if (!State.drag-on && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px)) {
+                root.dragged = true;
+                State.drag-cmd = it.id;
+                State.drag-label = it.text;
+                State.drag-hw = false;
+                State.drag-btn = "";
+                State.drag-target = -2;
+                State.drag-on = true;
+            }
+            if (State.drag-on) {
+                State.drag-x = self.absolute-position.x + self.mouse-x;
+                State.drag-y = self.absolute-position.y + self.mouse-y;
+            }
+        }
+        clicked => {
+            if (!root.dragged) {
+                Api.pe-cmd-pick(it.id);
+            }
+        }
+    }
+    if !it.header: HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 9px * Theme.round;
+                background: root.tint.with-alpha(0.13);
+                Icon { d: it.icon; size: 16px; color: root.tint; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: it.text; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+            if it.tag != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: it.tag; color: Theme.muted; font-size: 11px; overflow: elide; }
+        }
+    }
+}
+
+/// Every built-in command, tools first.
+component CmdColumn inherits Card {
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        VerticalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Ready commands"); color: #ffffff; font-weight: 700; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Drag one onto a mouse button, or click it"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        LineEdit { transform-scale-x: Theme.flip;
+            height: 32px;
+            changed has-focus => { State.typing = self.has-focus; }
+            text <=> State.pe-cmd-query;
+            placeholder-text: @tr("Search commands");
+            edited(t) => { Api.pe-cmd-search(t); }
+        }
+        ScrollView {
+            height: 620px;
+            content-width: self.visible-width;
+            content-height: cl.preferred-height;
+            cl := VerticalLayout {
+                width: parent.visible-width;
+                alignment: start;
+                for it in State.pe-cmds: CmdLine { it: it; }
+            }
+        }
+    }
+}
+
 export component ProfilePage inherits Page {
-    if !State.pe-exists: Text { text: "This profile no longer exists."; color: Theme.muted; }
+    // Keys pressed here scroll their shortcut into view.
+    property <int> ft: State.focus-tick;
+    changed ft => {
+        self.viewport-y = max(min(0px, self.viewport-y - (State.focus-y - self.absolute-position.y - self.visible-height / 2)), min(0px, self.visible-height - self.viewport-height));
+    }
+    if !State.pe-exists: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("This profile no longer exists."); color: Theme.muted; }
     if State.pe-exists: HorizontalLayout {
         spacing: 12px;
         padding-bottom: 18px;
-        Btn { kind: 3; icon: Icons.back; clicked => { Api.go("profiles", ""); } }
+        Btn { kind: 3; icon: Icons.back; clicked => { Api.back(); } }
         AppIcon { size: 46px; icon: State.pe.icon; has-icon: State.pe.has-icon; letter: State.pe.letter; glyph: State.pe.glyph; tint: State.pe.color; }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            Text { text: State.pe.name; font-size: 24px; font-weight: 700; color: #ffffff; overflow: elide; }
-            Text { text: State.pe-path; color: Theme.muted; font-size: 12px; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(State.pe.name); font-size: 24px; font-weight: 700; color: #ffffff; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.pe-path; color: Theme.muted; font-size: 12px; overflow: elide; }
         }
         if !State.pe-system: VerticalLayout {
             alignment: center;
-            Btn { kind: State.pe.pinned ? 1 : 0; text: State.pe.pinned ? "Pinned" : "Pin"; icon: Icons.pin; clicked => { Api.pe-pin(); } }
+            Btn { kind: State.pe.pinned ? 1 : 0; text: State.pe.pinned ? @tr("Locked") : @tr("Lock"); icon: Icons.lock; clicked => { Api.pe-pin(); } }
         }
         if !State.pe.builtin: VerticalLayout {
             alignment: center;
-            Btn { text: "Details"; icon: Icons.edit; clicked => { Api.pe-details(); } }
+            Btn { text: @tr("Details"); icon: Icons.edit; clicked => { Api.pe-details(); } }
         }
         if !State.pe.builtin: VerticalLayout {
             alignment: center;
             DeleteBtn { confirmed => { Api.pe-delete(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn { kind: 1; text: State.pe-dirty ? @tr("Save changes") : @tr("Save"); icon: Icons.check; enabled: State.pe-dirty; clicked => { Api.pe-save(); } }
         }
     }
     if State.pe-exists: Rectangle {
@@ -180,12 +331,13 @@ export component ProfilePage inherits Page {
             padding-left: 14px;
             spacing: 10px;
             VerticalLayout { alignment: center; Icon { d: Icons.info; color: State.pe.color; } }
-            Text { text: State.pe-where; color: Theme.text2; vertical-alignment: center; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.pe-where; color: Theme.text2; vertical-alignment: center; overflow: elide; }
         }
     }
     if State.pe-exists: HorizontalLayout {
         padding-top: 18px;
         spacing: 18px;
+        CmdColumn { width: 260px; }
         zone := Rectangle {
             horizontal-stretch: 1;
             property <bool> over: State.drag-on
@@ -198,22 +350,39 @@ export component ProfilePage inherits Page {
                     State.drag-target = -2;
                 }
             }
-            border-radius: 14px * Theme.round;
-            border-width: State.drag-on ? 1.5px : 0px;
-            border-color: State.drag-target == -1 ? Theme.accent : Theme.accent.with-alpha(0.3);
-            background: State.drag-target == -1 ? Theme.accent.with-alpha(0.05) : #00000000;
+            // While dragging: a frame a little outside the list, so it
+            // doesn't touch the rows.
+            if State.drag-on: Rectangle {
+                x: -9px;
+                y: -9px;
+                width: parent.width + 18px;
+                height: parent.height + 18px;
+                border-radius: 16px * Theme.round + 4px;
+                border-width: 1.5px;
+                border-color: State.drag-target == -1 ? Theme.accent : Theme.accent.with-alpha(0.3);
+                background: State.drag-target == -1 ? Theme.accent.with-alpha(0.05) : #00000000;
+            }
         VerticalLayout {
             spacing: 8px;
             alignment: start;
             HorizontalLayout {
                 spacing: 8px;
                 padding-bottom: 2px;
-                Text { text: "BINDINGS"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
-                Tag { text: State.pe-bindings.length; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("BINDINGS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+                Tag { text: State.pe-query != "" ? @tr("{} / {}", State.pe-bindings.length, State.pe-total) : State.pe-total; }
                 Rectangle { horizontal-stretch: 1; }
-                Btn { kind: 1; small: true; text: "Add binding"; icon: Icons.plus; clicked => { Api.pe-add(); } }
+                if State.pe-total > 5 || State.pe-query != "": LineEdit { transform-scale-x: Theme.flip;
+                    width: 190px;
+                    height: 30px;
+                    changed has-focus => { State.typing = self.has-focus; }
+                    text <=> State.pe-query;
+                    placeholder-text: @tr("Search bindings");
+                    edited(t) => { Api.pe-search(t); }
+                }
+                Btn { kind: 1; small: true; text: @tr("Add binding"); icon: Icons.plus; clicked => { Api.pe-add(); } }
             }
-            if State.pe-bindings.length == 0: Rectangle {
+            if State.pe-bindings.length == 0 && State.pe-query != "": Text { transform-scale-x: Theme.flip; text: @tr("No binding matches “{}”.", State.pe-query); color: Theme.muted; horizontal-alignment: center; }
+            if State.pe-bindings.length == 0 && State.pe-query == "": Rectangle {
                 height: 150px;
                 border-radius: 14px * Theme.round;
                 border-width: 1px;
@@ -222,7 +391,7 @@ export component ProfilePage inherits Page {
                     alignment: center;
                     spacing: 10px;
                     HorizontalLayout { alignment: center; Icon { d: Icons.keyboard; size: 30px; color: Theme.muted; } }
-                    Text { text: "No bindings yet. Add one, or click a mouse button on the right."; color: Theme.muted; horizontal-alignment: center; }
+                    Text { transform-scale-x: Theme.flip; text: @tr("No bindings yet. Add one, or click a mouse button on the right."); color: Theme.muted; horizontal-alignment: center; }
                 }
             }
             for b[i] in State.pe-bindings: Rise {
@@ -234,24 +403,32 @@ export component ProfilePage inherits Page {
                     && State.drag-y >= self.absolute-position.y && State.drag-y <= self.absolute-position.y + self.height;
                 changed over => {
                     if (self.over) {
-                        State.drag-target = i;
-                    } else if (State.drag-target == i) {
+                        State.drag-target = b.idx;
+                    } else if (State.drag-target == b.idx) {
                         State.drag-target = zone.over ? -1 : -2;
                     }
                 }
-                background: State.drag-target == i ? Theme.accent.with-alpha(0.14) : rta.has-hover ? Theme.panel2 : Theme.panel;
-                border-width: State.drag-target == i ? 2px : 1px;
-                border-color: State.drag-target == i ? Theme.accent : rta.has-hover ? Theme.line2 : Theme.line;
+                property <bool> f: b.focus;
+                changed f => {
+                    if (self.f) {
+                        State.focus-y = self.absolute-position.y + self.height / 2;
+                        State.focus-tick += 1;
+                    }
+                }
+                background: State.drag-target == b.idx ? Theme.accent.with-alpha(0.14) : b.done ? Theme.accent.with-alpha(0.12) : b.held > 0 ? Theme.accent.with-alpha(0.05) : rta.has-hover ? Theme.panel2 : Theme.panel;
+                border-width: State.drag-target == b.idx || b.done ? 2px : 1px;
+                border-color: State.drag-target == b.idx || b.done ? Theme.accent : b.held > 0 ? Theme.accent.with-alpha(0.45) : rta.has-hover ? Theme.line2 : Theme.line;
+                animate background, border-color { duration: 160ms; }
                 rta := TouchArea { }
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 8px;
                     spacing: 12px;
-                    VerticalLayout { alignment: center; Keys { keys: b.keys; } }
-                    VerticalLayout { alignment: center; Icon { d: Icons.arrow-right; color: Theme.muted; size: 16px; } }
-                    VerticalLayout { alignment: center; horizontal-stretch: 1; Target { b: b; } }
-                    VerticalLayout { alignment: center; Btn { kind: 3; small: true; icon: Icons.edit; clicked => { Api.pe-edit(i); } } }
-                    VerticalLayout { alignment: center; Btn { kind: 2; small: true; icon: Icons.trash; clicked => { Api.pe-remove(i); } } }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Keys { keys: b.keys; held: b.held; } }
+                    VerticalLayout { alignment: center; FlowArrow { on: b.done; } }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; HorizontalLayout { alignment: end; Target { b: b; } } }
+                    VerticalLayout { alignment: center; Btn { kind: 3; small: true; icon: Icons.edit; clicked => { Api.pe-edit(b.idx); } } }
+                    VerticalLayout { alignment: center; Btn { kind: 2; small: true; icon: Icons.trash; clicked => { Api.pe-remove(b.idx); } } }
                 }
             }
         }
@@ -263,12 +440,12 @@ export component ProfilePage inherits Page {
                 spacing: 6px;
                 alignment: start;
                 HorizontalLayout {
-                    Text { text: "Mouse"; color: #ffffff; font-weight: 700; horizontal-stretch: 1; }
-                    Text { text: "Click or drag a button"; color: Theme.muted; font-size: 12px; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Mouse"); color: #ffffff; font-weight: 700; horizontal-stretch: 1; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Click or drag a button"); color: Theme.muted; font-size: 12px; }
                 }
                 MouseArt { }
                 for r in State.pe-buttons: ButtonLine { r: r; }
-                if State.pe-hw.length > 0: Text { text: "EXTRA BUTTONS"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                if State.pe-hw.length > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("EXTRA BUTTONS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
                 for r in State.pe-hw: ButtonLine { r: r; }
             }
         }
@@ -276,40 +453,40 @@ export component ProfilePage inherits Page {
 }
 
 export component DetailsDialog inherits Dialog {
-    title: "Profile details";
+    title: @tr("Profile details");
     panel-width: 560px;
     close => { Api.close-modal(); }
     VerticalLayout {
         padding: 20px;
         padding-top: 8px;
         spacing: 16px;
-        Field { label: "Name"; LineEdit { text <=> State.pd-name; } }
+        Field { label: @tr("Name"); LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-name; } }
         Field {
-            label: "Program";
+            label: @tr("Program");
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit { text <=> State.pd-path; horizontal-stretch: 1; }
-                Btn { text: "Browse"; icon: Icons.folder; clicked => { Api.pd-browse(); } }
+                LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-path; horizontal-stretch: 1; }
+                Btn { text: @tr("Browse"); icon: Icons.folder; clicked => { Api.pd-browse(); } }
             }
         }
         Field {
-            label: "Detect by";
+            label: @tr("Detect by");
             HorizontalLayout {
                 alignment: start;
                 Seg {
-                    items: [{ text: "Program path", icon: "" }, { text: "Window title", icon: "" }];
+                    items: [{ text: @tr("Program path"), icon: "" }, { text: @tr("Window title"), icon: "" }];
                     current: State.pd-detect;
                     picked(i) => { Api.pd-detect(i); }
                 }
             }
-            if State.pd-detect == 1: LineEdit { text <=> State.pd-title; placeholder-text: "Exact window title"; }
+            if State.pd-detect == 1: LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-title; placeholder-text: @tr("Exact window title"); }
         }
-        Field { label: "Color"; Swatches { current: State.pd-color; picked(c) => { Api.pd-color(c); } } }
+        Field { label: @tr("Color"); Swatches { current: State.pd-color; picked(c) => { Api.pd-color(c); } } }
         HorizontalLayout {
             spacing: 10px;
             alignment: end;
-            Btn { text: "Cancel"; clicked => { Api.close-modal(); } }
-            Btn { kind: 1; text: "Save"; icon: Icons.check; clicked => { Api.pd-save(); } }
+            Btn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+            Btn { kind: 1; text: @tr("Save"); icon: Icons.check; clicked => { Api.pd-save(); } }
         }
     }
 }
@@ -344,7 +521,7 @@ export component PickGrid inherits Rectangle {
                 alignment: center;
                 Icon { d: it.icon; size: 16px; color: it.kind == 2 ? Theme.pink : it.kind == 1 ? Theme.violet : Theme.text2; }
             }
-            Text {
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                 text: it.text;
                 vertical-alignment: it.header ? bottom : center;
                 horizontal-stretch: 1;
@@ -368,7 +545,7 @@ export component BindingDialog inherits Dialog {
         padding-top: 8px;
         spacing: 16px;
         Rectangle {
-            height: 120px;
+            height: 132px;
             border-radius: 16px * Theme.round;
             background: State.bd-recording ? #ff5a6a10 : Theme.bg2;
             border-width: 1.5px;
@@ -377,38 +554,72 @@ export component BindingDialog inherits Dialog {
             VerticalLayout {
                 alignment: center;
                 spacing: 10px;
-                if State.bd-keys.length > 0: HorizontalLayout { alignment: center; Keys { keys: State.bd-keys; } }
-                if State.bd-keys.length == 0: Text {
-                    text: State.bd-recording ? "● Press the key or keys to bind" : "Nothing recorded";
+                if State.bd-keys.length > 0: HorizontalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Keys { keys: State.bd-keys; }
+                    if State.bd-target != "": VerticalLayout { alignment: center; Icon { d: Icons.arrow-right; color: Theme.accent; size: 20px; } }
+                    if State.bd-target != "" && State.bd-target-kind == 0: KeyCap { chip: State.bd-target-chip; }
+                    if State.bd-target != "" && State.bd-target-kind != 0: Rectangle {
+                        height: 28px;
+                        border-radius: 8px * Theme.round;
+                        background: State.bd-target-kind == 2 ? #ff58ff1a : #7a5cff22;
+                        border-width: 1px;
+                        border-color: State.bd-target-kind == 2 ? #ff7cf055 : #7a5cff66;
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 11px;
+                            spacing: 6px;
+                            Icon { d: State.bd-target-kind == 2 ? Icons.command : Icons.macro; size: 15px; color: State.bd-target-kind == 2 ? Theme.pink : Theme.violet; }
+                            Text { transform-scale-x: Theme.flip; text: State.bd-target; color: Theme.text; font-weight: 600; font-size: 13px; vertical-alignment: center; }
+                        }
+                    }
+                }
+                if State.bd-keys.length == 0: Text { transform-scale-x: Theme.flip;
+                    text: State.bd-recording ? @tr("● Press the key or keys to bind") : @tr("Nothing recorded");
                     color: State.bd-recording ? Theme.danger : Theme.text2;
                     font-size: 15px;
                     font-weight: 600;
                     horizontal-alignment: center;
                 }
-                if State.bd-recording: Text {
-                    text: "Hold keys together for a combination (up to 4). Release to finish. Other apps don't see your keys while recording.";
+                if !State.bd-recording && State.bd-double: Text { transform-scale-x: Theme.flip;
+                    text: @tr("Tap it twice quickly. A single press still works as usual.");
+                    color: Theme.muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+                if State.bd-recording: Text { transform-scale-x: Theme.flip;
+                    text: @tr("Hold keys together for a combination (up to 4). Release to finish. Other apps don't see your keys while recording.");
                     color: Theme.muted;
                     font-size: 12px;
                     horizontal-alignment: center;
                 }
                 HorizontalLayout {
                     alignment: center;
-                    if State.bd-recording: Btn { small: true; text: "Stop"; icon: Icons.stop; clicked => { Api.bd-stop(); } }
-                    if !State.bd-recording: Btn { small: true; text: "Record again"; icon: Icons.record; clicked => { Api.bd-record(); } }
+                    spacing: 8px;
+                    if !State.bd-recording && State.bd-double-ok: Btn {
+                        small: true;
+                        kind: State.bd-double ? 1 : 0;
+                        text: @tr("Double tap");
+                        icon: State.bd-double ? Icons.check : Icons.plus;
+                        clicked => { Api.bd-set-double(!State.bd-double); }
+                    }
+                    if State.bd-recording: Btn { small: true; text: @tr("Stop"); icon: Icons.stop; clicked => { Api.bd-stop(); } }
+                    if !State.bd-recording: Btn { small: true; text: @tr("Record again"); icon: Icons.record; clicked => { Api.bd-record(); } }
                 }
             }
         }
         HorizontalLayout {
             spacing: 10px;
-            Text { text: "Does"; color: #ffffff; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Does"); color: #ffffff; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Seg {
-                items: [{ text: "Macros", icon: Icons.macro }, { text: "Key", icon: Icons.keyboard }, { text: "Commands", icon: Icons.command }];
+                items: [{ text: @tr("Macros"), icon: Icons.macro }, { text: @tr("Key"), icon: Icons.keyboard }, { text: @tr("Commands"), icon: Icons.command }, { text: @tr("Tools"), icon: Icons.tools }];
                 current: State.bd-tab;
                 picked(i) => { Api.bd-tab(i); }
             }
-            LineEdit {
+            LineEdit { transform-scale-x: Theme.flip;
                 width: 190px;
-                placeholder-text: "Search";
+                placeholder-text: @tr("Search");
                 edited(t) => { Api.bd-query(t); }
             }
         }
@@ -418,7 +629,11 @@ export component BindingDialog inherits Dialog {
             background: Theme.bg2;
             border-width: 1px;
             border-color: Theme.line;
-            ScrollView {
+            property <int> scroll-tick: State.bd-scroll-tick;
+            changed scroll-tick => {
+                bsv.viewport-y = -max(0px, State.bd-scroll-row * 38px - 90px);
+            }
+            bsv := ScrollView {
                 content-width: self.visible-width;
                 content-height: pg.height + 12px;
                 pg := PickGrid {
@@ -432,6 +647,19 @@ export component BindingDialog inherits Dialog {
                 }
             }
         }
+        if State.bd-error != "": Rectangle {
+            border-radius: 10px * Theme.round;
+            background: Theme.danger.with-alpha(0.12);
+            border-width: 1px;
+            border-color: Theme.danger.with-alpha(0.5);
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 12px;
+                spacing: 10px;
+                VerticalLayout { alignment: center; Icon { d: Icons.info; color: Theme.danger; size: 16px; } }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.bd-error; color: Theme.text; font-size: 13px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
         HorizontalLayout {
             spacing: 10px;
             HorizontalLayout {
@@ -439,10 +667,10 @@ export component BindingDialog inherits Dialog {
                 spacing: 10px;
                 if State.bd-keys.length > 0: Keys { keys: State.bd-keys; }
                 if State.bd-keys.length > 0: VerticalLayout { alignment: center; Icon { d: Icons.arrow-right; color: Theme.muted; size: 16px; } }
-                Text { text: State.bd-target == "" ? "choose what it does" : State.bd-target; color: State.bd-target == "" ? Theme.muted : Theme.text; vertical-alignment: center; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.bd-target == "" ? @tr("choose what it does") : State.bd-target; color: State.bd-target == "" ? Theme.muted : Theme.text; vertical-alignment: center; overflow: elide; }
             }
-            Btn { text: "Cancel"; clicked => { Api.close-modal(); } }
-            Btn { kind: 1; text: "Apply"; icon: Icons.check; enabled: State.bd-can-apply; clicked => { Api.bd-apply(); } }
+            Btn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+            Btn { kind: 1; text: @tr("Apply"); icon: Icons.check; enabled: State.bd-can-apply; clicked => { Api.bd-apply(); } }
         }
     }
 }

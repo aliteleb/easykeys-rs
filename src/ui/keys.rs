@@ -91,19 +91,19 @@ pub fn chip(device: &str, key: &str) -> Chip {
     Chip { text: label(device, key, true).into(), kind }
 }
 
-/// Key groups for pickers: (title, [(device, key)]).
+/// Key groups for pickers: (title, [(device, key)]); show titles with `tr`.
 pub fn groups() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
     let kb = |v: &[u16]| v.iter().map(|k| ("Keyboard", k.to_string())).collect::<Vec<_>>();
     let range = |a: u16, b: u16| (a..=b).map(|k| ("Keyboard", k.to_string())).collect::<Vec<_>>();
     vec![
-        ("MOUSE", ["LButton", "RButton", "MButton", "XButton1", "XButton2", "WheelUp", "WheelDown", "WheelLeft", "WheelRight"].iter().map(|k| ("Mouse", k.to_string())).collect()),
-        ("LETTERS", range(65, 90)),
-        ("NUMBERS", range(48, 57)),
-        ("FUNCTION", range(112, 135)),
-        ("MODIFIERS", kb(&[160, 161, 162, 163, 164, 165, 91, 92, 93, 20])),
-        ("NAVIGATION & EDITING", kb(&[27, 9, 13, 32, 8, 45, 46, 36, 35, 33, 34, 37, 38, 39, 40, 44, 145, 19])),
-        ("NUMPAD", kb(&[96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 109, 110, 111, 144])),
-        ("MEDIA & BROWSER", range(166, 183)),
-        ("SYMBOLS", kb(&[186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222, 226])),
+        (crate::i18n::mark("MOUSE"), ["LButton", "RButton", "MButton", "XButton1", "XButton2", "WheelUp", "WheelDown", "WheelLeft", "WheelRight"].iter().map(|k| ("Mouse", k.to_string())).collect()),
+        (crate::i18n::mark("LETTERS"), range(65, 90)),
+        (crate::i18n::mark("NUMBERS"), range(48, 57)),
+        (crate::i18n::mark("FUNCTION"), range(112, 135)),
+        (crate::i18n::mark("MODIFIERS"), kb(&[160, 161, 162, 163, 164, 165, 91, 92, 93, 20])),
+        (crate::i18n::mark("NAVIGATION & EDITING"), kb(&[27, 9, 13, 32, 8, 45, 46, 36, 35, 33, 34, 37, 38, 39, 40, 44, 145, 19])),
+        (crate::i18n::mark("NUMPAD"), kb(&[96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 109, 110, 111, 144])),
+        (crate::i18n::mark("MEDIA & BROWSER"), range(166, 183)),
+        (crate::i18n::mark("SYMBOLS"), kb(&[186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222, 226])),
     ]
 }

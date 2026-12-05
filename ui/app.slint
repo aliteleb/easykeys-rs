@@ -1,12 +1,16 @@
+import "../assets/fonts/vazirmatn.ttf";
+import "../assets/fonts/lalezar.ttf";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Icon, Rise } from "widgets.slint";
+import { Icon, Rise, Words } from "widgets.slint";
 import { State, Api, FindRow } from "state.slint";
 import { LineEdit } from "std-widgets.slint";
 import { HomePage, ProfilesPage, NewProfileDialog } from "pages/home.slint";
 import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
 import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
-import { HardwarePage, SettingsPage, AboutPage, ConfirmDialog } from "pages/other.slint";
+import { HardwarePage, SettingsPage, ConfirmDialog } from "pages/other.slint";
+import { ToolsPage } from "pages/tools.slint";
+import { GuidePage } from "pages/guide.slint";
 
 import { SetupWindow } from "setup.slint";
 
@@ -33,9 +37,10 @@ component NavItem inherits Rectangle {
             alignment: center;
             Icon { d: root.icon; size: 20px; color: on ? Theme.accent : nta.has-hover ? Theme.text : Theme.text2; }
         }
-        Text {
+        Text { transform-scale-x: Theme.flip;
             text: root.text;
             horizontal-alignment: center;
+            wrap: word-wrap;
             color: on ? #d6e5ff : nta.has-hover ? Theme.text : Theme.muted;
             font-size: 11px;
             font-weight: 600;
@@ -101,7 +106,7 @@ component TitleBar inherits Rectangle {
                         mouse-cursor: State.crumb-sub != "" ? pointer : default;
                         clicked => { if State.crumb-sub != "" { Api.go(State.crumb-page, ""); } }
                     }
-                    c1 := Text {
+                    c1 := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                         text: State.crumb;
                         color: State.crumb-sub != "" ? Theme.muted : Theme.text;
                         font-size: 13px;
@@ -110,7 +115,7 @@ component TitleBar inherits Rectangle {
                 }
             }
             if State.crumb-sub != "": Icon { d: Icons.chevron-right; size: 14px; color: #5b5d6b; }
-            if State.crumb-sub != "": Text {
+            if State.crumb-sub != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                 text: State.crumb-sub;
                 color: Theme.text;
                 font-size: 13px;
@@ -135,7 +140,7 @@ component TitleBar inherits Rectangle {
                         padding-right: 4px;
                         spacing: 4px;
                         VerticalLayout { alignment: center; Icon { d: Icons.search; size: 14px; color: Theme.muted; } }
-                        fe := TextInput {
+                        fe := TextInput { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                             text <=> State.find-text;
                             color: Theme.text;
                             font-size: 12px;
@@ -150,9 +155,9 @@ component TitleBar inherits Rectangle {
                             Icon { d: Icons.close; size: 12px; color: xta.has-hover ? Theme.text : Theme.muted; }
                         }
                     }
-                    if State.find-text == "" && !fe.has-focus: Text {
+                    if State.find-text == "" && !fe.has-focus: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                         x: 30px;
-                        text: "Find a profile or macro";
+                        text: @tr("Find a profile or macro");
                         color: Theme.muted;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -196,20 +201,20 @@ component FindList inherits Rectangle {
                         height: 28px;
                         border-radius: 8px * Theme.round;
                         background: r.has-icon ? #ffffff0a : r.kind == 1 ? #7a5cff26 : r.color.transparentize(0.75);
-                        if r.has-icon: Image { width: 18px; height: 18px; source: r.icon; }
+                        if r.has-icon: Image { transform-scale-x: Theme.flip; width: 18px; height: 18px; source: r.icon; }
                         if !r.has-icon && r.glyph != "": Icon { d: r.glyph; size: 15px; color: r.kind == 1 ? Theme.violet : #ffffff; }
-                        if !r.has-icon && r.glyph == "": Text { text: r.letter; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        if !r.has-icon && r.glyph == "": Text { transform-scale-x: Theme.flip; text: r.letter; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
-                    Text { text: r.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
-                    Text { text: r.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(r.name); color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
                 }
             }
         }
-        if State.find-rows.length == 0: Text {
-            text: "Nothing matches";
+        if State.find-rows.length == 0: Text { transform-scale-x: Theme.flip;
+            text: @tr("Nothing matches");
             color: Theme.muted;
             font-size: 12px;
             horizontal-alignment: center;
@@ -234,12 +239,13 @@ export component AppWindow inherits Window {
 
     property <string> root-page: State.page == "profile" ? "profiles" : State.page == "macro" ? "macros" : State.page;
 
-    property <length> side-width: 76px;
+    property <length> side-width: Theme.rtl ? 92px : 76px;
 
     VerticalLayout {
-    TitleBar { side-width: root.side-width; }
+    TitleBar { side-width: root.side-width; transform-scale-x: Theme.flip; }
     main := Rectangle {
     vertical-stretch: 1;
+    transform-scale-x: Theme.flip;
     HorizontalLayout {
         Rectangle {
             width: root.side-width;
@@ -251,13 +257,14 @@ export component AppWindow inherits Window {
                 padding-top: 10px;
                 padding-bottom: 10px;
                 spacing: 4px;
-                NavItem { text: "Home"; icon: Icons.home; on: root-page == "home"; clicked => { Api.go("home", ""); } }
-                NavItem { text: "Profiles"; icon: Icons.profiles; on: root-page == "profiles"; clicked => { Api.go("profiles", ""); } }
-                NavItem { text: "Macros"; icon: Icons.macro; on: root-page == "macros"; clicked => { Api.go("macros", ""); } }
-                NavItem { text: "Mouse"; icon: Icons.mouse; on: root-page == "hardware"; clicked => { Api.go("hardware", ""); } }
+                NavItem { text: @tr("Home"); icon: Icons.home; on: root-page == "home"; clicked => { Api.go("home", ""); } }
+                NavItem { text: @tr("Profiles"); icon: Icons.profiles; on: root-page == "profiles"; clicked => { Api.go("profiles", ""); } }
+                NavItem { text: @tr("Macros"); icon: Icons.macro; on: root-page == "macros"; clicked => { Api.go("macros", ""); } }
+                NavItem { text: @tr("Mouse"); icon: Icons.mouse; on: root-page == "hardware"; clicked => { Api.go("hardware", ""); } }
+                NavItem { text: @tr("Tools"); icon: Icons.tools; on: root-page == "tools"; clicked => { Api.go("tools", ""); } }
+                NavItem { text: @tr("Guide"); icon: Icons.keyboard; on: root-page == "guide"; clicked => { Api.go("guide", ""); } }
                 Rectangle { vertical-stretch: 1; }
-                NavItem { text: "Settings"; icon: Icons.settings; on: root-page == "settings"; clicked => { Api.go("settings", ""); } }
-                NavItem { text: "About"; icon: Icons.info; on: root-page == "about"; clicked => { Api.go("about", ""); } }
+                NavItem { text: @tr("Settings"); icon: Icons.settings; on: root-page == "settings"; clicked => { Api.go("settings", ""); } }
                 Rectangle { height: 1px; background: Theme.line; }
                 // Status: click to pause or resume.
                 Rectangle {
@@ -282,8 +289,8 @@ export component AppWindow inherits Window {
                                 drop-shadow-color: State.paused ? #ffb54766 : #3fd27a66;
                             }
                         }
-                        Text {
-                            text: State.paused ? "Paused" : "On";
+                        Text { transform-scale-x: Theme.flip;
+                            text: State.paused ? @tr("Paused") : @tr("On");
                             horizontal-alignment: center;
                             color: State.paused ? Theme.warn : Theme.ok;
                             font-size: 11px;
@@ -302,7 +309,8 @@ export component AppWindow inherits Window {
             if State.page == "macro": MacroPage { }
             if State.page == "hardware": HardwarePage { }
             if State.page == "settings": SettingsPage { }
-            if State.page == "about": AboutPage { }
+            if State.page == "tools": ToolsPage { }
+            if State.page == "guide": GuidePage { }
         }
     }
 
@@ -336,7 +344,7 @@ export component AppWindow inherits Window {
                     alignment: center;
                     Rectangle { width: 8px; height: 8px; border-radius: 4px; background: t.kind == 2 ? Theme.danger : t.kind == 1 ? Theme.ok : Theme.accent; }
                 }
-                Text { text: t.text; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: t.text; color: Theme.text; vertical-alignment: center; overflow: elide; }
             }
         }
     }
@@ -361,9 +369,10 @@ export component AppWindow inherits Window {
             padding-left: 10px;
             padding-right: 12px;
             spacing: 8px;
-            Icon { d: State.drag-hw ? Icons.chip : Icons.mouse; size: 15px; color: State.drag-hw ? Theme.teal : Theme.violet; }
-            Text {
-                text: State.drag-target >= 0 ? State.drag-label + "  →  replace trigger" : State.drag-target == -1 ? State.drag-label + "  →  new binding" : State.drag-label;
+            Icon { d: State.drag-cmd != "" ? Icons.command : State.drag-hw ? Icons.chip : Icons.mouse; size: 15px; color: State.drag-cmd != "" ? Theme.pink : State.drag-hw ? Theme.teal : Theme.violet; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: State.drag-cmd != "" ? (State.drag-btn != "" ? @tr("{}  →  this button", State.drag-label) : State.drag-target >= 0 ? @tr("{}  →  replace action", State.drag-label) : State.drag-target == -1 ? @tr("{}  →  new shortcut", State.drag-label) : State.drag-label)
+                    : State.drag-target >= 0 ? @tr("{}  →  replace trigger", State.drag-label) : State.drag-target == -1 ? @tr("{}  →  new binding", State.drag-label) : State.drag-label;
                 color: Theme.text;
                 font-size: 13px;
                 font-weight: 600;

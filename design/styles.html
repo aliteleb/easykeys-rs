@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Easy Keys — gaming software styles</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #050506; color: #e9eaf0; font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 28px 32px 80px; }
+h1 { font-size: 24px; font-weight: 700; }
+.lead { color: #8a8c99; margin: 4px 0 18px; max-width: 900px; }
+nav { position: sticky; top: 0; z-index: 9; display: flex; gap: 8px; padding: 10px 0; background: #050506ee; margin-bottom: 14px; flex-wrap: wrap; }
+nav a { color: #c9cad4; text-decoration: none; padding: 6px 12px; border-radius: 8px; background: #15161c; font-weight: 600; }
+.intro { display: flex; align-items: baseline; gap: 12px; margin: 34px 0 10px; }
+.intro .n { font-weight: 800; font-size: 13px; padding: 3px 11px; border-radius: 99px; background: #ffffff14; }
+.intro h2 { font-size: 20px; }
+.intro p { color: #8a8c99; }
+
+/* ---------- shared screen skeleton ---------- */
+.scr { --bg: #000; --rail: #0b0b0c; --tile: #1b1c1f; --tile2: #242529; --line: #2a2b30; --acc: #00b4ff; --acc-ink: #001a26; --txt: #f2f3f5; --mut: #8b8d94; --r: 4px; --font: inherit;
+  display: grid; grid-template-columns: 64px 1fr; height: 640px; background: var(--bg); color: var(--txt); border-radius: 12px; overflow: hidden; border: 1px solid #1d1e22; font-family: var(--font); position: relative; }
+.rail { background: var(--rail); display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 8px; border-right: 1px solid var(--line); }
+.rail .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--acc); margin-bottom: 14px; display: grid; place-items: center; color: var(--acc-ink); font-weight: 900; }
+.rail i { width: 40px; height: 40px; border-radius: var(--r); display: grid; place-items: center; color: var(--mut); }
+.rail i.on { color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.rail svg { width: 20px; height: 20px; fill: currentColor; }
+.rail .sp { flex: 1; }
+.main { display: flex; flex-direction: column; min-width: 0; }
+.top { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+.top .title { font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; font-size: 13px; flex: 1; }
+.prof { height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 12px; background: var(--tile); border: 1px solid var(--line); border-radius: var(--r); min-width: 220px; }
+.prof .dot { width: 18px; height: 18px; border-radius: 4px; background: #6ab0c8; }
+.prof b { flex: 1; font-weight: 600; }
+.prof span { color: var(--mut); }
+.btnp { height: 34px; padding: 0 16px; border-radius: var(--r); background: var(--acc); color: var(--acc-ink); font-weight: 800; display: flex; align-items: center; letter-spacing: .5px; text-transform: uppercase; font-size: 12px; }
+.body { flex: 1; display: grid; grid-template-columns: 1fr 360px; gap: 18px; padding: 18px 22px; min-height: 0; }
+.lab { font-size: 11px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--mut); margin-bottom: 10px; display: flex; justify-content: space-between; }
+.lab em { font-style: normal; color: var(--acc); }
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.app { background: var(--tile); border-radius: var(--r); padding: 12px; height: 150px; display: flex; flex-direction: column; position: relative; border: 1px solid transparent; transition: .15s; }
+.app:hover { background: var(--tile2); }
+.app.on { border-color: var(--acc); }
+.app .nm { font-weight: 700; font-size: 13px; }
+.app .meta { color: var(--mut); font-size: 11px; }
+.app .art { flex: 1; display: grid; place-items: center; }
+.app .art div { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 22px; color: #fff; }
+.app .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.app .tools b { width: 24px; height: 24px; border-radius: var(--r); background: #ffffff0d; display: grid; place-items: center; font-size: 12px; color: var(--mut); }
+.app .tools b.a { background: var(--acc); color: var(--acc-ink); }
+.app .badge { position: absolute; right: 10px; top: 10px; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: var(--acc); }
+.panel { background: var(--tile); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; }
+.mouse { position: relative; height: 210px; }
+.mouse svg { position: absolute; right: 18px; top: 8px; width: 100px; }
+.call { position: absolute; left: 0; white-space: nowrap; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; }
+.call i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 25%, transparent); }
+.call span { background: var(--tile2); padding: 3px 8px; border-radius: var(--r); }
+.call i { order: 2; } .call::after { content: ""; order: 3; width: 24px; height: 1px; background: var(--acc); opacity: .5; }
+.binds { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.bind { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--tile2); border-radius: var(--r); }
+.bind .k { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: var(--r); background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--acc); min-width: 52px; text-align: center; }
+.bind .ar { color: var(--mut); }
+.bind .w { flex: 1; font-weight: 600; }
+.macros { margin-top: 16px; }
+.mac { display: grid; grid-template-columns: 34px 1fr auto 42px; gap: 12px; align-items: center; background: var(--tile); border-radius: var(--r); padding: 10px 12px; margin-bottom: 8px; }
+.mac .ic { width: 34px; height: 34px; border-radius: var(--r); display: grid; place-items: center; font-weight: 800; color: #fff; }
+.mac .nm { font-weight: 700; }
+.steps { display: flex; gap: 4px; margin-top: 4px; }
+.steps s { text-decoration: none; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #ffffff0f; color: var(--mut); }
+.mac .hk { font-size: 11px; font-weight: 800; color: var(--mut); }
+.tg { width: 38px; height: 20px; border-radius: 10px; background: var(--acc); position: relative; }
+.tg::after { content: ""; position: absolute; top: 2px; left: 20px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.tg.off { background: #3a3b40; } .tg.off::after { left: 2px; }
+
+/* ---------- 1 · HUB — black, flat gray tiles, cyan, product-art tiles ---------- */
+#t1 { --bg: #000; --rail: #000; --tile: #1c1d20; --tile2: #26272b; --line: #17181b; --acc: #00b4ff; --acc-ink: #001b27; --r: 3px; }
+#t1 .top { border-bottom: none; }
+#t1 .app { height: 168px; }
+#t1 .app .art div { width: 66px; height: 66px; border-radius: 50%; box-shadow: 0 14px 30px #000; }
+
+/* ---------- 2 · SYNAPSE — neon green, uppercase, sharp, checkbox chips ---------- */
+#t2 { --bg: #0b0b0b; --rail: #000; --tile: #161616; --tile2: #1f1f1f; --line: #262626; --acc: #44d62c; --acc-ink: #031a00; --r: 2px; --font: "Bahnschrift", "Segoe UI", sans-serif; }
+#t2 .top .title { color: var(--acc); font-size: 15px; letter-spacing: 3px; }
+#t2 .app .nm { text-transform: uppercase; letter-spacing: 1px; color: var(--acc); font-size: 12px; }
+#t2 .app::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--acc), transparent); opacity: 0; transition: .2s; }
+#t2 .app:hover::after, #t2 .app.on::after { opacity: 1; }
+#t2 .app.on { border-color: transparent; box-shadow: inset 0 0 0 1px #44d62c55; }
+#t2 .scrbg { position: absolute; inset: auto 0 0 64px; height: 120px; background: radial-gradient(60% 100% at 50% 100%, #44d62c26, transparent); pointer-events: none; }
+#t2 .rail .logo { border-radius: 2px; }
+#t2 .bind .k { background: transparent; border: 1px solid var(--acc); }
+
+/* ---------- 3 · CUE — charcoal, yellow, widget dashboard, soft corners ---------- */
+#t3 { --bg: #121214; --rail: #0c0c0d; --tile: #1d1d20; --tile2: #26262a; --line: #2a2a2e; --acc: #f2e600; --acc-ink: #1f1d00; --r: 8px; }
+#t3 .rail { width: 64px; }
+#t3 .app { height: 150px; background: linear-gradient(180deg, #232327, #1a1a1d); }
+#t3 .app .art div { border-radius: 10px; }
+#t3 .app.on { border-color: transparent; box-shadow: inset 0 -3px 0 var(--acc); }
+#t3 .panel { background: linear-gradient(180deg, #222226, #1b1b1e); }
+#t3 .call i { background: var(--acc); }
+#t3 .mac { border-left: 3px solid var(--acc); }
+#t3 .spark { height: 28px; margin-top: 8px; background: linear-gradient(180deg, #f2e60033, transparent); clip-path: polygon(0 80%, 10% 60%, 20% 70%, 30% 35%, 40% 50%, 50% 20%, 60% 45%, 70% 30%, 80% 55%, 90% 25%, 100% 40%, 100% 100%, 0 100%); }
+
+/* ---------- 4 · CRATE — angled cut corners, red, tech lines ---------- */
+#t4 { --bg: #08090b; --rail: #050506; --tile: #121419; --tile2: #191c22; --line: #23262e; --acc: #ff1f3d; --acc-ink: #fff; --r: 0; --font: "Bahnschrift", "Segoe UI", sans-serif; }
+#t4 .app, #t4 .panel, #t4 .mac, #t4 .prof, #t4 .btnp { clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+#t4 .app { background: linear-gradient(135deg, #171a20, #0f1115); border: none; }
+#t4 .app::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; background: linear-gradient(135deg, var(--acc) 50%, transparent 50%); opacity: 0; }
+#t4 .app.on::before, #t4 .app:hover::before { opacity: 1; }
+#t4 .app.on { box-shadow: inset 0 0 0 1px #ff1f3d66; }
+#t4 .app .art div { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border-radius: 0; width: 64px; height: 56px; }
+#t4 .top .title { letter-spacing: 4px; }
+#t4 .top::after { content: ""; position: absolute; left: 64px; right: 0; top: 56px; height: 1px; background: linear-gradient(90deg, var(--acc), transparent 40%); }
+#t4 .lab { color: #c7c9d1; } #t4 .lab::before { content: "▮ "; color: var(--acc); }
+#t4 .rail i.on { background: transparent; box-shadow: inset 3px 0 0 var(--acc); }
+#t4 .bind .k { font-family: Consolas, monospace; }
+
+/* ---------- 5 · ENGINE — deep violet, orange, rounded, soft glow ---------- */
+#t5 { --bg: radial-gradient(900px 500px at 80% -20%, #3a1f5e 0%, #120d1c 50%, #0b0910 100%); --rail: #0d0a14cc; --tile: #ffffff0b; --tile2: #ffffff14; --line: #ffffff12; --acc: #ff6a1a; --acc-ink: #2a0d00; --r: 12px; }
+#t5 .app { border: 1px solid #ffffff10; backdrop-filter: blur(10px); }
+#t5 .app.on { border-color: var(--acc); box-shadow: 0 0 0 3px #ff6a1a22; }
+#t5 .app .art div { border-radius: 16px; }
+#t5 .btnp { border-radius: 99px; background: linear-gradient(90deg, #ff8a3d, #ff4d1a); }
+#t5 .prof { border-radius: 99px; }
+#t5 .panel { border: 1px solid #ffffff10; }
+
+/* ---------- 6 · EASY KEYS ORIGINAL — keycap language: cards look like keys ---------- */
+#t6 { --bg: #0d0e12; --rail: #0a0b0e; --tile: #1a1c24; --tile2: #222532; --line: #23252f; --acc: #4d8dff; --acc-ink: #fff; --r: 12px; }
+#t6 .app { background: linear-gradient(180deg, #232633, #1a1c25); border: 1px solid #2e3140; box-shadow: 0 5px 0 #0f1016, 0 6px 14px #00000080; transition: transform .1s, box-shadow .1s; }
+#t6 .app:hover { transform: translateY(2px); box-shadow: 0 3px 0 #0f1016, 0 4px 10px #00000080; }
+#t6 .app.on { border-color: #4d8dff; box-shadow: 0 5px 0 #1c3a78, 0 0 24px #4d8dff33; }
+#t6 .mac, #t6 .bind { box-shadow: 0 3px 0 #0f1016; border: 1px solid #2a2d3a; }
+#t6 .bind .k { background: linear-gradient(#2a5bb0, #1c4089); color: #fff; box-shadow: 0 2px 0 #0f2246; }
+#t6 .btnp { box-shadow: 0 3px 0 #1c3a78; }
+#t6 .rail i.on { box-shadow: 0 3px 0 #0f1016; background: #1f2230; }
+</style>
+</head>
+<body>
+<h1>Easy Keys — styles inspired by gaming software</h1>
+<p class="lead">Each one is the same Easy Keys screen (apps, mouse buttons, macros) drawn in a different style, inspired by the feel of G HUB, Synapse, iCUE, Armoury Crate and SteelSeries GG, plus one original idea. Hover tiles to see their states. Tell me the number, or mix parts.</p>
+<nav id="nav"></nav>
+<div id="out"></div>
+
+<template id="screen">
+  <div class="rail">
+    <div class="logo">EK</div>
+    <i class="on"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zm-8 9 8 4 8-4v3l-8 4-8-4z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm0 3a1 1 0 0 1 1 1v3h-2V6a1 1 0 0 1 1-1z"/></svg></i>
+    <div class="sp"></div>
+    <i><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4-2-1-1-2 1-2-2-2-2 1-2-1-1-2h-2l-1 2-2 1-2-1-2 2 1 2-1 2-2 1v2l2 1 1 2-1 2 2 2 2-1 2 1 1 2h2l1-2 2-1 2 1 2-2-1-2 1-2 2-1z"/></svg></i>
+  </div>
+  <div class="main">
+    <div class="top">
+      <div class="title">Profiles</div>
+      <div class="prof"><div class="dot"></div><b>Desktop</b><span>Default ▾</span></div>
+      <div class="btnp">+ New profile</div>
+    </div>
+    <div class="body">
+      <div>
+        <div class="lab">Apps <em>12 profiles</em></div>
+        <div class="apps">
+          <div class="app on"><span class="badge">ACTIVE</span><div class="nm">Desktop</div><div class="meta">Default · 1 binding</div><div class="art"><div style="background:#5a9fb8">D</div></div><div class="tools"><b class="a">✎</b></div></div>
+          <div class="app"><div class="nm">steam</div><div class="meta">steam.exe · 0</div><div class="art"><div style="background:#1b3d78">S</div></div><div class="tools"><b>⧉</b><b>✎</b></div></div>
+          <div class="app"><div class="nm">vlc</div><div class="meta">vlc.exe · 3</div><div class="art"><div style="background:#d0620f">V</div></div><div class="tools"><b>⧉</b><b>✎</b></div></div>
+          <div class="app"><div class="nm">Discord</div><div class="meta">Discord.exe · 0</div><div class="art"><div style="background:#5539b8">D</div></div><div class="tools"><b>✎</b></div></div>
+          <div class="app"><div class="nm">chrome</div><div class="meta">chrome.exe · 4</div><div class="art"><div style="background:#2f8f46">C</div></div><div class="tools"><b>✎</b></div></div>
+          <div class="app"><div class="nm">ELDEN RING</div><div class="meta">Window title · 1</div><div class="art"><div style="background:#8a6a2a">E</div></div><div class="tools"><b>✎</b></div></div>
+        </div>
+        <div class="macros">
+          <div class="lab">Macros <em>22</em></div>
+          <div class="mac"><div class="ic" style="background:#6b4ee0">C</div><div><div class="nm">Copy line</div><div class="steps"><s>Home</s><s>Shift+End</s><s>Ctrl+C</s></div></div><span class="hk">F2</span><div class="tg"></div></div>
+          <div class="mac"><div class="ic" style="background:#e0811f">A</div><div><div class="nm">Auto click</div><div class="steps"><s>Click</s><s>50 ms</s><s>Repeat</s></div></div><span class="hk">F6</span><div class="tg off"></div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="lab">Mouse buttons <em>G305</em></div>
+        <div class="mouse">
+          <svg viewBox="0 0 100 160"><path d="M50 4C24 4 10 26 10 56v44c0 32 18 56 40 56s40-24 40-56V56C90 26 76 4 50 4z" fill="var(--tile2)" stroke="var(--line)" stroke-width="2"/><path d="M50 4v52M10 56h80" stroke="var(--line)" stroke-width="2"/><rect x="46" y="22" width="8" height="20" rx="4" fill="var(--acc)"/><rect x="6" y="70" width="6" height="16" rx="3" fill="var(--acc)"/><rect x="6" y="92" width="6" height="16" rx="3" fill="var(--mut)"/></svg>
+          <div class="call" style="top:26px"><i></i><span>Wheel click → Mute mic</span></div>
+          <div class="call" style="top:72px"><i></i><span>Back → Copy line</span></div>
+          <div class="call" style="top:104px"><i></i><span>Forward → default</span></div>
+        </div>
+        <div class="lab" style="margin-top:4px">Keyboard <em>3</em></div>
+        <div class="binds">
+          <div class="bind"><span class="k">F1</span><span class="ar">→</span><span class="w">Open Spotify</span></div>
+          <div class="bind"><span class="k">Ctrl+M</span><span class="ar">→</span><span class="w">Toggle mic</span></div>
+          <div class="bind"><span class="k">F6</span><span class="ar">→</span><span class="w">Auto click</span></div>
+        </div>
+        <div class="spark"></div>
+      </div>
+    </div>
+  </div>
+  <div class="scrbg"></div>
+</template>
+
+<script>
+const themes = [
+  ["t1", "Hub", "Inspired by G HUB: pure black, flat gray tiles with tiny corners, a big centered icon on each tile, small tool buttons in the corner, cyan accent and a profile picker at the top."],
+  ["t2", "Neon", "Inspired by Razer Synapse: near-black, sharp corners, neon green uppercase titles in a condensed font, a green light line on hover and a green glow at the bottom."],
+  ["t3", "Dashboard", "Inspired by Corsair iCUE: charcoal panels with soft gradients, yellow accent, a yellow underline on the active tile, live-looking graph in the panel."],
+  ["t4", "Cyber", "Inspired by ASUS Armoury Crate: angled cut corners, red accent, tech lines, hexagon app icons, monospace keys."],
+  ["t5", "Aurora", "Inspired by SteelSeries GG: deep violet light, glassy tiles, orange accent with pill buttons and a soft ring around the active tile."],
+  ["t6", "Keycap (original)", "Our own idea for a keys app: every tile and row is a raised key that presses down when you hover, with real keycaps for shortcuts."],
+];
+const tpl = document.getElementById("screen").innerHTML;
+const out = document.getElementById("out"), nav = document.getElementById("nav");
+themes.forEach(([id, name, desc], i) => {
+  out.insertAdjacentHTML("beforeend",
+    `<div class="intro" id="s${id}"><span class="n">${i + 1}</span><h2>${name}</h2></div><p class="intro" style="margin:0 0 12px;display:block;color:#8a8c99">${desc}</p><div class="scr" id="${id}">${tpl}</div>`);
+  nav.insertAdjacentHTML("beforeend", `<a href="#s${id}">${i + 1} · ${name}</a>`);
+});
+</script>
+</body>
+</html>

@@ -1,26 +1,127 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, Tag, Toggle, Field, Dialog, Seg } from "../widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, Tag, Toggle, Field, Dialog, Seg, Words } from "../widgets.slint";
 import { State, Api, MacroRow, StepRow, SectionRow } from "../state.slint";
 import { PickGrid } from "profile.slint";
-import { LineEdit, ScrollView, SpinBox } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
 export global MacroTypes {
     out property <[string]> ids: ["NoRepeat", "RepeatTimes", "Repeat", "Toggle", "Advanced"];
-    out property <[string]> names: ["Once", "Times", "Repeat", "Toggle", "Advanced"];
+    out property <[string]> names: [@tr("Once"), @tr("Times"), @tr("Repeat"), @tr("Toggle"), @tr("Advanced")];
     out property <[string]> icons: [Icons.once, Icons.times, Icons.repeat, Icons.toggle, Icons.advanced];
     out property <[string]> infos: [
-        "Runs the steps once every time you press the key.",
-        "Runs the steps a set number of times every time you press the key.",
-        "Keeps repeating the steps for as long as you hold the key.",
-        "One press starts repeating the steps, the next press stops them.",
-        "Separate steps for when the key goes down, while it's held, and when it's released."];
+        @tr("Runs the steps once every time you press the key."),
+        @tr("Runs the steps a set number of times every time you press the key."),
+        @tr("Keeps repeating the steps for as long as you hold the key."),
+        @tr("One press starts repeating the steps, the next press stops them."),
+        @tr("Separate steps for when the key goes down, while it's held, and when it's released.")];
+}
+
+component Nudge inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 22px;
+    height: 30px;
+    border-radius: 7px * Theme.round;
+    background: nta.pressed ? #ffffff20 : nta.has-hover && enabled ? #ffffff12 : #ffffff08;
+    opacity: enabled ? 1 : 0.4;
+    nta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text { transform-scale-x: Theme.flip; text: root.text; color: Theme.text2; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+/// A number you can type, step with − and +, or with the Up and Down keys.
+/// Keeps showing new values from the model even after it was typed into.
+component NumField inherits HorizontalLayout {
+    in property <string> value;
+    in property <bool> enabled: true;
+    in property <bool> nudge;
+    /// How much − / + and the arrow keys change it.
+    in property <int> step: 50;
+    /// Below zero isn't allowed (delays); mouse moves can go negative.
+    in property <bool> positive: nudge;
+    in property <length> field-width: 64px;
+    /// A short name shown inside the field ("X", "Y").
+    in property <string> label;
+    /// Lowest and highest value (when min < max).
+    in property <int> min: 0;
+    in property <int> max: 0;
+    callback edited(string);
+    spacing: 2px;
+    alignment: center;
+    changed value => { ti.text = root.value; }
+    function bump(dir: int) {
+        let v0 = Math.round(ti.text.to-float() + dir * root.step);
+        let v = root.min < root.max ? Math.clamp(v0, root.min, root.max) : root.positive ? Math.max(0, v0) : v0;
+        ti.text = "" + v;
+        root.edited(ti.text);
+    }
+    if root.nudge: Nudge {
+        text: "−";
+        enabled: root.enabled;
+        clicked => { root.bump(-1); }
+    }
+    Rectangle {
+        width: root.field-width;
+        height: 30px;
+        border-radius: 7px * Theme.round;
+        background: ti.has-focus ? Theme.bg : Theme.panel3;
+        border-width: 1px;
+        border-color: ti.has-focus ? Theme.accent : fta.has-hover && root.enabled ? Theme.line2 : Theme.line;
+        opacity: root.enabled ? 1 : 0.5;
+        fta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: text;
+            clicked => { ti.focus(); }
+            scroll-event(e) => {
+                if (!ti.has-focus) { return reject; }
+                root.bump(e.delta-y > 0 ? 1 : -1);
+                return accept;
+            }
+        }
+        FocusScope {
+            enabled: root.enabled;
+            capture-key-pressed(e) => {
+                if (e.text == Key.UpArrow) { root.bump(1); return accept; }
+                if (e.text == Key.DownArrow) { root.bump(-1); return accept; }
+                return reject;
+            }
+            if root.label != "": Text { transform-scale-x: Theme.flip;
+                x: 7px;
+                width: 12px;
+                height: parent.height;
+                text: root.label;
+                color: Theme.muted;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            ti := TextInput { transform-scale-x: Theme.flip;
+                x: root.label != "" ? 18px : 6px;
+                width: parent.width - (root.label != "" ? 24px : 12px);
+                text: root.value;
+                enabled: root.enabled;
+                single-line: true;
+                color: Theme.text;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                selection-background-color: Theme.accent.with-alpha(0.4);
+                edited => { root.edited(self.text); }
+            }
+        }
+    }
+    if root.nudge: Nudge {
+        text: "+";
+        enabled: root.enabled;
+        clicked => { root.bump(1); }
+    }
 }
 
 export component MacrosPage inherits Page {
     PageHead {
-        title: "Macros";
-        sub: "Sequences of keys, clicks, delays and actions you can bind to any key.";
+        title: @tr("Macros");
+        sub: @tr("Sequences of keys, clicks, delays and actions you can bind to any key.");
         VerticalLayout {
             alignment: center;
             Rectangle {
@@ -31,18 +132,18 @@ export component MacrosPage inherits Page {
                     padding-left: 12px;
                     padding-right: 8px;
                     spacing: 10px;
-                    Text { text: "Show commands"; color: Theme.text2; font-size: 13px; vertical-alignment: center; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Show commands"); color: Theme.text2; font-size: 13px; vertical-alignment: center; }
                     VerticalLayout { alignment: center; Toggle { on: State.show-commands; toggled(v) => { Api.show-commands(v); } } }
                 }
             }
         }
         VerticalLayout {
             alignment: center;
-            LineEdit { width: 200px; placeholder-text: "Search macros"; edited(t) => { Api.macro-search(t); } }
+            LineEdit { transform-scale-x: Theme.flip; width: 200px; placeholder-text: @tr("Search macros"); edited(t) => { Api.macro-search(t); } }
         }
         VerticalLayout {
             alignment: center;
-            Btn { kind: 1; text: "New macro"; icon: Icons.plus; clicked => { Api.new-macro(""); } }
+            Btn { kind: 1; text: @tr("New macro"); icon: Icons.plus; clicked => { Api.new-macro(""); } }
         }
     }
     if State.macros.length == 0: Rectangle {
@@ -50,8 +151,8 @@ export component MacrosPage inherits Page {
         border-radius: 14px * Theme.round;
         border-width: 1px;
         border-color: Theme.line2;
-        Text {
-            text: State.searching-macros ? "No macros match." : "No macros yet. Create one to automate key sequences.";
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: State.searching-macros ? @tr("No macros match.") : @tr("No macros yet. Create one to automate key sequences.");
             color: Theme.muted;
         }
     }
@@ -87,17 +188,17 @@ export component MacrosPage inherits Page {
                     alignment: center;
                     horizontal-stretch: 1;
                     spacing: 3px;
-                    Text { text: m.name; color: #ffffff; font-size: 15px; font-weight: 650; overflow: elide; }
-                    Text { text: m.preview; color: Theme.muted; font-size: 12px; overflow: elide; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.name; color: #ffffff; font-size: 15px; font-weight: 650; overflow: elide; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.preview; color: Theme.muted; font-size: 12px; overflow: elide; }
                 }
                 if m.profile != "": VerticalLayout { alignment: center; Tag { text: m.profile; } }
                 VerticalLayout {
                     alignment: center;
-                    Tag { text: m.builtin ? "Built-in" : m.type-name; icon: m.builtin ? "" : m.type-icon; }
+                    Tag { text: m.builtin ? @tr("Built-in") : m.type-name; icon: m.builtin ? "" : m.type-icon; }
                 }
                 VerticalLayout {
                     alignment: center;
-                    Tag { text: m.bindings + (m.bindings == 1 ? " binding" : " bindings"); kind: m.bindings > 0 ? 2 : 0; }
+                    Tag { text: Words.bindings(m.bindings); kind: m.bindings > 0 ? 2 : 0; }
                 }
                 if !m.builtin: VerticalLayout {
                     alignment: center;
@@ -121,11 +222,11 @@ export component NewMacroDialog inherits Dialog {
         padding-top: 8px;
         spacing: 18px;
         Field {
-            label: "Name";
-            LineEdit { text <=> State.nm-name; placeholder-text: "e.g. Copy and paste"; accepted => { Api.nm-create(); } }
+            label: @tr("Name");
+            LineEdit { transform-scale-x: Theme.flip; text <=> State.nm-name; placeholder-text: @tr("e.g. Copy and paste"); accepted => { Api.nm-create(); } }
         }
         Field {
-            label: "How it runs";
+            label: @tr("How it runs");
             HorizontalLayout {
                 spacing: 10px;
                 for t[i] in MacroTypes.names: Rectangle {
@@ -143,7 +244,7 @@ export component NewMacroDialog inherits Dialog {
                         alignment: center;
                         spacing: 9px;
                         HorizontalLayout { alignment: center; Icon { d: MacroTypes.icons[i]; size: 26px; color: #88c1ff; } }
-                        Text { text: t; color: i == State.nm-type ? #ffffff : Theme.text2; font-weight: 600; font-size: 12px; horizontal-alignment: center; }
+                        Text { transform-scale-x: Theme.flip; text: t; color: i == State.nm-type ? #ffffff : Theme.text2; font-weight: 600; font-size: 12px; horizontal-alignment: center; }
                     }
                 }
             }
@@ -153,21 +254,21 @@ export component NewMacroDialog inherits Dialog {
                 background: #3fd27a12;
                 border-width: 1px;
                 border-color: #3fd27a26;
-                Text { x: 14px; text: MacroTypes.infos[State.nm-type]; color: #7fe2a8; font-size: 13px; width: parent.width - 28px; wrap: word-wrap; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; x: 14px; text: MacroTypes.infos[State.nm-type]; color: #7fe2a8; font-size: 13px; width: parent.width - 28px; wrap: word-wrap; }
             }
             if State.nm-type == 1: HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
-                Text { text: "Run"; color: Theme.text2; vertical-alignment: center; }
-                SpinBox { value <=> State.nm-times; minimum: 1; maximum: 1000; width: 110px; }
-                Text { text: "times per press"; color: Theme.text2; vertical-alignment: center; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Run"); color: Theme.text2; vertical-alignment: center; }
+                NumField { value: State.nm-times; nudge: true; step: 1; min: 1; max: 1000; field-width: 56px; edited(t) => { State.nm-times = Math.clamp(t.to-float(), 1, 1000); } }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("times per press"); color: Theme.text2; vertical-alignment: center; }
             }
         }
         HorizontalLayout {
             spacing: 10px;
             alignment: end;
-            Btn { text: "Cancel"; clicked => { Api.close-modal(); } }
-            Btn { kind: 1; text: "Create"; icon: Icons.check; clicked => { Api.nm-create(); } }
+            Btn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+            Btn { kind: 1; text: @tr("Create"); icon: Icons.check; clicked => { Api.nm-create(); } }
         }
     }
 }
@@ -175,10 +276,10 @@ export component NewMacroDialog inherits Dialog {
 /// The color and icon each kind of step uses.
 global StepLook {
     pure public function tint(kind: int) -> color {
-        return kind == 0 ? #7fb0ff : kind == 1 ? #a9b8ff : kind == 2 ? Theme.muted : kind == 3 ? Theme.orange : kind == 4 ? Theme.teal : kind == 5 ? Theme.pink : Theme.danger;
+        return kind == 0 ? #7fb0ff : kind == 1 ? #a9b8ff : kind == 2 ? Theme.muted : kind == 3 ? Theme.orange : kind == 4 ? Theme.teal : kind == 5 ? Theme.pink : kind == 7 ? Theme.violet : kind == 8 ? #f2c14e : kind == 9 ? Theme.accent : Theme.danger;
     }
     pure public function glyph(kind: int, mouse: bool) -> string {
-        return kind == 0 ? (mouse ? Icons.mouse : Icons.keyboard) : kind == 1 ? Icons.wheel : kind == 2 ? Icons.timer : kind == 3 ? Icons.move : kind == 4 ? Icons.launch : kind == 5 ? Icons.mic-off : Icons.info;
+        return kind == 0 ? (mouse ? Icons.mouse : Icons.keyboard) : kind == 1 ? Icons.wheel : kind == 2 ? Icons.timer : kind == 3 ? Icons.move : kind == 4 ? Icons.launch : kind == 5 ? Icons.mic-off : kind == 7 ? Icons.apps : kind == 8 ? Icons.eyedropper : kind == 9 ? Icons.tools : Icons.info;
     }
 }
 
@@ -197,7 +298,7 @@ component KeyCap inherits Rectangle {
     kl := HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
-        Text { text: root.text; color: Theme.text; font-size: 12px; font-weight: 650; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: Theme.text; font-size: 12px; font-weight: 650; vertical-alignment: center; }
     }
 }
 
@@ -214,7 +315,7 @@ component Phase inherits Rectangle {
         padding-right: 8px;
         spacing: 3px;
         if root.text == "down" || root.text == "up": Icon { d: root.text == "down" ? Icons.arrow-down : Icons.arrow-up; size: 12px; color: root.fg; }
-        Text { text: root.text; color: root.fg; font-size: 11px; font-weight: 650; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text == "down" ? @tr("down") : root.text == "up" ? @tr("up") : root.text == "press" ? @tr("press") : root.text == "shortcut" ? @tr("shortcut") : root.text; color: root.fg; font-size: 11px; font-weight: 650; vertical-alignment: center; }
     }
 }
 
@@ -320,91 +421,6 @@ component StepDrag inherits TouchArea {
 }
 
 /// A small − or + beside a number field.
-component Nudge inherits Rectangle {
-    in property <string> text;
-    in property <bool> enabled: true;
-    callback clicked;
-    width: 22px;
-    height: 30px;
-    border-radius: 7px * Theme.round;
-    background: nta.pressed ? #ffffff20 : nta.has-hover && enabled ? #ffffff12 : #ffffff08;
-    opacity: enabled ? 1 : 0.4;
-    nta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
-    Text { text: root.text; color: Theme.text2; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-}
-
-/// A number you can type, step with − and +, or with the Up and Down keys.
-/// Keeps showing new values from the model even after it was typed into.
-component NumField inherits HorizontalLayout {
-    in property <string> value;
-    in property <bool> enabled: true;
-    in property <bool> nudge;
-    /// How much − / + and the arrow keys change it.
-    in property <int> step: 50;
-    /// Below zero isn't allowed (delays); mouse moves can go negative.
-    in property <bool> positive: nudge;
-    in property <length> field-width: 64px;
-    callback edited(string);
-    spacing: 2px;
-    alignment: center;
-    changed value => { ti.text = root.value; }
-    function bump(dir: int) {
-        let v = Math.round(ti.text.to-float() + dir * root.step);
-        ti.text = "" + (root.positive ? max(0, v) : v);
-        root.edited(ti.text);
-    }
-    if root.nudge: Nudge {
-        text: "−";
-        enabled: root.enabled;
-        clicked => { root.bump(-1); }
-    }
-    Rectangle {
-        width: root.field-width;
-        height: 30px;
-        border-radius: 7px * Theme.round;
-        background: ti.has-focus ? Theme.bg : Theme.panel3;
-        border-width: 1px;
-        border-color: ti.has-focus ? Theme.accent : fta.has-hover && root.enabled ? Theme.line2 : Theme.line;
-        opacity: root.enabled ? 1 : 0.5;
-        fta := TouchArea {
-            enabled: root.enabled;
-            mouse-cursor: text;
-            clicked => { ti.focus(); }
-            scroll-event(e) => {
-                if (!ti.has-focus) { return reject; }
-                root.bump(e.delta-y > 0 ? 1 : -1);
-                return accept;
-            }
-        }
-        FocusScope {
-            enabled: root.enabled;
-            capture-key-pressed(e) => {
-                if (e.text == Key.UpArrow) { root.bump(1); return accept; }
-                if (e.text == Key.DownArrow) { root.bump(-1); return accept; }
-                return reject;
-            }
-            ti := TextInput {
-                x: 6px;
-                width: parent.width - 12px;
-                text: root.value;
-                enabled: root.enabled;
-                single-line: true;
-                color: Theme.text;
-                font-size: 13px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                selection-background-color: Theme.accent.with-alpha(0.4);
-                edited => { root.edited(self.text); }
-            }
-        }
-    }
-    if root.nudge: Nudge {
-        text: "+";
-        enabled: root.enabled;
-        clicked => { root.bump(1); }
-    }
-}
-
 /// One line in the + menu.
 component AddItem inherits Rectangle {
     in property <string> text;
@@ -423,9 +439,9 @@ component AddItem inherits Rectangle {
         padding-right: 12px;
         spacing: 10px;
         VerticalLayout { alignment: center; Icon { d: root.icon; size: 16px; color: root.tint; } }
-        Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
-        if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+        if root.note != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.note; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
     }
 }
 
@@ -443,15 +459,16 @@ component StepMenu inherits Rectangle {
         padding: 6px;
         spacing: 1px;
         AddItem {
-            text: State.me-selected > 1 ? "Delete " + State.me-selected + " steps" : "Delete";
+            text: State.me-selected > 1 ? Words.delete-steps(State.me-selected) : @tr("Delete");
             icon: Icons.trash;
             tint: Theme.danger;
             clicked => { Api.me-delete(); }
         }
-        AddItem { text: State.me-grid ? "Move back" : "Move up"; icon: State.me-grid ? Icons.chevron-left : Icons.arrow-up; enabled: State.me-selected == 1; clicked => { Api.me-shift(-1); } }
-        AddItem { text: State.me-grid ? "Move next" : "Move down"; icon: State.me-grid ? Icons.chevron-right : Icons.arrow-down; enabled: State.me-selected == 1; clicked => { Api.me-shift(1); } }
+        AddItem { text: State.me-grid ? @tr("Move back") : @tr("Move up"); icon: State.me-grid ? Icons.chevron-left : Icons.arrow-up; enabled: State.me-selected == 1; clicked => { Api.me-shift(-1); } }
+        AddItem { text: State.me-grid ? @tr("Move next") : @tr("Move down"); icon: State.me-grid ? Icons.chevron-right : Icons.arrow-down; enabled: State.me-selected == 1; clicked => { Api.me-shift(1); } }
+        AddItem { text: @tr("Random or exact delay"); icon: Icons.timer; tint: StepLook.tint(2); clicked => { Api.me-random(); } }
         Rectangle { height: 1px; background: Theme.line; }
-        AddItem { text: "Select all"; icon: Icons.check; clicked => { Api.me-select-all(root.sec); } }
+        AddItem { text: @tr("Select all"); icon: Icons.check; clicked => { Api.me-select-all(root.sec); } }
     }
 }
 
@@ -472,19 +489,20 @@ component AddStep inherits Rectangle {
         alignment: center;
         spacing: 6px;
         HorizontalLayout { alignment: center; Icon { d: Icons.plus; size: 26px; color: root.hot ? Theme.accent : Theme.muted; } }
-        Text { text: "Add step"; color: root.hot ? Theme.text : Theme.muted; font-size: 12px; font-weight: 600; horizontal-alignment: center; }
+        Text { transform-scale-x: Theme.flip; text: @tr("Add step"); color: root.hot ? Theme.text : Theme.muted; font-size: 12px; font-weight: 600; horizontal-alignment: center; }
     }
     if !root.tile: HorizontalLayout {
         alignment: center;
         spacing: 8px;
         VerticalLayout { alignment: center; Icon { d: Icons.plus; size: 18px; color: root.hot ? Theme.accent : Theme.muted; } }
-        Text { text: "Add step"; color: root.hot ? Theme.text : Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Add step"); color: root.hot ? Theme.text : Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
     }
     menu := PopupWindow {
-        x: root.tile ? 0 : (root.width - 230px) / 2;
+        x: (root.tile ? 0 : (root.width - 230px) / 2) + (Theme.rtl ? self.width : 0px);
         y: root.height + 4px;
         width: 230px;
         Rectangle {
+            transform-scale-x: Theme.flip;
             border-radius: 12px * Theme.round;
             background: Theme.panel2;
             border-width: 1px;
@@ -495,25 +513,28 @@ component AddStep inherits Rectangle {
                 padding: 6px;
                 spacing: 1px;
                 AddItem {
-                    text: State.me-recording ? "Stop recording" : "Record";
+                    text: State.me-recording ? @tr("Stop recording") : @tr("Record");
                     icon: State.me-recording ? Icons.stop : Icons.record;
                     tint: #ff7d89;
                     clicked => { Api.me-add-at(root.sec, "record"); }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 AddItem {
-                    text: "Delay";
+                    text: @tr("Delay");
                     icon: Icons.timer;
-                    note: State.me-std ? "own, not standard" : "";
+                    note: State.me-std ? @tr("own, not standard") : "";
                     tint: StepLook.tint(2);
                     clicked => { Api.me-add-at(root.sec, "delay"); }
                 }
-                AddItem { text: "Key"; icon: Icons.keyboard; tint: StepLook.tint(0); clicked => { Api.me-add-at(root.sec, "key"); } }
-                AddItem { text: "Move mouse"; icon: Icons.move; tint: StepLook.tint(3); clicked => { Api.me-add-at(root.sec, "move"); } }
-                AddItem { text: "Wheel up"; icon: Icons.arrow-up; tint: StepLook.tint(1); clicked => { Api.me-add-at(root.sec, "wheel-up"); } }
-                AddItem { text: "Wheel down"; icon: Icons.arrow-down; tint: StepLook.tint(1); clicked => { Api.me-add-at(root.sec, "wheel-down"); } }
-                AddItem { text: "Open app"; icon: Icons.launch; tint: StepLook.tint(4); clicked => { Api.me-add-at(root.sec, "launch"); } }
-                AddItem { text: "Mute mic"; icon: Icons.mic-off; tint: StepLook.tint(5); clicked => { Api.me-add-at(root.sec, "mute"); } }
+                AddItem { text: @tr("Key"); icon: Icons.keyboard; tint: StepLook.tint(0); clicked => { Api.me-add-at(root.sec, "key"); } }
+                AddItem { text: @tr("Move mouse"); icon: Icons.move; tint: StepLook.tint(3); clicked => { Api.me-add-at(root.sec, "move"); } }
+                AddItem { text: @tr("Wheel up"); icon: Icons.arrow-up; tint: StepLook.tint(1); clicked => { Api.me-add-at(root.sec, "wheel-up"); } }
+                AddItem { text: @tr("Wheel down"); icon: Icons.arrow-down; tint: StepLook.tint(1); clicked => { Api.me-add-at(root.sec, "wheel-down"); } }
+                AddItem { text: @tr("Open app"); icon: Icons.launch; tint: StepLook.tint(4); clicked => { Api.me-add-at(root.sec, "launch"); } }
+                AddItem { text: @tr("Mute mic"); icon: Icons.mic-off; tint: StepLook.tint(5); clicked => { Api.me-add-at(root.sec, "mute"); } }
+                AddItem { text: @tr("Pick color"); icon: Icons.eyedropper; tint: StepLook.tint(8); clicked => { Api.me-add-at(root.sec, "pick"); } }
+                Rectangle { height: 1px; background: Theme.line; }
+                AddItem { text: @tr("Only in an app…"); note: @tr("skips the rest elsewhere"); icon: Icons.apps; tint: StepLook.tint(7); clicked => { Api.me-add-at(root.sec, "only-in"); } }
             }
         }
     }
@@ -565,9 +586,9 @@ component StepLine inherits Rise {
         }
     }
     lmenu := PopupWindow {
-        x: root.menu-x;
+        x: (root.menu-x) + (Theme.rtl ? self.width : 0px);
         y: root.menu-y;
-        StepMenu { sec: root.sec; }
+        StepMenu { sec: root.sec; transform-scale-x: Theme.flip; }
     }
     HorizontalLayout {
         padding-left: 6px;
@@ -577,7 +598,7 @@ component StepLine inherits Rise {
             alignment: center;
             Icon { d: Icons.grip; size: 16px; color: sta.has-hover && !root.ro ? Theme.muted : #00000000; }
         }
-        Text { text: root.index + 1; color: Theme.muted; font-size: 11px; width: 20px; horizontal-alignment: right; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; text: root.index + 1; color: Theme.muted; font-size: 11px; width: 20px; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.left : TextHorizontalAlignment.right; vertical-alignment: center; }
         VerticalLayout {
             alignment: center;
             Rectangle {
@@ -591,36 +612,45 @@ component StepLine inherits Rise {
                     border-width: 1px;
                     border-color: root.tint.with-alpha(0.35);
                 }
-                if s.has-icon: Image { source: s.icon; width: 18px; height: 18px; }
+                if s.has-icon: Image { transform-scale-x: Theme.flip; source: s.icon; width: 18px; height: 18px; }
                 if !s.has-icon: Icon { size: 15px; color: root.tint; d: StepLook.glyph(s.kind, s.mouse); }
             }
         }
-        if s.caps.length == 0: Text { text: s.text; color: s.kind == 2 ? Theme.text2 : Theme.text; font-weight: s.kind == 2 ? 500 : 600; vertical-alignment: center; overflow: elide; min-width: 90px; }
+        if s.caps.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.text; color: s.kind == 2 ? Theme.text2 : Theme.text; font-weight: s.kind == 2 ? 500 : 600; vertical-alignment: center; overflow: elide; min-width: 90px; }
         if s.caps.length > 0: HorizontalLayout {
             spacing: 5px;
             for c[ci] in s.caps: HorizontalLayout {
                 spacing: 5px;
-                if ci > 0: Text { text: "+"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                if ci > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: "+"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                 VerticalLayout { alignment: center; KeyCap { text: c; } }
             }
         }
         if s.detail != "": VerticalLayout { alignment: center; Phase { text: s.detail; } }
         if s.kind == 2: VerticalLayout { alignment: center; NumField { value: s.ms; nudge: true; field-width: 70px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "ms", t); } } }
-        if s.kind == 2: Text { text: "ms"; color: Theme.muted; vertical-alignment: center; }
+        if s.kind == 2 && s.max != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("to"); color: Theme.muted; vertical-alignment: center; }
+        if s.kind == 2 && s.max != "": VerticalLayout { alignment: center; NumField { value: s.max; nudge: true; field-width: 70px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "max", t); } } }
+        if s.kind == 2: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("ms"); color: Theme.muted; vertical-alignment: center; }
+        if s.kind == 2: VerticalLayout {
+            alignment: center;
+            Btn { small: true; text: s.max != "" ? @tr("random") : @tr("exact"); enabled: !root.ro; clicked => { Api.me-move-mode(s.id); } }
+        }
+        if s.kind == 7: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            LineEdit { transform-scale-x: Theme.flip; height: 30px; text: s.args; placeholder-text: "chrome.exe, code.exe"; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "apps", t); } }
+        }
         if s.kind == 3: VerticalLayout {
             alignment: center;
-            Btn { small: true; text: s.to ? "to point" : "by"; enabled: !root.ro; clicked => { Api.me-move-mode(s.id); } }
+            Btn { small: true; text: s.to ? @tr("to point") : @tr("by"); enabled: !root.ro; clicked => { Api.me-move-mode(s.id); } }
         }
-        if s.kind == 3: Text { text: "x"; color: Theme.muted; vertical-alignment: center; }
-        if s.kind == 3: VerticalLayout { alignment: center; NumField { value: s.x; step: 1; field-width: 80px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "x", t); } } }
-        if s.kind == 3: Text { text: "y"; color: Theme.muted; vertical-alignment: center; }
-        if s.kind == 3: VerticalLayout { alignment: center; NumField { value: s.y; step: 1; field-width: 80px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "y", t); } } }
+        if s.kind == 3: VerticalLayout { alignment: center; NumField { value: s.x; label: "X"; step: 1; field-width: 86px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "x", t); } } }
+        if s.kind == 3: VerticalLayout { alignment: center; NumField { value: s.y; label: "Y"; step: 1; field-width: 86px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "y", t); } } }
         if s.kind == 4: VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            LineEdit { height: 30px; text: s.args; placeholder-text: "arguments"; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "args", t); } }
+            LineEdit { transform-scale-x: Theme.flip; height: 30px; text: s.args; placeholder-text: @tr("arguments"); enabled: !root.ro; edited(t) => { Api.me-field(s.id, "args", t); } }
         }
-        Rectangle { horizontal-stretch: s.kind == 4 ? 0 : 1; }
+        Rectangle { horizontal-stretch: s.kind == 4 || s.kind == 7 ? 0 : 1; }
         // Quick moves, shown on hover. Always laid out (just hidden), so the
         // row doesn't shift when they appear.
         if !root.ro: Rectangle {
@@ -682,9 +712,9 @@ component StepTile inherits Rise {
         }
     }
     tmenu := PopupWindow {
-        x: root.menu-x;
+        x: (root.menu-x) + (Theme.rtl ? self.width : 0px);
         y: root.menu-y;
-        StepMenu { sec: root.sec; }
+        StepMenu { sec: root.sec; transform-scale-x: Theme.flip; }
     }
     HorizontalLayout {
         padding-left: 9px;
@@ -698,7 +728,7 @@ component StepTile inherits Rise {
                 height: 26px;
                 border-radius: 13px;
                 background: root.tint.with-alpha(0.16);
-                if s.has-icon: Image { source: s.icon; width: 16px; height: 16px; }
+                if s.has-icon: Image { transform-scale-x: Theme.flip; source: s.icon; width: 16px; height: 16px; }
                 if !s.has-icon: Icon { size: 14px; color: root.tint; d: StepLook.glyph(s.kind, s.mouse); }
             }
         }
@@ -706,7 +736,14 @@ component StepTile inherits Rise {
             alignment: center;
             NumField { value: s.ms; nudge: true; field-width: 52px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "ms", t); } }
         }
-        if s.kind == 2: Text { text: "ms"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        if s.kind == 2 && s.max != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: "–"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        if s.kind == 2 && s.max != "": VerticalLayout {
+            alignment: center;
+            NumField { value: s.max; nudge: true; field-width: 52px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "max", t); } }
+        }
+        if s.kind == 2: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("ms"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        if s.kind == 7: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        if s.kind == 7: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.args; color: Theme.violet; font-size: 12px; font-weight: 600; vertical-alignment: center; }
         if s.kind == 3: VerticalLayout {
             alignment: center;
             Rectangle {
@@ -715,26 +752,26 @@ component StepTile inherits Rise {
                 border-radius: 6px * Theme.round;
                 background: mta.has-hover && !root.ro ? #ffffff18 : #ffffff0d;
                 mta := TouchArea { enabled: !root.ro; mouse-cursor: pointer; clicked => { Api.me-move-mode(s.id); } }
-                mt := Text { text: s.to ? "to point" : "by"; color: Theme.text2; font-size: 11px; font-weight: 650; }
+                mt := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.to ? @tr("to point") : @tr("by"); color: Theme.text2; font-size: 11px; font-weight: 650; }
             }
         }
         if s.kind == 3: VerticalLayout {
             alignment: center;
             HorizontalLayout {
                 spacing: 4px;
-                NumField { value: s.x; step: 1; field-width: 48px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "x", t); } }
-                NumField { value: s.y; step: 1; field-width: 48px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "y", t); } }
+                NumField { value: s.x; label: "X"; step: 1; field-width: 62px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "x", t); } }
+                NumField { value: s.y; label: "Y"; step: 1; field-width: 62px; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "y", t); } }
             }
         }
         if s.caps.length > 0: HorizontalLayout {
             spacing: 5px;
             for c[ci] in s.caps: HorizontalLayout {
                 spacing: 5px;
-                if ci > 0: Text { text: "+"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                if ci > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: "+"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                 VerticalLayout { alignment: center; KeyCap { text: c; } }
             }
         }
-        if s.kind != 2 && s.kind != 3 && s.caps.length == 0: Text {
+        if s.kind != 2 && s.kind != 3 && s.kind != 7 && s.caps.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: s.text;
             color: Theme.text;
             font-size: 13px;
@@ -783,7 +820,7 @@ component Tool inherits Rectangle {
         padding-right: 12px;
         spacing: 7px;
         if root.icon != "": VerticalLayout { alignment: center; Icon { d: root.icon; size: 17px; color: live ? #ffffff : root.tint; } }
-        if root.text != "": Text { text: root.text; color: live ? #ffffff : root.tint == Theme.text2 ? Theme.text : root.tint; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        if root.text != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: live ? #ffffff : root.tint == Theme.text2 ? Theme.text : root.tint; font-size: 13px; font-weight: 600; vertical-alignment: center; }
     }
 }
 
@@ -811,11 +848,11 @@ export component MacroPage inherits VerticalLayout {
     }
     Page {
         vertical-stretch: 1;
-        if !State.me-exists: Text { text: "This macro no longer exists."; color: Theme.muted; }
+        if !State.me-exists: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("This macro no longer exists."); color: Theme.muted; }
         if State.me-exists: HorizontalLayout {
             spacing: 12px;
             padding-bottom: 16px;
-            Btn { kind: 3; icon: Icons.back; clicked => { Api.go("macros", ""); } }
+            Btn { kind: 3; icon: Icons.back; clicked => { Api.back(); } }
             VerticalLayout {
                 alignment: center;
                 Rectangle {
@@ -830,14 +867,14 @@ export component MacroPage inherits VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 2px;
-                if State.me-ro: Text { text: State.me-name; font-size: 22px; font-weight: 700; color: #ffffff; }
-                if !State.me-ro: LineEdit { text <=> State.me-name; font-size: 18px; edited => { Api.me-name-edited(); } }
-                Text { text: State.me-sub; color: Theme.muted; font-size: 12px; }
+                if State.me-ro: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.me-name; font-size: 22px; font-weight: 700; color: #ffffff; }
+                if !State.me-ro: LineEdit { transform-scale-x: Theme.flip; text <=> State.me-name; font-size: 18px; edited => { Api.me-name-edited(); } }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.me-sub; color: Theme.muted; font-size: 12px; }
             }
-            VerticalLayout { alignment: center; Btn { text: "Test"; icon: Icons.play; clicked => { Api.me-test(); } } }
+            VerticalLayout { alignment: center; Btn { text: @tr("Test"); icon: Icons.play; clicked => { Api.me-test(); } } }
             if !State.me-ro: VerticalLayout {
                 alignment: center;
-                Btn { kind: 1; text: "Save"; icon: Icons.check; enabled: State.me-dirty; clicked => { Api.me-save(); } }
+                Btn { kind: 1; text: @tr("Save"); icon: Icons.check; enabled: State.me-dirty; clicked => { Api.me-save(); } }
             }
         }
         if State.me-exists && !State.me-ro: Card {
@@ -850,34 +887,34 @@ export component MacroPage inherits VerticalLayout {
                     alignment: center;
                     Seg {
                         items: [
-                            { text: "Once", icon: Icons.once }, { text: "Times", icon: Icons.times }, { text: "Repeat", icon: Icons.repeat },
-                            { text: "Toggle", icon: Icons.toggle }, { text: "Advanced", icon: Icons.advanced }];
+                            { text: @tr("Once"), icon: Icons.once }, { text: @tr("Times"), icon: Icons.times }, { text: @tr("Repeat"), icon: Icons.repeat },
+                            { text: @tr("Toggle"), icon: Icons.toggle }, { text: @tr("Advanced"), icon: Icons.advanced }];
                         current: State.me-type;
                         picked(i) => { Api.me-type(i); }
                     }
                 }
                 if State.me-type == 1: VerticalLayout {
                     alignment: center;
-                    SpinBox { value <=> State.me-times; minimum: 1; maximum: 1000; width: 110px; edited => { Api.me-times-edited(); } }
+                    NumField { value: State.me-times; nudge: true; step: 1; min: 1; max: 1000; field-width: 56px; edited(t) => { State.me-times = Math.clamp(t.to-float(), 1, 1000); Api.me-times-edited(); } }
                 }
-                if State.me-type == 1: Text { text: "times"; color: Theme.muted; vertical-alignment: center; }
+                if State.me-type == 1: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("times"); color: Theme.muted; vertical-alignment: center; }
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout { alignment: center; Toggle { on: State.me-std; toggled(v) => { Api.me-std(v); } } }
-                Text { text: "Standard delays"; color: Theme.text2; vertical-alignment: center; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Standard delays"); color: Theme.text2; vertical-alignment: center; }
                 VerticalLayout {
                     alignment: center;
-                    SpinBox { value <=> State.me-std-ms; minimum: 0; maximum: 10000; width: 110px; enabled: State.me-std; edited => { Api.me-std-ms-edited(); } }
+                    NumField { value: State.me-std-ms; nudge: true; step: 5; min: 0; max: 10000; field-width: 56px; enabled: State.me-std; edited(t) => { State.me-std-ms = Math.clamp(t.to-float(), 0, 10000); Api.me-std-ms-edited(); } }
                 }
-                Text { text: "ms"; color: Theme.muted; vertical-alignment: center; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("ms"); color: Theme.muted; vertical-alignment: center; }
             }
         }
         if State.me-exists: HorizontalLayout {
             padding-top: 18px;
             spacing: 10px;
-            Text { text: "STEPS"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("STEPS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             if !State.me-ro: Tool {
-                text: State.me-recording ? "Stop recording" : "Record";
+                text: State.me-recording ? @tr("Stop recording") : @tr("Record");
                 icon: State.me-recording ? Icons.stop : Icons.record;
                 live: State.me-recording;
                 tint: #ff7d89;
@@ -897,11 +934,11 @@ export component MacroPage inherits VerticalLayout {
                     padding-right: 12px;
                     spacing: 6px;
                     Icon { d: Icons.split; size: 15px; color: State.me-split ? Theme.accent : Theme.text2; }
-                    Text { text: "Down / Up"; color: State.me-split ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Down / Up"); color: State.me-split ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                 }
             }
             Seg {
-                items: [{ text: "List", icon: Icons.list }, { text: "Grid", icon: Icons.grid }];
+                items: [{ text: @tr("List"), icon: Icons.list }, { text: @tr("Grid"), icon: Icons.grid }];
                 current: State.me-grid ? 1 : 0;
                 picked(i) => { Api.me-grid(i == 1); }
             }
@@ -952,9 +989,10 @@ export component MacroPage inherits VerticalLayout {
                         }
                     }
                     smenu := PopupWindow {
-                        x: secta.menu-x;
+                        x: (secta.menu-x) + (Theme.rtl ? self.width : 0px);
                         y: secta.menu-y;
                         Rectangle {
+            transform-scale-x: Theme.flip;
                             width: 210px;
                             border-radius: 12px * Theme.round;
                             background: Theme.panel2;
@@ -965,8 +1003,8 @@ export component MacroPage inherits VerticalLayout {
                             VerticalLayout {
                                 padding: 6px;
                                 spacing: 1px;
-                                AddItem { text: "Select all"; icon: Icons.check; enabled: sec.steps.length > 0; clicked => { Api.me-select-all(sec.key); } }
-                                AddItem { text: "Remove all steps"; icon: Icons.trash; tint: Theme.danger; enabled: sec.steps.length > 0; clicked => { Api.me-clear(); } }
+                                AddItem { text: @tr("Select all"); icon: Icons.check; enabled: sec.steps.length > 0; clicked => { Api.me-select-all(sec.key); } }
+                                AddItem { text: @tr("Remove all steps"); icon: Icons.trash; tint: Theme.danger; enabled: sec.steps.length > 0; clicked => { Api.me-clear(); } }
                             }
                         }
                     }
@@ -977,7 +1015,7 @@ export component MacroPage inherits VerticalLayout {
                         padding-left: 16px;
                         padding-right: 16px;
                         spacing: 10px;
-                        Text {
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                             text: sec.title;
                             color: !State.me-ro && State.me-active == sec.key ? #ffb766 : Theme.text2;
                             font-weight: 700;
@@ -985,7 +1023,7 @@ export component MacroPage inherits VerticalLayout {
                             letter-spacing: 0.6px;
                             vertical-alignment: center;
                         }
-                        Tag { text: sec.lines + " lines"; }
+                        Tag { text: Words.lines(sec.lines); }
                         // While holding: other buttons can do something else.
                         if sec.can-hold && !State.me-ro: Rectangle {
                             height: 26px;
@@ -1000,7 +1038,7 @@ export component MacroPage inherits VerticalLayout {
                                 padding-right: 11px;
                                 spacing: 5px;
                                 Icon { d: Icons.plus; size: 13px; color: hta.has-hover ? Theme.accent : Theme.text2; }
-                                Text { text: "A button pressed while holding"; color: hta.has-hover ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("A button pressed while holding"); color: hta.has-hover ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                             }
                         }
                         if sec.hold && !State.me-ro: Rectangle {
@@ -1012,8 +1050,8 @@ export component MacroPage inherits VerticalLayout {
                             Icon { d: Icons.close; size: 11px; color: xta.has-hover ? Theme.danger : Theme.muted; }
                         }
                         Rectangle { horizontal-stretch: 1; }
-                        if !State.me-ro && State.me-active == sec.key: Text {
-                            text: State.me-recording ? "● recording here" : "new steps go here";
+                        if !State.me-ro && State.me-active == sec.key: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            text: State.me-recording ? @tr("● recording here") : @tr("new steps go here");
                             color: State.me-recording ? Theme.danger : #ffb766;
                             font-size: 12px;
                             font-weight: 600;
@@ -1021,8 +1059,8 @@ export component MacroPage inherits VerticalLayout {
                         }
                     }
                     Rectangle { height: 1px; background: Theme.line; }
-                    if sec.steps.length == 0 && State.me-ro: Text {
-                        text: "No steps.";
+                    if sec.steps.length == 0 && State.me-ro: Text { transform-scale-x: Theme.flip;
+                        text: @tr("No steps.");
                         color: Theme.muted;
                         height: 56px;
                         horizontal-alignment: center;
@@ -1078,7 +1116,7 @@ export component KeyPickDialog inherits Dialog {
         padding: 20px;
         padding-top: 8px;
         spacing: 12px;
-        LineEdit { placeholder-text: "Search keys"; edited(t) => { Api.kp-query(t); } }
+        LineEdit { transform-scale-x: Theme.flip; placeholder-text: @tr("Search keys"); edited(t) => { Api.kp-query(t); } }
         Rectangle {
             height: 380px;
             border-radius: 12px * Theme.round;

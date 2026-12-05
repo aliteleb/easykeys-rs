@@ -170,12 +170,30 @@ pub fn run(steps: &[Step], stop: &AtomicBool) {
         if stop.load(Ordering::Relaxed) {
             return;
         }
+        if let Step::OnlyIn(apps) = step {
+            let front = super::foreground::front_path().to_lowercase();
+            let name = front.rsplit(['\\', '/']).next().unwrap_or("");
+            if !apps.iter().any(|a| a == name) {
+                return;
+            }
+            continue;
+        }
         perform(step, stop);
     }
 }
 
+/// A number from `min` to `max`, different each time.
+fn between(min: u64, max: u64) -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(Instant::now().elapsed().as_nanos() ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    min + h.finish() % (max - min + 1)
+}
+
 fn perform(step: &Step, stop: &AtomicBool) {
     match step {
+        Step::SleepBetween(min, max) => sleep_unless_stopped(between(*min, *max), stop),
+        Step::OnlyIn(_) => {}
         Step::Key { vk, down } => super::input::key(*vk, *down),
         Step::Mouse { button, down } => {
             super::input::mouse_button(button, *down);
@@ -183,6 +201,8 @@ fn perform(step: &Step, stop: &AtomicBool) {
         Step::Move { relative, x, y } => super::input::move_mouse(*relative, *x, *y),
         Step::Sleep(ms) => sleep_unless_stopped(*ms, stop),
         Step::LaunchApp { path, args } => launch(path, args),
+        Step::PickColor => crate::picker::open(),
+        Step::Tool(name, arg) => crate::tools::run(name, arg),
         Step::MuteMic => {
             let muted = crate::mic::toggle_mute();
             crate::events::emit(crate::events::Event::MicMuted(muted));

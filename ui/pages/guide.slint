@@ -1,0 +1,139 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Btn, Icon, Card, Page, PageHead, Keys, AppIcon, Tag, Words, Toggle, FlowArrow } from "../widgets.slint";
+import { State, Api, GuideCard } from "../state.slint";
+import { Target } from "profile.slint";
+import { LineEdit } from "std-widgets.slint";
+
+/// One profile and its shortcuts.
+component GuideColumn inherits VerticalLayout {
+    in property <[GuideCard]> cards;
+    spacing: 18px;
+    alignment: start;
+    for c[ci] in root.cards: Card {
+        order: ci;
+        VerticalLayout {
+            padding: 16px;
+            padding-top: 14px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 12px;
+                padding-bottom: 8px;
+                AppIcon { size: 36px; icon: c.p.icon; has-icon: c.p.has-icon; letter: c.p.letter; glyph: c.p.glyph; tint: c.p.color; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text { transform-scale-x: Theme.flip; text: Words.profile(c.p.name); color: Theme.text; font-weight: 700; font-size: 15px; vertical-alignment: center; overflow: elide; }
+                        if c.p.active: VerticalLayout { alignment: center; Tag { text: @tr("In front now"); kind: 1; } }
+                    }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.bindings(c.count); color: Theme.muted; font-size: 12px; }
+                }
+                VerticalLayout { alignment: center; Btn { small: true; kind: 3; text: @tr("Edit"); icon: Icons.edit; clicked => { Api.guide-open(c.p.name); } } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            for b[bi] in c.rows: Rectangle {
+                height: 42px;
+                border-radius: 8px * Theme.round;
+                property <bool> f: b.focus;
+                changed f => {
+                    if (self.f) {
+                        State.focus-y = self.absolute-position.y + self.height / 2;
+                        State.focus-tick += 1;
+                    }
+                }
+                background: b.done ? Theme.accent.with-alpha(0.14) : b.held > 0 ? Theme.accent.with-alpha(0.06) : ta.has-hover ? Theme.panel2 : transparent;
+                border-width: b.done ? 1.5px : 0px;
+                border-color: Theme.accent;
+                animate background { duration: 160ms; }
+                ta := TouchArea { }
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    // Keys | arrow in the middle | what it does, at the far side.
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Keys { keys: b.keys; held: b.held; } }
+                    VerticalLayout { alignment: center; FlowArrow { on: b.done; size: 14px; } }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; HorizontalLayout { alignment: end; Target { b: b; } } }
+                }
+            }
+        }
+    }
+}
+
+export component GuidePage inherits Page {
+    max-content: 1180px;
+    // Keys pressed here scroll their shortcut into view.
+    property <int> ft: State.focus-tick;
+    changed ft => {
+        self.viewport-y = max(min(0px, self.viewport-y - (State.focus-y - self.absolute-position.y - self.visible-height / 2)), min(0px, self.visible-height - self.viewport-height));
+    }
+    PageHead {
+        title: @tr("Shortcut guide");
+        sub: @tr("Every shortcut you made, by profile. Hold the guide's shortcut to see them over any app.");
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 10px;
+                Btn { text: @tr("Show it"); icon: Icons.keyboard; clicked => { Api.tool-run("Shortcut Guide"); } }
+                Btn { kind: 1; text: State.tool-uses-guide == "" ? @tr("Add shortcut") : @tr("Change shortcut"); icon: Icons.plus; clicked => { Api.tool-bind("Shortcut Guide"); } }
+            }
+        }
+    }
+    // Its shortcut, and the search.
+    HorizontalLayout {
+        spacing: 14px;
+        padding-bottom: 20px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 44px;
+            border-radius: 12px * Theme.round;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                VerticalLayout { alignment: center; Icon { d: Icons.keyboard; color: Theme.violet; size: 17px; } }
+                Text { transform-scale-x: Theme.flip; text: @tr("Opens with"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.tool-uses-guide == "" ? @tr("No shortcut yet") : State.tool-uses-guide;
+                    color: State.tool-uses-guide == "" ? Theme.muted : Theme.accent;
+                    font-weight: 600;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text { transform-scale-x: Theme.flip; text: @tr("Include System shortcuts"); color: Theme.text2; font-size: 13px; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Toggle { on: State.guide-system; toggled(v) => { Api.pk-set("guide-system", v ? 1 : 0); } } }
+            }
+        }
+        LineEdit { transform-scale-x: Theme.flip;
+            width: 260px;
+            changed has-focus => { State.typing = self.has-focus; }
+            placeholder-text: @tr("Search shortcuts");
+            text <=> State.guide-query;
+            edited(t) => { Api.guide-search(t); }
+        }
+    }
+    if State.guide-total == 0: Card {
+        VerticalLayout {
+            padding: 40px;
+            spacing: 8px;
+            alignment: center;
+            Icon { d: Icons.keyboard; color: Theme.muted; size: 30px; }
+            Text { transform-scale-x: Theme.flip; text: State.guide-query == "" ? @tr("No shortcuts yet. Add some from a profile.") : @tr("Nothing matches your search."); color: Theme.muted; horizontal-alignment: center; }
+        }
+    }
+    if State.guide-total > 0: HorizontalLayout {
+        spacing: 18px;
+        alignment: stretch;
+        GuideColumn { cards: State.guide-a; horizontal-stretch: 1; }
+        GuideColumn { cards: State.guide-b; horizontal-stretch: 1; }
+    }
+}

@@ -6,8 +6,10 @@ mod caption;
 mod hardware;
 pub(crate) mod keys;
 mod macros;
-mod profiles;
+pub(crate) mod profiles;
+mod lit;
 mod settings;
+mod tools;
 
 slint::include_modules!();
 
@@ -71,6 +73,9 @@ impl<T: Clone + PartialEq + 'static> List<T> {
     fn new() -> Self {
         List(Rc::new(VecModel::default()))
     }
+    pub fn model(&self) -> Rc<VecModel<T>> {
+        self.0.clone()
+    }
     pub fn rc(&self) -> ModelRc<T> {
         ModelRc::from(self.0.clone())
     }
@@ -98,6 +103,13 @@ pub(crate) struct Lists {
     pub pe_bindings: List<BindingRow>,
     pub pe_buttons: List<ButtonRow>,
     pub pe_hw: List<ButtonRow>,
+    pub pe_cmds: List<PickItem>,
+    pub set_mic_ind: List<SettingRow>,
+    pub pk_history: List<slint::Color>,
+    pub pk_history_text: List<SharedString>,
+    pub tool_uses: List<SharedString>,
+    pub guide_a: List<GuideCard>,
+    pub guide_b: List<GuideCard>,
     pub pe_mouse: List<bool>,
     pub pe_mouse_down: List<bool>,
     pub np_windows: List<WinRow>,
@@ -122,6 +134,7 @@ pub(crate) struct Ui {
     tray: Option<TrayIcon>,
     pause_item: Option<CheckMenuItem>,
     pub doc: Value,
+    pub lit: lit::Lit,
     pub page: String,
     pub arg: String,
     icons: HashMap<String, Option<Image>>,
@@ -132,11 +145,53 @@ pub(crate) struct Ui {
     pub confirm: Option<Box<dyn FnOnce(&mut Ui)>>,
     /// Runs before leaving a page; false keeps the user there.
     pub leave_guard: Option<fn(&mut Ui, Box<dyn FnOnce(&mut Ui)>) -> bool>,
+    /// Pages visited before this one, for the back arrow.
+    history: Vec<(String, String)>,
+    going_back: bool,
     pub p: profiles::State,
     pub m: macros::State,
     pub hw: hardware::State,
     /// Title bar search results: (is a macro, name).
     found: Vec<(bool, String)>,
+    /// A newer version found on GitHub.
+    pub release: Option<crate::update::Release>,
+    /// Easy Keys crashed last time: said once the window shows.
+    crash: Option<String>,
+}
+
+/// Development: shows `page` off screen, saves a picture of it and quits.
+pub fn shot(page: &str, arg: &str, out: &str, arabic: bool) {
+    let (page, arg, out) = (page.to_string(), arg.to_string(), out.to_string());
+    SHOT.with(|s| *s.borrow_mut() = Some((page, arg, out, arabic)));
+    run(true);
+}
+
+thread_local! {
+    static SHOT: RefCell<Option<(String, String, String, bool)>> = const { RefCell::new(None) };
+}
+
+fn take_shot() {
+    let Some((page, arg, out, arabic)) = SHOT.with(|s| s.borrow().clone()) else { return };
+    with(move |u| {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        u.win.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
+        u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+        let _ = u.win.show();
+        u.go(&page, &arg);
+    });
+    slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
+        with(move |u| {
+            u.render();
+            match u.win.window().take_snapshot() {
+                Ok(img) => {
+                    let png = crate::sysinfo::encode_png(img.width(), img.height(), img.as_bytes());
+                    let _ = std::fs::write(&out, png);
+                }
+                Err(e) => eprintln!("snapshot: {e}"),
+            }
+            std::process::exit(0);
+        })
+    });
 }
 
 pub fn run(start_hidden: bool) -> ! {
@@ -155,6 +210,13 @@ pub fn run(start_hidden: bool) -> ! {
         pe_bindings: List::new(),
         pe_buttons: List::new(),
         pe_hw: List::new(),
+        pe_cmds: List::new(),
+        set_mic_ind: List::new(),
+        pk_history: List::new(),
+        pk_history_text: List::new(),
+        tool_uses: List::new(),
+        guide_a: List::new(),
+        guide_b: List::new(),
         pe_mouse: List::new(),
         pe_mouse_down: List::new(),
         np_windows: List::new(),
@@ -179,6 +241,13 @@ pub fn run(start_hidden: bool) -> ! {
         s.set_pe_bindings(lists.pe_bindings.rc());
         s.set_pe_buttons(lists.pe_buttons.rc());
         s.set_pe_hw(lists.pe_hw.rc());
+        s.set_pe_cmds(lists.pe_cmds.rc());
+        s.set_set_mic_ind(lists.set_mic_ind.rc());
+        s.set_pk_history(lists.pk_history.rc());
+        s.set_pk_history_text(lists.pk_history_text.rc());
+        s.set_tool_uses(lists.tool_uses.rc());
+        s.set_guide_a(lists.guide_a.rc());
+        s.set_guide_b(lists.guide_b.rc());
         s.set_pe_mouse_bound(lists.pe_mouse.rc());
         s.set_pe_mouse_down(lists.pe_mouse_down.rc());
         s.set_np_windows(lists.np_windows.rc());
@@ -208,6 +277,7 @@ pub fn run(start_hidden: bool) -> ! {
         tray: None,
         pause_item: None,
         doc: Value::Null,
+        lit: lit::Lit::default(),
         page: "home".into(),
         arg: String::new(),
         icons: HashMap::new(),
@@ -217,12 +287,24 @@ pub fn run(start_hidden: bool) -> ! {
         mic: None,
         confirm: None,
         leave_guard: None,
+        history: Vec::new(),
+        going_back: false,
         p: Default::default(),
         m: Default::default(),
         hw: Default::default(),
         found: Vec::new(),
+        release: None,
+        crash: crate::log::take_crash(),
     };
     ui.reload_doc();
+    // Until one is picked in Settings: the language Windows uses.
+    let code = match ui.doc["settings"]["UiLanguage"].as_str() {
+        Some(lang) => crate::i18n::LANGUAGES.iter().find(|(n, _)| *n == lang).map(|(_, c)| *c).unwrap_or("en"),
+        None => crate::i18n::system(),
+    };
+    if code != "en" {
+        crate::i18n::set(code);
+    }
     ui.build_tray();
     UI.with(|c| *c.borrow_mut() = Some(ui));
 
@@ -242,9 +324,15 @@ pub fn run(start_hidden: bool) -> ! {
         }
     }));
 
+    if SHOT.with(|s| s.borrow().is_some()) {
+        take_shot();
+        let _ = slint::run_event_loop_until_quit();
+        std::process::exit(0);
+    }
     if !start_hidden {
         with(|u| u.show());
     }
+    settings::watch_updates();
     let _ = slint::run_event_loop_until_quit();
     std::process::exit(0);
 }
@@ -265,10 +353,8 @@ fn wire(win: &AppWindow) {
         engine().set_paused(v);
         u.push_status();
     });
-    on!(on_pin, |u, name: SharedString| {
-        app().pin(if name.is_empty() { None } else { Some(name.to_string()) });
-        u.render();
-    });
+    on!(on_pin, |u, name: SharedString| profiles::lock(u, name.as_str()));
+    on!(on_back, |u| u.back());
     on!(on_toggle_mic, |u| u.toggle_mic());
     on!(on_close_modal, |u| u.close_modal());
     on!(on_confirm, |u, yes: bool| {
@@ -296,6 +382,7 @@ fn wire(win: &AppWindow) {
     macros::wire(&api);
     hardware::wire(&api);
     settings::wire(&api);
+    tools::wire(&api);
 }
 
 impl Ui {
@@ -311,6 +398,10 @@ impl Ui {
         // The native window may only exist once the event loop has run.
         slint::Timer::single_shot(std::time::Duration::from_millis(60), || with(|u| u.grab_hwnd()));
         self.reload_doc();
+        if let Some(c) = self.crash.take() {
+            crate::log::info(&format!("told the user about the last crash: {c}"));
+            self.toast(&crate::i18n::tr("Easy Keys closed because of an error last time. Details are in the log (Settings › Open log)."), 2);
+        }
         if self.mic.is_none() {
             spawn(crate::mic::is_muted, |u, m| {
                 u.mic = Some(m);
@@ -353,9 +444,9 @@ impl Ui {
 
     fn build_tray(&mut self) {
         let menu = Menu::new();
-        let open = MenuItem::with_id("open", "Open Easy Keys", true, None);
-        let pause = CheckMenuItem::with_id("pause", "Pause (Insert)", true, engine().is_paused(), None);
-        let quit = MenuItem::with_id("quit", "Exit", true, None);
+        let open = MenuItem::with_id("open", crate::i18n::tr("Open Easy Keys"), true, None);
+        let pause = CheckMenuItem::with_id("pause", crate::i18n::tr("Pause (Insert)"), true, engine().is_paused(), None);
+        let quit = MenuItem::with_id("quit", crate::i18n::tr("Exit"), true, None);
         let _ = menu.append_items(&[&open, &pause, &PredefinedMenuItem::separator(), &quit]);
         let mut b = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip(tooltip());
         if let Ok(icon) = tray_icon::Icon::from_resource(1, None) {
@@ -495,6 +586,25 @@ impl Ui {
 
     // ------------------------------------------------------------ navigation
 
+    /// The page before this one (or the list a profile or macro came from).
+    pub fn back(&mut self) {
+        let (page, arg) = match self.history.pop() {
+            Some(p) => p,
+            None if self.page == "macro" => ("macros".into(), String::new()),
+            None if self.page == "profile" => ("profiles".into(), String::new()),
+            None => ("home".into(), String::new()),
+        };
+        // A guard may still say no (unsaved changes): then nothing was left.
+        let before = self.history.len();
+        self.going_back = true;
+        self.go(&page, &arg);
+        if self.page != page || self.arg != arg {
+            self.going_back = false;
+            self.history.truncate(before);
+            self.history.push((page, arg));
+        }
+    }
+
     pub fn go(&mut self, page: &str, arg: &str) {
         if let Some(guard) = self.leave_guard {
             let (page, arg) = (page.to_string(), arg.to_string());
@@ -512,8 +622,20 @@ impl Ui {
             hardware::learn_stop(self);
         }
         self.close_modal();
+        if !std::mem::take(&mut self.going_back) && (self.page != page || self.arg != arg) {
+            self.history.push((self.page.clone(), self.arg.clone()));
+            if self.history.len() > 40 {
+                self.history.remove(0);
+            }
+        }
+        if page != "profile" || arg != self.arg {
+            self.st().set_pe_query(SharedString::new());
+        }
         self.page = page.to_string();
         self.arg = arg.to_string();
+        self.lit.reset();
+        self.lit.clear();
+        self.st().set_typing(false);
         match page {
             "macro" => macros::open_editor(self, arg),
             "hardware" => hardware::open(self),
@@ -570,7 +692,8 @@ impl Ui {
         self.push_crumbs();
         settings::push_theme(self);
         crate::engine::WATCH_MOUSE.store(self.page == "profile", std::sync::atomic::Ordering::Relaxed);
-        crate::engine::EDITING.store(self.page == "profile" || self.page == "macro", std::sync::atomic::Ordering::Relaxed);
+        crate::engine::EDITING.store(matches!(self.page.as_str(), "profile" | "macro" | "guide"), std::sync::atomic::Ordering::Relaxed);
+        crate::engine::WATCH_KEYS.store(matches!(self.page.as_str(), "profile" | "guide"), std::sync::atomic::Ordering::Relaxed);
         if self.page != "macro" {
             macros::KEYS_FOCUS.store(false, std::sync::atomic::Ordering::Relaxed);
         }
@@ -596,6 +719,8 @@ impl Ui {
             "macro" => macros::render_editor(self),
             "hardware" => hardware::render(self),
             "settings" => settings::render(self),
+            "tools" => tools::render(self),
+            "guide" => tools::render_guide(self),
             _ => {}
         }
         if self.st().get_modal() == "new-profile" {
@@ -615,20 +740,22 @@ impl Ui {
     /// Where you are, for the title bar.
     fn push_crumbs(&mut self) {
         let sub = match self.page.as_str() {
+            "profile" if self.arg == "Desktop" || self.arg == "System" => crate::i18n::tr(&self.arg),
             "profile" => self.arg.clone(),
             "macro" => self.st().get_me_name().to_string(),
             _ => String::new(),
         };
         let (crumb, page) = match self.page.as_str() {
-            "profiles" | "profile" => ("Profiles", "profiles"),
-            "macros" | "macro" => ("Macros", "macros"),
-            "hardware" => ("Mouse", "hardware"),
-            "settings" => ("Settings", "settings"),
-            "about" => ("About", "about"),
-            _ => ("Home", "home"),
+            "profiles" | "profile" => (crate::i18n::tr("Profiles"), "profiles"),
+            "macros" | "macro" => (crate::i18n::tr("Macros"), "macros"),
+            "hardware" => (crate::i18n::tr("Mouse"), "hardware"),
+            "settings" => (crate::i18n::tr("Settings"), "settings"),
+            "tools" => (crate::i18n::tr("Tools"), "tools"),
+            "guide" => (crate::i18n::tr("Shortcut guide"), "guide"),
+            _ => (crate::i18n::tr("Home"), "home"),
         };
         let s = self.st();
-        s.set_crumb(crumb.into());
+        s.set_crumb(crumb.as_str().into());
         s.set_crumb_page(page.into());
         s.set_crumb_sub(sub.trim().into());
         s.set_maximized(self.win.window().is_maximized());
@@ -655,12 +782,12 @@ impl Ui {
         for (_, p) in profiles.into_iter().take(5) {
             let r = self.profile_row(&p);
             self.found.push((false, r.name.to_string()));
-            rows.push(FindRow { kind: 0, name: r.name, sub: format!("Profile · {}", r.sub).into(), letter: r.letter, glyph: r.glyph, color: r.color, icon: r.icon, has_icon: r.has_icon });
+            rows.push(FindRow { kind: 0, name: r.name, sub: crate::trf!("Profile · {}", r.sub).into(), letter: r.letter, glyph: r.glyph, color: r.color, icon: r.icon, has_icon: r.has_icon });
         }
         let icon = self.win.global::<Icons>().get_macro();
         for (_, m) in macros.into_iter().take(8 - rows.len().min(5)) {
             let name = m["Name"].as_str().unwrap_or("").to_string();
-            let kind = if m["Group"] == "BuiltIn" { "Built-in command" } else if !m["Profile"].as_str().unwrap_or("").is_empty() { "Command" } else { "Macro" };
+            let kind = if m["Group"] == "BuiltIn" { crate::i18n::tr("Built-in command") } else if !m["Profile"].as_str().unwrap_or("").is_empty() { crate::i18n::tr("Command") } else { crate::i18n::tr("Macro") };
             self.found.push((true, name.clone()));
             rows.push(FindRow { kind: 1, name: name.into(), sub: format!("{kind} · {}", macros::type_name(m["Type"].as_str().unwrap_or(""))).into(), glyph: icon.clone(), ..Default::default() });
         }
@@ -731,6 +858,17 @@ impl Ui {
                 }
             }
             EngineEvent::Hardware { name, down } => hardware::pressed(self, &name, down),
+            EngineEvent::Pressed { key, down } => {
+                let (device, k) = match key {
+                    crate::data::Key::Kb(vk) => ("Keyboard".to_string(), vk.to_string()),
+                    crate::data::Key::Mouse(n) => ("Mouse".to_string(), n),
+                };
+                // Not while typing in a search box or with a dialog open (a release still counts).
+                let busy = self.st().get_modal() != "" || (device == "Keyboard" && self.st().get_typing());
+                if matches!(self.page.as_str(), "guide" | "profile") && (!down || !busy) {
+                    lit::input(self, device, k, down);
+                }
+            }
             EngineEvent::MouseButton { name, down } => profiles::mouse_pressed(self, &name, down),
             EngineEvent::Learn(v) => hardware::learn_event(self, v),
             EngineEvent::MicMuted(m) => {
@@ -853,21 +991,24 @@ pub fn stem(p: &str) -> String {
 pub fn profile_sub(p: &Value) -> String {
     let name = p["Name"].as_str().unwrap_or("");
     if name == "System" {
-        return "Always on, under every profile".into();
+        return crate::i18n::tr("Always on, under every profile");
     }
     if p["Group"] == "BuiltIn" {
-        return "When no app profile matches".into();
+        return crate::i18n::tr("When no app profile matches");
     }
     if p["DetectionMethod"] == "Title" {
-        return format!("Window title “{}”", p["AppName"].as_str().unwrap_or(""));
+        return crate::trf!("Window title “{}”", p["AppName"].as_str().unwrap_or(""));
     }
     let f = file_name(p["AppLocation"].as_str().unwrap_or(""));
-    if f.is_empty() { "No app".into() } else { f }
+    if f.is_empty() { crate::i18n::tr("No app") } else { f }
 }
 
 fn tooltip() -> String {
-    let state = if engine().is_paused() { " (paused)" } else { "" };
-    format!("Easy Keys - [{}]{state}", engine().active_profile())
+    if engine().is_paused() {
+        crate::trf!("Easy Keys - [{}] (paused)", engine().active_profile())
+    } else {
+        format!("Easy Keys - [{}]", engine().active_profile())
+    }
 }
 
 fn hwnd_of(win: &AppWindow) -> isize {

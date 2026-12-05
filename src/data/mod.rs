@@ -4,7 +4,7 @@ pub mod model;
 pub mod store;
 
 pub use model::{Config, Key, Macro, MacroKind, Model, Profile, Step};
-pub use store::Store;
+pub use store::{Store, ensure_schema};
 
 /// Where data.db lives: `EASYKEYS_DATA` if set, else next to the program
 /// (where the C# version kept it).

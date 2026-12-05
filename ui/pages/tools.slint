@@ -1,0 +1,580 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap } from "../widgets.slint";
+import { State, Api } from "../state.slint";
+import { SettingGroup } from "other.slint";
+
+/// A tool's name, what it does, where it's bound, and its two buttons.
+component ToolHead inherits Card {
+    in property <string> icon;
+    in property <color> tint;
+    in property <string> title;
+    in property <string> desc;
+    in property <string> uses;
+    in property <string> name;
+    in property <string> run-text;
+    in property <bool> show-run: true;
+    HorizontalLayout {
+        padding: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 54px;
+                height: 54px;
+                border-radius: 16px * Theme.round;
+                background: @linear-gradient(135deg, root.tint.with-alpha(0.32) 0%, root.tint.with-alpha(0.10) 100%);
+                border-width: 1px;
+                border-color: root.tint.with-alpha(0.35);
+                Icon { d: root.icon; size: 26px; color: root.tint; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 17px; font-weight: 700; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.uses == "" ? @tr("No shortcut yet") : root.uses;
+                color: root.uses == "" ? Theme.warn : Theme.accent;
+                font-size: 12px;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                if root.show-run: Btn { text: root.run-text; icon: Icons.play; clicked => { Api.tool-run(root.name); } }
+                Btn { kind: 1; text: @tr("Add shortcut"); icon: Icons.plus; clicked => { Api.tool-bind(root.name); } }
+            }
+        }
+    }
+}
+
+/// One option of a tool: its name and help, the control at the end.
+component Option inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in property <bool> last;
+    min-height: 72px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: Theme.text; font-weight: 600; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; @children }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+/// A color format to pick, with its number key.
+component FormatChip inherits Rectangle {
+    in property <int> index;
+    in property <string> text;
+    property <bool> on: State.pk-format == root.index;
+    width: 96px;
+    height: 32px;
+    border-radius: 8px * Theme.round;
+    background: on ? Theme.accent.with-alpha(0.16) : fta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.line2;
+    fta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.pk-set("format", root.index); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 7px;
+        alignment: center;
+        Text { transform-scale-x: Theme.flip; text: Math.mod(root.index + 1, 10); color: on ? Theme.accent : Theme.muted; font-size: 11px; font-weight: 700; vertical-alignment: center; font-family: "Segoe UI Variable Text"; }
+        Text { transform-scale-x: Theme.flip; text: root.text; color: on ? #ffffff : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; font-family: "Segoe UI Variable Text"; }
+    }
+}
+
+/// A key while picking, as a key cap, and what it does.
+component KeyHelp inherits HorizontalLayout {
+    in property <string> key;
+    in property <string> does;
+    spacing: 10px;
+    KeyCap { chip: { text: root.key, kind: 0 }; }
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.does; color: Theme.text2; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+}
+
+/// One tool in the tools list.
+component ToolTab inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint;
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> on;
+    callback clicked;
+    height: 62px;
+    border-radius: 12px * Theme.round;
+    background: root.on ? Theme.accent.with-alpha(0.12) : tta.has-hover ? #ffffff0a : #ffffff00;
+    border-width: root.on ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.6);
+    animate background { duration: 120ms; }
+    tta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 12px * Theme.round;
+                background: root.tint.with-alpha(0.16);
+                Icon { d: root.icon; size: 20px; color: root.tint; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: root.on ? #ffffff : Theme.text; font-size: 14px; font-weight: 650; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
+        }
+    }
+}
+
+export component ToolsPage inherits Page {
+    max-content: 1180px;
+    property <int> sel: 0;
+    PageHead { title: @tr("Tools"); sub: @tr("Built-in tools. Put them on any key or mouse button."); }
+    HorizontalLayout {
+        spacing: 24px;
+        alignment: start;
+        // The tools.
+        VerticalLayout {
+            width: 250px;
+            alignment: start;
+            Card {
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    ToolTab {
+                        icon: Icons.eyedropper;
+                        tint: #f2c14e;
+                        title: @tr("Color picker");
+                        sub: State.tool-pick-uses == "" ? @tr("No shortcut yet") : State.tool-pick-uses;
+                        on: root.sel == 0;
+                        clicked => { root.sel = 0; }
+                    }
+                    ToolTab {
+                        icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
+                        tint: State.mic == 1 ? Theme.danger : Theme.ok;
+                        title: @tr("Microphone mute");
+                        sub: State.tool-mic-uses == "" ? @tr("No shortcut yet") : State.tool-mic-uses;
+                        on: root.sel == 1;
+                        clicked => { root.sel = 1; }
+                    }
+                    for t[i] in [
+                        { icon: Icons.keyboard, tint: Theme.violet, title: @tr("Shortcut guide") },
+                        { icon: Icons.pin, tint: Theme.teal, title: @tr("Always on top") },
+                        { icon: Icons.monitor, tint: Theme.warn, title: @tr("Keep awake") },
+                        { icon: Icons.mouse, tint: Theme.pink, title: @tr("Find my mouse") },
+                        { icon: Icons.copy, tint: Theme.orange, title: @tr("Paste plain text") },
+                        { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot") },
+                        { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen") },
+                        { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history") }]: ToolTab {
+                        icon: t.icon;
+                        tint: t.tint;
+                        title: t.title;
+                        sub: i == 2 && State.awake-on ? @tr("On now") : State.tool-uses[i + 2] == "" ? @tr("No shortcut yet") : State.tool-uses[i + 2];
+                        on: root.sel == i + 2;
+                        clicked => { root.sel = i + 2; }
+                    }
+                }
+            }
+        }
+        // Its options.
+        if root.sel == 0: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.eyedropper;
+                tint: #f2c14e;
+                title: @tr("Color picker");
+                desc: @tr("Copy any color on the screen with a magnifier, in the format you use.");
+                uses: State.tool-pick-uses;
+                name: "Pick Color";
+                run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("Format");
+                        desc: @tr("What gets copied. Keys 1–0 switch it while picking.");
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FormatChip { index: 0; text: "HTML"; }
+                                FormatChip { index: 1; text: "HEX"; }
+                                FormatChip { index: 2; text: "RGB"; }
+                                FormatChip { index: 3; text: "HSL"; }
+                                FormatChip { index: 4; text: "HSV"; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FormatChip { index: 5; text: "CMYK"; }
+                                FormatChip { index: 6; text: "Float"; }
+                                FormatChip { index: 7; text: "Delphi"; }
+                                FormatChip { index: 8; text: "VB Hex"; }
+                                FormatChip { index: 9; text: "Long"; }
+                            }
+                        }
+                    }
+                    Option {
+                        title: @tr("Zoom");
+                        desc: @tr("How big the magnifier starts. The wheel changes it while picking.");
+                        Seg {
+                            items: [{ text: "3x", icon: "" }, { text: "4x", icon: "" }, { text: "6x", icon: "" }, { text: "8x", icon: "" }, { text: "11x", icon: "" }, { text: "15x", icon: "" }, { text: "20x", icon: "" }];
+                            current: State.pk-zoom;
+                            picked(i) => { Api.pk-set("zoom", i); }
+                        }
+                    }
+                    Option {
+                        title: @tr("Averaged area");
+                        desc: @tr("Mixes the pixels around the pointer, for noisy pictures. Alt + wheel changes it while picking.");
+                        Seg {
+                            items: [{ text: "1 px", icon: "" }, { text: "3×3", icon: "" }, { text: "5×5", icon: "" }, { text: "7×7", icon: "" }, { text: "9×9", icon: "" }];
+                            current: State.pk-avg;
+                            picked(i) => { Api.pk-set("avg", i); }
+                        }
+                    }
+                    Option {
+                        title: @tr("Notice after copying");
+                        desc: @tr("A short notice with the color that was copied.");
+                        Toggle { on: State.pk-notify; toggled(v) => { Api.pk-set("notify", v ? 1 : 0); } }
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("Recent colors");
+                        desc: State.pk-history.length == 0 ? @tr("Colors you pick show here. Click one to copy it again.") : @tr("Click one to copy it again.");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for c[i] in State.pk-history: Rectangle {
+                                width: 28px;
+                                height: 28px;
+                                border-radius: 8px * Theme.round;
+                                background: c;
+                                border-width: hta.has-hover ? 2px : 1px;
+                                border-color: hta.has-hover ? #ffffff : #ffffff30;
+                                hta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Api.pk-copy(i); }
+                                }
+                                if hta.has-hover: Rectangle {
+                                    y: -30px;
+                                    width: tip.preferred-width + 14px;
+                                    height: 24px;
+                                    border-radius: 6px * Theme.round;
+                                    background: Theme.panel3;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: #00000080;
+                                    tip := Text { transform-scale-x: Theme.flip; text: State.pk-history-text[i]; color: Theme.text; font-size: 11px; font-family: "Segoe UI Variable Text"; }
+                                }
+                            }
+                            if State.pk-history.length > 0: Btn { small: true; kind: 3; icon: Icons.trash; clicked => { Api.pk-clear(); } }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("While picking"); color: #ffffff; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: "Click"; does: @tr("Copy and close"); }
+                            KeyHelp { key: "Space"; does: @tr("Copy and keep picking"); }
+                            KeyHelp { key: "Arrows"; does: @tr("Move one pixel"); }
+                            KeyHelp { key: "Shift + Arrows"; does: @tr("Jump to the next color"); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: "Wheel"; does: @tr("Zoom"); }
+                            KeyHelp { key: "Alt + Wheel"; does: @tr("Averaged area"); }
+                            KeyHelp { key: "1 – 0"; does: @tr("Format"); }
+                            KeyHelp { key: "Esc"; does: @tr("Close"); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.sel == 1: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
+                tint: State.mic == 1 ? Theme.danger : Theme.ok;
+                title: @tr("Microphone mute");
+                desc: State.mic == 1 ? @tr("Muted now. One press mutes or unmutes the system microphone.") : @tr("On now. One press mutes or unmutes the system microphone.");
+                uses: State.tool-mic-uses;
+                name: "Mute Mic";
+                run-text: State.mic == 1 ? @tr("Unmute") : @tr("Mute");
+            }
+            Rectangle { height: 10px; }
+            SettingGroup { rows: State.set-mic; }
+            Rectangle { height: 10px; }
+            SettingGroup { rows: State.set-mic-ind; }
+        }
+        if root.sel == 2: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.keyboard;
+                tint: Theme.violet;
+                title: @tr("Shortcut guide");
+                desc: @tr("Hold its shortcut to see every shortcut of the app in front. Let go to close it.");
+                uses: State.tool-uses[2];
+                name: "Shortcut Guide";
+                run-text: @tr("Show it");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                Option {
+                    last: true;
+                    title: @tr("Include System shortcuts");
+                    desc: @tr("Also lists the System profile's shortcuts, which work everywhere.");
+                    Toggle { on: State.guide-system; toggled(v) => { Api.pk-set("guide-system", v ? 1 : 0); } }
+                }
+            }
+        }
+        if root.sel == 3: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.pin;
+                tint: Theme.teal;
+                title: @tr("Always on top");
+                desc: @tr("Keeps the window in front above all others. Press again to let it go.");
+                uses: State.tool-uses[3];
+                name: "Always On Top";
+                show-run: false;
+            }
+            Rectangle { height: 10px; }
+            Card {
+                Option {
+                    last: true;
+                    title: @tr("Glowing border");
+                    desc: @tr("The border of a window on top glows softly until you let it go. Off: it shows for a moment, then goes.");
+                    Toggle { on: State.topmost-border; toggled(v) => { Api.pk-set("topmost-border", v ? 1 : 0); } }
+                }
+            }
+        }
+        if root.sel == 4: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.monitor;
+                tint: Theme.warn;
+                title: @tr("Keep awake");
+                desc: State.awake-on ? @tr("On now: the PC won't sleep. Press the shortcut again to stop.") : @tr("Stops the PC from sleeping while you watch, read or download. Press again to stop.");
+                uses: State.tool-uses[4];
+                name: "Keep Awake";
+                run-text: State.awake-on ? @tr("Stop") : @tr("Start");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                Option {
+                    last: true;
+                    title: @tr("Keep the screen on too");
+                    desc: @tr("Off: only the PC stays awake; the screen can still turn off.");
+                    Toggle { on: State.awake-display; toggled(v) => { Api.pk-set("awake-display", v ? 1 : 0); } }
+                }
+            }
+        }
+        if root.sel == 5: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.mouse;
+                tint: Theme.pink;
+                title: @tr("Find my mouse");
+                desc: @tr("A spotlight that follows the pointer until you click. Moving the mouse keeps it.");
+                uses: State.tool-uses[5];
+                name: "Find My Mouse";
+                run-text: @tr("Try it");
+            }
+        }
+        if root.sel == 6: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.copy;
+                tint: Theme.orange;
+                title: @tr("Paste plain text");
+                desc: @tr("Pastes what you copied as plain text: no fonts, colors or links. Works in every app.");
+                uses: State.tool-uses[6];
+                name: "Paste Plain Text";
+                show-run: false;
+            }
+        }
+        if root.sel == 7: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.screenshot;
+                tint: Theme.accent;
+                title: @tr("Screenshot");
+                desc: @tr("Opens on the window in front. Drag another area or click another window, draw on it, then copy it or save it.");
+                uses: State.tool-uses[7];
+                name: "Screenshot";
+                run-text: @tr("Try it");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("While it's open"); color: #ffffff; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: "P  L  A  R"; does: @tr("Pen, line, arrow, box"); }
+                            KeyHelp { key: "H  T  B"; does: @tr("Marker, text, blur"); }
+                            KeyHelp { key: "1 – 6"; does: @tr("Color"); }
+                            KeyHelp { key: "Wheel"; does: @tr("Size"); }
+                            KeyHelp { key: "Shift"; does: @tr("Straight lines, square boxes"); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: "Enter / Ctrl + C"; does: @tr("Copy and close"); }
+                            KeyHelp { key: "Ctrl + A"; does: @tr("The whole screen"); }
+                            KeyHelp { key: "Ctrl + S"; does: @tr("Save as a picture"); }
+                            KeyHelp { key: "O"; does: @tr("Copy the text in it"); }
+                            KeyHelp { key: "Ctrl + Z"; does: @tr("Undo"); }
+                            KeyHelp { key: "Esc"; does: @tr("Close"); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.sel == 8: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.ocr;
+                tint: Theme.ok;
+                title: @tr("Copy text from screen");
+                desc: @tr("Select any text on the screen, even in a picture or a video, and it's copied. Uses Windows' own text recognition, in the languages on your PC.");
+                uses: State.tool-uses[8];
+                name: "Copy Text From Screen";
+                run-text: @tr("Try it");
+            }
+        }
+        if root.sel == 9: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.clipboard;
+                tint: Theme.violet;
+                title: @tr("Clipboard history");
+                desc: @tr("Keeps what you copy: text, pictures and files. Open it with its shortcut where you type, pick one and it's pasted.");
+                uses: State.tool-uses[9];
+                name: "Clipboard History";
+                run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("Keep a history");
+                        desc: @tr("Off: nothing you copy is kept.");
+                        Toggle { on: State.clip-on; toggled(v) => { Api.pk-set("clip-on", v ? 1 : 0); } }
+                    }
+                    Option {
+                        title: @tr("Keep pictures");
+                        desc: @tr("Screenshots and copied images, saved as pictures next to the history.");
+                        Toggle { on: State.clip-images; toggled(v) => { Api.pk-set("clip-images", v ? 1 : 0); } }
+                    }
+                    Option {
+                        title: @tr("How many to keep");
+                        desc: @tr("The oldest go first. Pinned ones are always kept.");
+                        Seg {
+                            items: [{ text: "50", icon: "" }, { text: "100", icon: "" }, { text: "200", icon: "" }, { text: "500", icon: "" }, { text: "1000", icon: "" }];
+                            current: State.clip-max;
+                            picked(i) => { Api.pk-set("clip-max", i); }
+                        }
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("Saved now");
+                        desc: @tr("Stored encrypted on this PC only. Copies from password managers and private windows are never kept.");
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text { transform-scale-x: Theme.flip; text: State.clip-count; color: Theme.accent; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                            Btn { small: true; kind: 3; text: @tr("Clear"); icon: Icons.trash; enabled: State.clip-count > 0; clicked => { Api.tool-run("Clear Clipboard History"); } }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("While it's open"); color: #ffffff; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: @tr("Type"); does: @tr("Search"); }
+                            KeyHelp { key: "↑  ↓"; does: @tr("Move"); }
+                            KeyHelp { key: "Enter"; does: @tr("Paste"); }
+                            KeyHelp { key: "Shift + Enter"; does: @tr("Paste as plain text"); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            KeyHelp { key: "1 – 9"; does: @tr("Paste that one"); }
+                            KeyHelp { key: "Ctrl + P"; does: @tr("Pin or unpin"); }
+                            KeyHelp { key: "Del"; does: @tr("Delete"); }
+                            KeyHelp { key: "Esc"; does: @tr("Close"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

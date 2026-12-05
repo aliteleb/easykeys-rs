@@ -6,7 +6,13 @@ export global Theme {
     /// Text and icons drawn on the accent color.
     out property <color> on-accent: style == 1 ? #031a00 : #001b27;
     out property <color> side: #000000;
-    out property <string> font: style == 1 ? "Bahnschrift" : "Segoe UI Variable Text";
+    /// Right-to-left (Arabic): the window's content is mirrored with `flip`,
+    /// and texts, pictures and fields mirror back (scripts/rtl_pass.py).
+    in-out property <bool> rtl;
+    out property <percent> flip: rtl ? -100% : 100%;
+    out property <string> font: rtl ? "Vazirmatn" : style == 1 ? "Bahnschrift" : "Segoe UI Variable Text";
+    /// Big titles: a display face in Arabic.
+    out property <string> title-font: rtl ? "Lalezar" : font;
     /// Neon shows titles in capitals with wide spacing.
     out property <bool> caps: style == 1;
     out property <color> bg: style == 1 ? #0b0b0b : #000000;

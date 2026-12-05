@@ -116,7 +116,7 @@ fn version_parts(v: &str) -> Vec<u32> {
 /// Why a folder can't take Easy Keys, if it can't.
 fn refuse_dir(dir: &Path) -> Option<String> {
     if std::fs::create_dir_all(dir).is_err() {
-        return Some("Easy Keys can't create this folder. Pick another one.".into());
+        return Some(crate::i18n::tr("Easy Keys can't create this folder. Pick another one."));
     }
     let probe = dir.join(".easykeys-write-test");
     match std::fs::write(&probe, b"ok") {
@@ -124,7 +124,7 @@ fn refuse_dir(dir: &Path) -> Option<String> {
             let _ = std::fs::remove_file(&probe);
             None
         }
-        Err(_) => Some("Easy Keys keeps its settings next to itself, so it needs a folder you can write to.".into()),
+        Err(_) => Some(crate::i18n::tr("Easy Keys keeps its settings next to itself, so it needs a folder you can write to.")),
     }
 }
 
@@ -156,7 +156,7 @@ fn close_running() -> Result<(), String> {
             .output();
         std::thread::sleep(std::time::Duration::from_millis(400));
     }
-    if running() { Err("Easy Keys is still running. Close it from the tray icon, then try again.".into()) } else { Ok(()) }
+    if running() { Err(crate::i18n::tr("Easy Keys is still running. Close it from the tray icon, then try again.")) } else { Ok(()) }
 }
 
 fn copy_retry(from: &Path, to: &Path) -> Result<(), String> {
@@ -168,13 +168,13 @@ fn copy_retry(from: &Path, to: &Path) -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(150));
     }
-    Err(format!("Couldn't copy Easy Keys into place: {last}"))
+    Err(crate::trf!("Couldn't copy Easy Keys into place: {}", last))
 }
 
 fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), String> {
-    report(0.05, "Closing Easy Keys");
+    report(0.05, &crate::i18n::tr("Closing Easy Keys"));
     close_running()?;
-    report(0.25, "Copying Easy Keys");
+    report(0.25, &crate::i18n::tr("Copying Easy Keys"));
     if let Some(problem) = refuse_dir(dir) {
         return Err(problem);
     }
@@ -183,7 +183,7 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     if me != target {
         copy_retry(&me, &target)?;
     }
-    report(0.6, "Adding it to the Start menu");
+    report(0.6, &crate::i18n::tr("Adding it to the Start menu"));
     if let Some(l) = start_menu_link() {
         shortcut(&l, &target)?;
     }
@@ -194,7 +194,7 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
             let _ = std::fs::remove_file(l);
         }
     }
-    report(0.8, "Registering with Windows");
+    report(0.8, &crate::i18n::tr("Registering with Windows"));
     let exe = target.to_string_lossy().to_string();
     let size_kb = std::fs::metadata(&target).map(|m| m.len() / 1024).unwrap_or(0);
     for (name, kind, value) in [
@@ -210,25 +210,25 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     ] {
         reg_set(name, kind, &value)?;
     }
-    report(1.0, "Done");
+    report(1.0, &crate::i18n::tr("Done"));
     Ok(())
 }
 
 fn remove(dir: &Path, data: bool, report: &dyn Fn(f32, &str)) -> Result<(), String> {
-    report(0.1, "Closing Easy Keys");
+    report(0.1, &crate::i18n::tr("Closing Easy Keys"));
     close_running()?;
-    report(0.35, "Turning off start with Windows");
+    report(0.35, &crate::i18n::tr("Turning off start with Windows"));
     let _ = crate::startup::sync(false, false);
-    report(0.6, "Removing shortcuts");
+    report(0.6, &crate::i18n::tr("Removing shortcuts"));
     for l in [start_menu_link(), desktop_link()].into_iter().flatten() {
         let _ = std::fs::remove_file(l);
     }
-    report(0.8, "Removing Easy Keys from Windows");
+    report(0.8, &crate::i18n::tr("Removing Easy Keys from Windows"));
     reg_delete();
     // This exe is in that folder: it goes once this window closes.
     let what = if data { format!("rmdir /s /q \"{}\"", dir.display()) } else { format!("del /f /q \"{}\" \"{}\"", dir.join(EXE).display(), dir.join("easykeys.log").display()) };
     let _ = Command::new("cmd.exe").args(["/c", &format!("ping 127.0.0.1 -n 3 >nul & {what}")]).creation_flags(NO_WINDOW | 0x0000_0008).spawn();
-    report(1.0, "Done");
+    report(1.0, &crate::i18n::tr("Done"));
     Ok(())
 }
 
@@ -254,7 +254,15 @@ fn pick_folder(title: &str) -> Option<PathBuf> {
 }
 
 pub fn run(mode: Mode) {
+    // `--auto` (an update started from Easy Keys): install right away, then
+    // start the new version.
+    let auto = matches!(mode, Mode::Install) && std::env::args().any(|a| a == "--auto");
     let Ok(w) = SetupWindow::new() else { return };
+    if crate::i18n::system() == "ar" {
+        crate::i18n::set("ar");
+        // The Arabic font (the installer's layout stays as it is).
+        w.global::<crate::ui::Theme>().set_rtl(true);
+    }
     w.set_version(VERSION.into());
     let current = installed();
     let dir = current.as_ref().map(|(d, _)| d.clone()).unwrap_or_else(default_dir);
@@ -298,7 +306,7 @@ pub fn run(mode: Mode) {
     let weak = w.as_weak();
     w.on_change_dir(move || {
         let Some(w) = weak.upgrade() else { return };
-        if let Some(p) = pick_folder("Where should Easy Keys go?") {
+        if let Some(p) = pick_folder(&crate::i18n::tr("Where should Easy Keys go?")) {
             let p = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Easy Keys")) { p } else { p.join("Easy Keys") };
             w.set_install_dir(p.to_string_lossy().to_string().into());
             match refuse_dir(&p) {
@@ -361,6 +369,12 @@ pub fn run(mode: Mode) {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };
                 match r {
+                    Ok(()) if auto => {
+                        let exe = PathBuf::from(w.get_install_dir().to_string()).join(EXE);
+                        let _ = Command::new(&exe).current_dir(exe.parent().unwrap_or(Path::new("."))).spawn();
+                        let _ = w.hide();
+                        let _ = slint::quit_event_loop();
+                    }
                     Ok(()) => w.set_phase("done".into()),
                     Err(e) => {
                         w.set_message(e.into());
@@ -372,5 +386,8 @@ pub fn run(mode: Mode) {
     });
 
     let _ = w.show();
+    if auto {
+        w.invoke_primary();
+    }
     let _ = slint::run_event_loop();
 }

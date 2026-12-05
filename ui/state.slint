@@ -5,7 +5,10 @@ export struct ProfileRow {
     icon: image, has-icon: bool, active: bool, pinned: bool, builtin: bool, bindings: int,
 }
 /// kind: 0 key, 1 macro, 2 command
-export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool }
+// idx: its place in the profile (the list may be filtered by a search).
+/// held: which of `keys` are down now (bit per key); done: all of them (it would run); focus: scroll to it.
+export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool, idx: int, held: int, done: bool, focus: bool }
+export struct GuideCard { p: ProfileRow, count: int, rows: [BindingRow] }
 export struct ButtonRow { key: string, label: string, target: string, bound: bool, hw: bool, down: bool }
 export struct MacroRow {
     name: string, preview: string, type-name: string, type-icon: string,
@@ -13,7 +16,9 @@ export struct MacroRow {
 }
 /// kind: 0 key, 1 wheel, 2 delay, 3 move, 4 launch, 5 mute mic, 6 unreadable
 export struct StepRow {
-    id: string, kind: int, text: string, detail: string, ms: string, x: string, y: string,
+    // kind: 0 key, 1 wheel, 2 delay, 3 move, 4 open app, 5 mute, 6 unreadable, 7 only in apps.
+    // max: a random delay's longest time (empty when exact).
+    id: string, kind: int, text: string, detail: string, ms: string, max: string, x: string, y: string,
     to: bool, args: string, icon: image, has-icon: bool, selected: bool, mouse: bool,
     /// A shortcut's keys ("A + B"); empty for other steps.
     caps: [string],
@@ -33,7 +38,8 @@ export struct DeviceRow {
     has-dpi: bool, dpi-values: [int], dpi-index: int,
     has-lighting: bool, lighting: int,
 }
-export struct MapRow { name: string, sub: string, short: string, down: bool, kind: string }
+// own: can its own job be turned off (see hw-learn-own); keep: it keeps doing it.
+export struct MapRow { name: string, sub: string, short: string, down: bool, kind: string, own: int, keep: bool }
 export struct SettingRow { key: string, title: string, desc: string, icon: string, on: bool }
 export struct ToastRow { id: int, text: string, kind: int }
 export struct FindRow { kind: int, name: string, sub: string, letter: string, glyph: string, color: color, icon: image, has-icon: bool }
@@ -45,6 +51,13 @@ export global State {
     in property <bool> paused;
     in property <string> pinned;
     in property <string> version;
+    // Updates: 0 not checked, 1 checking, 2 up to date, 3 a new version, 4 installing, 5 failed.
+    in property <int> upd-state;
+    in property <string> upd-version;
+    in property <string> upd-text;
+    in property <bool> upd-auto: true;
+    // 0 English, 1 Arabic.
+    in property <int> set-language;
     in property <int> mic: -1;
     in property <bool> compact;
     in property <[ToastRow]> toasts;
@@ -72,11 +85,14 @@ export global State {
 
     // profile editor
     in property <bool> pe-exists;
+    in property <bool> pe-dirty;
     in property <ProfileRow> pe;
     in property <bool> pe-system;
     in property <string> pe-path;
     in property <string> pe-where;
     in property <[BindingRow]> pe-bindings;
+    in-out property <string> pe-query;
+    in property <int> pe-total;
     in property <[ButtonRow]> pe-buttons;
     in property <[ButtonRow]> pe-hw;
     in property <[bool]> pe-mouse-bound: [false, false, false, false, false];
@@ -91,6 +107,13 @@ export global State {
     in-out property <length> drag-y;
     /// Where it would land: a binding index, -1 for "new binding", -2 for nowhere.
     in-out property <int> drag-target: -2;
+    /// A command dragged from the commands column (else ""), and the mouse
+    /// button it's over (else "").
+    in-out property <string> drag-cmd;
+    in-out property <string> drag-btn;
+    // The commands column on a profile page.
+    in property <[PickItem]> pe-cmds;
+    in-out property <string> pe-cmd-query;
 
     // new profile
     in property <int> np-source;
@@ -122,6 +145,31 @@ export global State {
     in property <int> bd-rows;
     in property <string> bd-target;
     in property <bool> bd-can-apply;
+    /// Why Apply didn't work (shown in the dialog).
+    in property <string> bd-error;
+    /// What the action is: 0 key, 1 macro, 2 command.
+    in property <int> bd-target-kind;
+    in property <Chip> bd-target-chip;
+    /// Scroll the list to this row when the tick changes.
+    in property <int> bd-scroll-row;
+    in property <int> bd-scroll-tick;
+    in property <bool> bd-double;
+    in property <bool> clip-on;
+    in property <bool> clip-images;
+    in property <int> clip-max;
+    in property <int> clip-count;
+    in property <bool> topmost-border;
+    // A search box has the keyboard (keys then don't light shortcuts).
+    in-out property <bool> typing;
+    // Scroll the page so this point (window y) is in the middle.
+    in-out property <length> focus-y;
+    in-out property <int> focus-tick;
+    in property <[GuideCard]> guide-a;
+    in property <[GuideCard]> guide-b;
+    in property <int> guide-total;
+    in property <string> tool-uses-guide;
+    in-out property <string> guide-query;
+    in property <bool> bd-double-ok;
 
     // macros
     in property <[MacroRow]> macros;
@@ -167,7 +215,7 @@ export global State {
     // key picker
     in property <[PickItem]> kp-items;
     in property <int> kp-rows;
-    in property <string> kp-title: "Add a key";
+    in property <string> kp-title: @tr("Add a key");
 
     // hardware
     in property <bool> hw-loading;
@@ -177,6 +225,9 @@ export global State {
     // Seconds left to press a button while listening.
     in property <int> hw-learn-left;
     in property <string> hw-learn-note;
+    // Can its own job be turned off: 0 no (the mouse does it), 1 the user picks, 2 always off.
+    in property <int> hw-learn-own;
+    in-out property <bool> hw-turn-off: true;
     // The name it's already learned under, if it is.
     in property <string> hw-learn-dup;
     // The learned button being renamed.
@@ -188,6 +239,21 @@ export global State {
     // settings
     in property <[SettingRow]> set-general;
     in property <[SettingRow]> set-mic;
+    in property <[SettingRow]> set-mic-ind;
+    // tools page
+    in property <string> tool-mic-uses;
+    in property <string> tool-pick-uses;
+    /// Where each tool is bound, in the Tools page's order.
+    in property <[string]> tool-uses: ["", "", "", "", "", "", ""];
+    in property <bool> awake-on;
+    in property <bool> guide-system: true;
+    in property <bool> awake-display: true;
+    in property <int> pk-format;
+    in property <int> pk-zoom;
+    in property <int> pk-avg;
+    in property <bool> pk-notify: true;
+    in property <[color]> pk-history;
+    in property <[string]> pk-history-text;
     in property <[SettingRow]> set-ind;
     in property <int> set-position;
 
@@ -198,6 +264,7 @@ export global State {
 
 export global Api {
     callback go(string, string);
+    callback back();
     callback set-paused(bool);
     callback pin(string);
     callback toggle-mic();
@@ -213,6 +280,7 @@ export global Api {
     callback np-create();
 
     callback pe-pin();
+    callback pe-search(string);
     callback pe-delete();
     callback pe-details();
     callback pe-add();
@@ -220,12 +288,25 @@ export global Api {
     callback pe-remove(int);
     callback pe-bind(string);
     callback pe-drop(string, int);
+    callback pe-cmd-search(string);
+    callback pe-save();
+    callback pe-cmd-pick(string);
+    /// command, mouse button ("" = none), binding index (-1 new, -2 none)
+    callback pe-cmd-drop(string, string, int);
+    callback tool-bind(string);
+    callback tool-run(string);
+    callback pk-set(string, int);
+    callback pk-copy(int);
+    callback pk-clear();
     callback pd-detect(int);
     callback pd-color(color);
     callback pd-browse();
     callback pd-save();
 
     callback bd-record();
+    callback bd-set-double(bool);
+    callback guide-search(string);
+    callback guide-open(string);
     callback bd-stop();
     callback bd-tab(int);
     callback bd-query(string);
@@ -252,6 +333,8 @@ export global Api {
     callback me-key(string);
     callback me-field(string, string, string);
     callback me-move-mode(string);
+    // The selected delays: random or exact.
+    callback me-random();
     callback me-add(string);
     callback me-add-at(string, string);
     callback me-hold-add();
@@ -281,8 +364,16 @@ export global Api {
     callback hw-remove(string);
     callback hw-learn-again();
     callback hw-rename(string, string);
+    callback hw-keep-own(string);
 
     callback setting(string, bool);
+    callback language(int);
+    callback upd-check();
+    callback upd-install();
+    callback upd-notes();
+    callback open-log();
+    callback export-data();
+    callback import-data();
     callback position(int);
     callback theme(int);
     callback open-data();

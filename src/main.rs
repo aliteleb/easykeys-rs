@@ -7,14 +7,22 @@ mod data;
 mod engine;
 mod events;
 mod hardware;
+mod i18n;
 mod log;
 mod mic;
+mod notify;
 mod overlay;
+mod picker;
+mod tools;
+mod snip;
+mod clips;
+mod clips_ui;
 mod setup;
 mod single_instance;
 mod startup;
 mod sysinfo;
 mod ui;
+mod update;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -78,6 +86,15 @@ fn main() {
         return;
     }
 
+    // `--shot <page> <out.png> [ar] [arg]`: draw one page to a PNG and quit
+    // (development: checking layouts without clicking through the app).
+    if let Some(i) = args.iter().position(|a| a == "--shot") {
+        let get = |n: usize| args.get(i + n).cloned().unwrap_or_default();
+        app::init(data::Store::load(&data::data_path()));
+        ui::shot(&get(1), &get(4), &get(2), get(3) == "ar");
+        return;
+    }
+
     // "Run as administrator": start again elevated (unless declined).
     let path = data::data_path();
     let store = data::Store::load(&path);
@@ -90,7 +107,7 @@ fn main() {
         single_instance::Role::HandedOff => return,
     };
 
-    std::panic::set_hook(Box::new(|info| crate::log::warn(&format!("panic: {info}"))));
+    log::catch_crashes();
 
     log::info(&format!("starting, data at {}{}", path.display(), if startup::is_elevated() { " (administrator)" } else { "" }));
     app::init(store);
@@ -116,6 +133,7 @@ fn apply_startup_settings() {
             log::warn("Mic RGB sync is on but no MSI Mystic Light controller was found");
         }
         overlay::start();
+        clips::start();
         hardware::start();
     });
 }

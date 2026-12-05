@@ -1,8 +1,41 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, SectionTitle, Tag, Toggle, Keys, Dialog } from "../widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, SectionTitle, Tag, Toggle, Keys, Dialog, Seg } from "../widgets.slint";
 import { State, Api, SettingRow, DeviceRow } from "../state.slint";
 import { LineEdit, ScrollView, Slider, ComboBox } from "std-widgets.slint";
+
+/// A check box; greyed out (and fixed) when it can't change.
+component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    callback toggled();
+    spacing: 9px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            opacity: root.enabled ? 1 : 0.45;
+            background: root.checked ? Theme.accent : #00000000;
+            border-width: root.checked ? 0px : 1.5px;
+            border-color: Theme.muted;
+            animate background { duration: 120ms; }
+            if root.checked: Icon { d: Icons.check; size: 14px; color: Theme.on-accent; }
+        }
+    }
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 13px; vertical-alignment: center; }
+    TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled {
+                root.toggled();
+            }
+        }
+    }
+}
 
 component DeviceCard inherits Card {
     in property <DeviceRow> d;
@@ -22,17 +55,17 @@ component DeviceCard inherits Card {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                Text { text: d.name; color: #ffffff; font-weight: 650; font-size: 15px; overflow: elide; }
-                Text { text: d.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.name; color: #ffffff; font-weight: 650; font-size: 15px; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
             }
-            if d.mapped > 0: VerticalLayout { alignment: center; Tag { text: d.mapped == 1 ? "1 learned button" : d.mapped + " learned buttons"; kind: 2; } }
+            if d.mapped > 0: VerticalLayout { alignment: center; Tag { text: d.mapped == 1 ? @tr("1 learned button") : @tr("{} learned buttons", d.mapped); kind: 2; } }
         }
         if d.has-dpi: VerticalLayout {
             spacing: 6px;
             HorizontalLayout {
                 Icon { d: Icons.speed; size: 15px; color: Theme.muted; }
-                Text { text: "  DPI"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-                Text {
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: "  DPI"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     text: d.dpi-values[Math.round(sl.value)];
                     font-size: 22px;
                     font-weight: 700;
@@ -46,8 +79,8 @@ component DeviceCard inherits Card {
                 changed(v) => { Api.hw-dpi(root.index, Math.round(v)); }
             }
             HorizontalLayout {
-                Text { text: d.dpi-values[0]; color: Theme.muted; font-size: 11px; horizontal-stretch: 1; }
-                Text { text: d.dpi-values[d.dpi-values.length - 1]; color: Theme.muted; font-size: 11px; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.dpi-values[0]; color: Theme.muted; font-size: 11px; horizontal-stretch: 1; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.dpi-values[d.dpi-values.length - 1]; color: Theme.muted; font-size: 11px; }
             }
         }
         if d.has-lighting: VerticalLayout {
@@ -55,16 +88,16 @@ component DeviceCard inherits Card {
             HorizontalLayout {
                 spacing: 6px;
                 Icon { d: Icons.light; size: 15px; color: Theme.muted; }
-                Text { text: "Lighting"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Lighting"); color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
             }
-            ComboBox {
-                model: ["Breathing · slow", "Breathing", "Breathing · medium", "Cycle", "Cycle · fast", "Cycle · fastest", "Steady", "Off"];
+            ComboBox { transform-scale-x: Theme.flip;
+                model: [@tr("Breathing · slow"), @tr("Breathing"), @tr("Breathing · medium"), @tr("Cycle"), @tr("Cycle · fast"), @tr("Cycle · fastest"), @tr("Steady"), @tr("Off")];
                 current-index: d.lighting;
                 selected => { Api.hw-light(self.current-index); }
             }
         }
-        if !d.has-dpi && !d.has-lighting: Text {
-            text: "No DPI or lighting control for this mouse. Its extra buttons can still be learned below.";
+        if !d.has-dpi && !d.has-lighting: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: @tr("No DPI or lighting control for this mouse. Its extra buttons can still be learned below.");
             color: Theme.muted;
             font-size: 12px;
             wrap: word-wrap;
@@ -74,19 +107,19 @@ component DeviceCard inherits Card {
 
 export component HardwarePage inherits Page {
     PageHead {
-        title: "Mouse";
-        sub: "DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile.";
-        VerticalLayout { alignment: center; Btn { text: "Refresh"; icon: Icons.repeat; clicked => { Api.hw-refresh(); } } }
+        title: @tr("Mouse");
+        sub: @tr("DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile.");
+        VerticalLayout { alignment: center; Btn { text: @tr("Refresh"); icon: Icons.repeat; clicked => { Api.hw-refresh(); } } }
     }
-    Text { text: "DEVICES"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("DEVICES"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
     Rectangle { height: 10px; }
-    if State.hw-loading: Card { height: 60px; Text { text: "Looking for mice…"; color: Theme.muted; } }
-    if !State.hw-loading && State.hw-devices.length == 0: Card { height: 60px; Text { text: "No mice found."; color: Theme.muted; } }
+    if State.hw-loading: Card { height: 60px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Looking for mice…"); color: Theme.muted; } }
+    if !State.hw-loading && State.hw-devices.length == 0: Card { height: 60px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No mice found."); color: Theme.muted; } }
     VerticalLayout {
         spacing: 12px;
         for d[i] in State.hw-devices: DeviceCard { d: d; index: i; order: i; }
     }
-    SectionTitle { text: "LEARN A BUTTON"; }
+    SectionTitle { text: @tr("LEARN A BUTTON"); }
     Card {
         border-color: State.hw-learn == 1 ? #ff9a2e66 : State.hw-learn == 2 ? #3fd27a66 : Theme.line;
         HorizontalLayout {
@@ -110,25 +143,25 @@ export component HardwarePage inherits Page {
                 alignment: center;
                 horizontal-stretch: 1;
                 spacing: 6px;
-                Text {
-                    text: State.hw-learn == 0 ? "Teach Easy Keys an extra mouse button" : State.hw-learn == 1 ? "● Listening… press the button now" : State.hw-learn-dup != "" ? "Already learned" : "Button found";
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.hw-learn == 0 ? @tr("Teach Easy Keys an extra mouse button") : State.hw-learn == 1 ? @tr("● Listening… press the button now") : State.hw-learn-dup != "" ? @tr("Already learned") : @tr("Button found");
                     color: State.hw-learn == 1 ? Theme.orange : State.hw-learn-dup != "" ? Theme.danger : #ffffff;
                     font-weight: 700;
                 }
-                if State.hw-learn == 0: Text {
-                    text: "Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored.";
+                if State.hw-learn == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: @tr("Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored.");
                     color: Theme.muted;
                     font-size: 13px;
                     wrap: word-wrap;
                 }
-                if State.hw-learn == 1: Text {
-                    text: "Press the button once and let go. Stopping in " + State.hw-learn-left + " s.";
+                if State.hw-learn == 1: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: @tr("Press the button once and let go. Stopping in {} s.", State.hw-learn-left);
                     color: Theme.muted;
                     font-size: 13px;
                     wrap: word-wrap;
                 }
-                if State.hw-learn == 2 && State.hw-learn-dup != "": Text {
-                    text: "This button is already saved as \"" + State.hw-learn-dup + "\". Listen again for another one.";
+                if State.hw-learn == 2 && State.hw-learn-dup != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: @tr("This button is already saved as \"{}\". Listen again for another one.", State.hw-learn-dup);
                     color: Theme.muted;
                     font-size: 13px;
                     wrap: word-wrap;
@@ -136,10 +169,10 @@ export component HardwarePage inherits Page {
                 if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    LineEdit {
+                    LineEdit { transform-scale-x: Theme.flip;
                         width: 260px;
                         text <=> State.hw-name;
-                        placeholder-text: "Name it, e.g. G7 or Sniper";
+                        placeholder-text: @tr("Name it, e.g. G7 or Sniper");
                         // Ready to type over the suggested name.
                         init => {
                             self.focus();
@@ -147,27 +180,48 @@ export component HardwarePage inherits Page {
                         }
                         accepted => { Api.hw-save-map(); }
                     }
-                    Btn { kind: 1; text: "Save button"; icon: Icons.check; enabled: State.hw-name != ""; clicked => { Api.hw-save-map(); } }
+                    Btn { kind: 1; text: @tr("Save button"); icon: Icons.check; enabled: State.hw-name != ""; clicked => { Api.hw-save-map(); } }
                 }
-                if State.hw-learn == 2: Text { text: State.hw-learn-info; color: Theme.text2; font-size: 12px; }
-                if State.hw-learn == 2 && State.hw-learn-note != "" && State.hw-learn-dup == "": Text { text: State.hw-learn-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    padding-top: 4px;
+                    Check {
+                        text: @tr("Turn off the button's own job while Easy Keys uses it");
+                        enabled: State.hw-learn-own == 1;
+                        checked: State.hw-learn-own == 0 ? false : State.hw-learn-own == 2 ? true : State.hw-turn-off;
+                        toggled => { State.hw-turn-off = !State.hw-turn-off; }
+                    }
+                    if State.hw-learn-own != 0: VerticalLayout { alignment: center; Tag { text: @tr("Recommended"); kind: 1; } }
+                }
+                if State.hw-learn == 2 && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.hw-learn-own == 2 ? @tr("Always off on this mouse: the button only does what you bind it to.")
+                        : State.hw-learn-own == 0 ? @tr("This mouse does the button's own job by itself, so Easy Keys can't turn it off. Your binding runs as well.")
+                        : State.hw-turn-off ? @tr("The button only does what you bind it to. Where nothing is bound, it works as before.")
+                        : @tr("The button keeps doing its own job (Back, a key…), and your binding runs as well.");
+                    color: Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                if State.hw-learn == 2: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-info; color: Theme.text2; font-size: 12px; }
+                if State.hw-learn == 2 && State.hw-learn-note != "" && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
             }
             VerticalLayout {
                 alignment: center;
                 spacing: 8px;
-                if State.hw-learn == 0: Btn { kind: 1; text: "Start"; icon: Icons.record; clicked => { Api.hw-learn-start(); } }
-                if State.hw-learn == 2: Btn { text: "Listen again"; icon: Icons.repeat; clicked => { Api.hw-learn-again(); } }
-                if State.hw-learn != 0: Btn { text: State.hw-learn == 2 ? "Cancel" : "Stop"; icon: Icons.stop; clicked => { Api.hw-learn-stop(); } }
+                if State.hw-learn == 0: Btn { kind: 1; text: @tr("Start"); icon: Icons.record; clicked => { Api.hw-learn-start(); } }
+                if State.hw-learn == 2: Btn { text: @tr("Listen again"); icon: Icons.repeat; clicked => { Api.hw-learn-again(); } }
+                if State.hw-learn != 0: Btn { text: State.hw-learn == 2 ? @tr("Cancel") : @tr("Stop"); icon: Icons.stop; clicked => { Api.hw-learn-stop(); } }
             }
         }
     }
     SectionTitle {
-        text: "LEARNED BUTTONS";
+        text: @tr("LEARNED BUTTONS");
         Tag { text: State.hw-maps.length; }
         Rectangle { horizontal-stretch: 1; }
-        if State.hw-maps.length > 0: Text { text: "Press one to see it light up · double-click a name to rename"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        if State.hw-maps.length > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Press one to see it light up · double-click a name to rename"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
     }
-    if State.hw-maps.length == 0: Card { height: 70px; Text { text: "No learned buttons yet."; color: Theme.muted; } }
+    if State.hw-maps.length == 0: Card { height: 70px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No learned buttons yet."); color: Theme.muted; } }
     mg := Rectangle {
         property <int> cols: max(1, Math.floor((self.width + 10px) / 260px));
         property <length> cw: (self.width - (cols - 1) * 10px) / cols;
@@ -194,20 +248,20 @@ export component HardwarePage inherits Page {
                         height: 38px;
                         border-radius: 10px * Theme.round;
                         background: #10292a;
-                        Text { text: m.short; color: Theme.teal; font-size: 10px; font-weight: 800; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.short; color: Theme.teal; font-size: 10px; font-weight: 800; }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    if State.hw-renaming != m.name: Text {
+                    if State.hw-renaming != m.name: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                         text: m.name;
                         color: #ffffff;
                         font-weight: 650;
                         overflow: elide;
                         TouchArea { double-clicked => { State.hw-renaming = m.name; } }
                     }
-                    if State.hw-renaming == m.name: LineEdit {
+                    if State.hw-renaming == m.name: LineEdit { transform-scale-x: Theme.flip;
                         height: 28px;
                         text: m.name;
                         init => {
@@ -221,13 +275,25 @@ export component HardwarePage inherits Page {
                             }
                         }
                     }
-                    Text { text: m.kind + " · " + m.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.kind + " · " + m.sub; color: Theme.muted; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                        // Its own job: off (only what it's bound to) or kept. Click to switch.
+                        if m.own == 1: Rectangle {
+                            width: ot.preferred-width + 12px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: m.keep ? #ff9a2e22 : #3fd27a1f;
+                            ot := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.keep ? @tr("keeps own job") : @tr("own job off"); color: m.keep ? Theme.orange : Theme.ok; font-size: 10px; font-weight: 700; }
+                            TouchArea { mouse-cursor: pointer; clicked => { Api.hw-keep-own(m.name); } }
+                        }
+                    }
                 }
                 VerticalLayout { alignment: center; DeleteBtn { small: true; text: ""; confirmed => { Api.hw-remove(m.name); } } }
             }
         }
     }
-    if State.hw-log != "" && State.hw-learn != 0: SectionTitle { text: "REPORTS"; }
+    if State.hw-log != "" && State.hw-learn != 0: SectionTitle { text: @tr("REPORTS"); }
     if State.hw-log != "" && State.hw-learn != 0: Rectangle {
         height: 170px;
         border-radius: 12px * Theme.round;
@@ -237,7 +303,7 @@ export component HardwarePage inherits Page {
         ScrollView {
             content-width: self.visible-width;
             content-height: lt.preferred-height + 20px;
-            lt := Text {
+            lt := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                 x: 12px;
                 y: 10px;
                 text: State.hw-log;
@@ -271,15 +337,15 @@ component SettingLine inherits Rectangle {
             alignment: center;
             horizontal-stretch: 1;
             spacing: 2px;
-            Text { text: r.title; color: Theme.text; font-weight: 600; }
-            Text { text: r.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.title; color: Theme.text; font-weight: 600; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
         }
         VerticalLayout { alignment: center; Toggle { on: r.on; toggled(v) => { Api.setting(r.key, v); } } }
     }
     if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
-component SettingGroup inherits Card {
+export component SettingGroup inherits Card {
     in property <[SettingRow]> rows;
     in property <bool> more;
     VerticalLayout {
@@ -327,205 +393,330 @@ component ThemeTile inherits Rise {
         height: 24px;
         padding-left: 12px;
         padding-right: 12px;
-        Text { text: root.name; color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-        if root.on: Text { text: "In use"; color: Theme.accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.name; color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        if root.on: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("In use"); color: Theme.accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
     }
+}
+
+/// About Easy Keys, beside the settings.
+component AboutColumn inherits VerticalLayout {
+    alignment: start;
+    spacing: 12px;
+    padding-top: 6px;
+    Card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 64px;
+                    height: 64px;
+                    border-radius: 18px * Theme.round;
+                    background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
+                    drop-shadow-blur: 24px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.35);
+                    Icon { d: Icons.keyboard; size: 34px; color: #ffffff; }
+                }
+            }
+            Rectangle { height: 4px; }
+            Text { transform-scale-x: Theme.flip; text: "Easy Keys"; font-size: 22px; font-weight: 750; color: #ffffff; horizontal-alignment: center; }
+            Text { transform-scale-x: Theme.flip; text: @tr("Version {} · rebuilt in Rust", State.version); color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
+            Text { transform-scale-x: Theme.flip;
+                text: @tr("Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray.");
+                color: Theme.text2;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+    Card {
+        VerticalLayout {
+            padding: 6px;
+            for s[i] in [
+                { v: State.n-profiles, l: @tr("App profiles"), i: Icons.profiles, c: #7fb0ff },
+                { v: State.n-macros, l: @tr("Macros"), i: Icons.macro, c: #b8a6ff },
+                { v: State.n-maps, l: @tr("Mouse buttons"), i: Icons.chip, c: #5ff0e0 }]: HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+                Rectangle { width: 34px; height: 34px; border-radius: 10px * Theme.round; background: s.c.with-alpha(0.14); Icon { d: s.i; color: s.c; size: 17px; } }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.l; font-size: 13px; color: Theme.text2; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { transform-scale-x: Theme.flip; text: s.v; font-size: 18px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+            }
+        }
+    }
+    Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Shortcuts"); color: #ffffff; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Pause or resume everywhere"); color: Theme.text2; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
+                Keys { keys: [{ text: "Insert", kind: 0 }]; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Show this window"); color: Theme.text2; font-size: 12px; horizontal-stretch: 1; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Click the tray icon"); color: Theme.muted; font-size: 12px; }
+            }
+        }
+    }
+    Text { transform-scale-x: Theme.flip; text: @tr("Copyright © 2022–2026 Ali Teleb"); color: Theme.muted; font-size: 11px; horizontal-alignment: center; }
 }
 
 export component SettingsPage inherits Page {
-    max-content: 900px;
-    PageHead { title: "Settings"; sub: "Changes apply right away."; }
-    Text { text: "APPEARANCE"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-    Rectangle { height: 10px; }
+    max-content: 900px + 24px + 300px;
     HorizontalLayout {
-        spacing: 14px;
+        spacing: 24px;
         alignment: start;
-        for t[i] in [
-            { name: "Hub", bg: #000000, panel: #1c1d20, acc: #00b4ff, r: 2px },
-            { name: "Neon", bg: #0b0b0b, panel: #161616, acc: #44d62c, r: 1px }]: ThemeTile {
-            order: i;
-            name: t.name;
-            bg: t.bg;
-            panel: t.panel;
-            acc: t.acc;
-            r: t.r;
-            on: Theme.style == i;
-            clicked => { Api.theme(i); }
-        }
-    }
-    Rectangle { height: 24px; }
-    Text { text: "GENERAL"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-    Rectangle { height: 10px; }
-    SettingGroup { rows: State.set-general; }
-    SectionTitle { text: "MICROPHONE"; }
-    SettingGroup { order: 1; rows: State.set-mic; }
-    SectionTitle { text: "INDICATORS"; }
-    SettingGroup {
-        order: 2;
-        rows: State.set-ind;
-        more: true;
-        Rectangle { height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            padding: 20px;
-            spacing: 16px;
-            VerticalLayout {
-                alignment: start;
-                Rectangle {
-                    width: 38px;
-                    height: 38px;
-                    border-radius: 11px * Theme.round;
-                    background: Theme.panel3;
-                    Icon { d: Icons.position; color: Theme.text2; }
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 8px;
-                Text { text: "Indicator position"; color: Theme.text; font-weight: 600; }
-                Text { text: "Where the microphone and paused badges appear. Click a spot on the screen."; color: Theme.muted; font-size: 12px; }
-                Text {
-                    text: ["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"][State.set-position];
-                    color: Theme.accent;
-                    font-size: 13px;
-                    font-weight: 600;
-                }
-            }
-            Rectangle {
-                width: 160px;
-                height: 100px;
-                border-radius: 8px * Theme.round;
-                background: @linear-gradient(135deg, #1a2238 0%, #121522 100%);
-                border-width: 2px;
-                border-color: #2c2f40;
-                Rectangle { y: parent.height - 11px; height: 9px; x: 2px; width: parent.width - 4px; background: #0b0c12; border-radius: 4px * Theme.round; }
-                for spot[i] in [
-                    { x: 8, y: 8 }, { x: 72, y: 8 }, { x: 136, y: 8 },
-                    { x: 8, y: 38 }, { x: 136, y: 38 },
-                    { x: 8, y: 68 }, { x: 72, y: 68 }, { x: 136, y: 68 }]: Rectangle {
-                    x: spot.x * 1px;
-                    y: spot.y * 1px;
-                    width: 16px;
-                    height: 16px;
-                    border-radius: 8px;
-                    background: i == State.set-position ? Theme.ok : spta.has-hover ? Theme.accent.with-alpha(0.33) : #ffffff00;
-                    border-width: i == State.set-position ? 0px : 1.5px;
-                    border-color: spta.has-hover ? Theme.accent : #63667f;
-                    spta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { Api.position(i); }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+                PageHead { title: @tr("Settings"); sub: @tr("Changes apply right away."); }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("APPEARANCE"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Rectangle { height: 10px; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    for t[i] in [
+                        { name: "Hub", bg: #000000, panel: #1c1d20, acc: #00b4ff, r: 2px },
+                        { name: "Neon", bg: #0b0b0b, panel: #161616, acc: #44d62c, r: 1px }]: ThemeTile {
+                        order: i;
+                        name: t.name;
+                        bg: t.bg;
+                        panel: t.panel;
+                        acc: t.acc;
+                        r: t.r;
+                        on: Theme.style == i;
+                        clicked => { Api.theme(i); }
                     }
                 }
-            }
-        }
-    }
-    SectionTitle { text: "DATA"; }
-    Card {
-        height: 74px;
-        HorizontalLayout {
-            padding-left: 20px;
-            padding-right: 20px;
-            spacing: 16px;
-            VerticalLayout {
-                alignment: center;
-                Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.folder; color: Theme.text2; } }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text { text: "Data folder"; color: Theme.text; font-weight: 600; }
-                Text { text: "Profiles, macros and settings live in data.db, in the same format as before."; color: Theme.muted; font-size: 12px; }
-            }
-            VerticalLayout { alignment: center; Btn { text: "Open"; icon: Icons.launch; clicked => { Api.open-data(); } } }
-        }
-    }
-}
-
-export component AboutPage inherits Page {
-    max-content: 900px;
-    VerticalLayout {
-        padding-top: 30px;
-        spacing: 8px;
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: 80px;
-                height: 80px;
-                border-radius: 22px * Theme.round;
-                background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
-                drop-shadow-blur: 30px;
-                drop-shadow-color: #3d8bff66;
-                Icon { d: Icons.keyboard; size: 42px; color: #ffffff; }
-            }
-        }
-        Rectangle { height: 8px; }
-        Text { text: "Easy Keys"; font-size: 30px; font-weight: 750; color: #ffffff; horizontal-alignment: center; }
-        Text { text: "Version " + State.version + " · rebuilt in Rust"; color: Theme.muted; horizontal-alignment: center; }
-        Text {
-            text: "Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray.";
-            color: Theme.text2;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-    }
-    HorizontalLayout {
-        padding-top: 26px;
-        alignment: center;
-        spacing: 14px;
-        for s[i] in [
-            { v: State.n-profiles, l: "App profiles", i: Icons.profiles, c: #7fb0ff },
-            { v: State.n-macros, l: "Macros", i: Icons.macro, c: #b8a6ff },
-            { v: State.n-maps, l: "Mouse buttons", i: Icons.chip, c: #5ff0e0 }]: Card {
-            order: i;
-            width: 200px;
-            height: 76px;
-            HorizontalLayout {
-                padding: 16px;
-                spacing: 14px;
-                Rectangle { width: 42px; height: 42px; border-radius: 12px * Theme.round; background: s.c.with-alpha(0.14); Icon { d: s.i; color: s.c; size: 21px; } }
-                VerticalLayout {
-                    alignment: center;
-                    Text { text: s.v; font-size: 20px; font-weight: 700; color: #ffffff; }
-                    Text { text: s.l; font-size: 12px; color: Theme.muted; }
-                }
-            }
-        }
-    }
-    HorizontalLayout {
-        padding-top: 18px;
-        alignment: center;
-        Card {
-            width: 628px;
-            VerticalLayout {
-                padding: 18px;
-                spacing: 10px;
-                Text { text: "Shortcuts"; color: #ffffff; font-weight: 700; }
+                Rectangle { height: 24px; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("LANGUAGE"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Rectangle { height: 10px; }
                 HorizontalLayout {
-                    Text { text: "Pause or resume everywhere"; color: Theme.text2; horizontal-stretch: 1; vertical-alignment: center; }
-                    Keys { keys: [{ text: "Insert", kind: 0 }]; }
+                    alignment: start;
+                    Seg {
+                        items: [{ text: "English", icon: "" }, { text: "العربية", icon: "" }];
+                        current: State.set-language;
+                        picked(i) => { Api.language(i); }
+                    }
                 }
-                HorizontalLayout {
-                    Text { text: "Show this window"; color: Theme.text2; horizontal-stretch: 1; }
-                    Text { text: "Click the tray icon"; color: Theme.muted; }
+                Rectangle { height: 24px; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("GENERAL"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Rectangle { height: 10px; }
+                SettingGroup { rows: State.set-general; }
+                SectionTitle { text: @tr("INDICATORS"); }
+                SettingGroup {
+                    order: 2;
+                    rows: State.set-ind;
+                    more: true;
+                    Rectangle { height: 1px; background: Theme.line; }
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: 38px;
+                                height: 38px;
+                                border-radius: 11px * Theme.round;
+                                background: Theme.panel3;
+                                Icon { d: Icons.position; color: Theme.text2; }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Indicator position"); color: Theme.text; font-weight: 600; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Where the microphone and paused badges appear. Click a spot on the screen."); color: Theme.muted; font-size: 12px; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                text: [@tr("Top Left"), @tr("Top Center"), @tr("Top Right"), @tr("Middle Left"), @tr("Middle Right"), @tr("Bottom Left"), @tr("Bottom Center"), @tr("Bottom Right")][State.set-position];
+                                color: Theme.accent;
+                                font-size: 13px;
+                                font-weight: 600;
+                            }
+                        }
+                        Rectangle {
+                            width: 160px;
+                            height: 100px;
+                            border-radius: 8px * Theme.round;
+                            background: @linear-gradient(135deg, #1a2238 0%, #121522 100%);
+                            border-width: 2px;
+                            border-color: #2c2f40;
+                            Rectangle { y: parent.height - 11px; height: 9px; x: 2px; width: parent.width - 4px; background: #0b0c12; border-radius: 4px * Theme.round; }
+                            for spot[i] in [
+                                { x: 8, y: 8 }, { x: 72, y: 8 }, { x: 136, y: 8 },
+                                { x: 8, y: 38 }, { x: 136, y: 38 },
+                                { x: 8, y: 68 }, { x: 72, y: 68 }, { x: 136, y: 68 }]: Rectangle {
+                                x: spot.x * 1px;
+                                y: spot.y * 1px;
+                                width: 16px;
+                                height: 16px;
+                                border-radius: 8px;
+                                background: i == State.set-position ? Theme.ok : spta.has-hover ? Theme.accent.with-alpha(0.33) : #ffffff00;
+                                border-width: i == State.set-position ? 0px : 1.5px;
+                                border-color: spta.has-hover ? Theme.accent : #63667f;
+                                spta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Api.position(i); }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
+                SectionTitle { text: @tr("UPDATES"); }
+                Card {
+                    VerticalLayout {
+                        HorizontalLayout {
+                            padding: 20px;
+                            spacing: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 38px;
+                                    height: 38px;
+                                    border-radius: 11px * Theme.round;
+                                    background: State.upd-state == 3 ? Theme.accent.with-alpha(0.18) : Theme.panel3;
+                                    Icon { d: Icons.startup; color: State.upd-state == 3 ? Theme.accent : Theme.text2; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: State.upd-state == 3 ? @tr("Easy Keys {} is available", State.upd-version)
+                                        : State.upd-state == 4 ? @tr("Downloading {}…", State.upd-version)
+                                        : State.upd-state == 1 ? @tr("Checking…")
+                                        : State.upd-state == 2 ? @tr("Easy Keys is up to date")
+                                        : "Easy Keys " + State.version;
+                                    color: Theme.text;
+                                    font-weight: 600;
+                                }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: State.upd-state == 3 ? @tr("Installing closes Easy Keys for a moment and starts the new version. Your data stays.")
+                                        : State.upd-state == 4 ? @tr("Easy Keys restarts when the new version is in place.")
+                                        : State.upd-state == 5 ? @tr("Couldn't reach GitHub: {}", State.upd-text)
+                                        : @tr("You're on version {}. New versions come from GitHub.", State.version);
+                                    color: State.upd-state == 5 ? Theme.danger : Theme.muted;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    if State.upd-state == 3: Btn { text: @tr("What's new"); clicked => { Api.upd-notes(); } }
+                                    if State.upd-state == 3 || State.upd-state == 4: Btn {
+                                        kind: 1;
+                                        text: State.upd-state == 4 ? @tr("Installing…") : @tr("Install update");
+                                        icon: Icons.check;
+                                        enabled: State.upd-state == 3;
+                                        clicked => { Api.upd-install(); }
+                                    }
+                                    if State.upd-state != 3 && State.upd-state != 4: Btn {
+                                        text: State.upd-state == 1 ? @tr("Checking…") : @tr("Check now");
+                                        icon: Icons.repeat;
+                                        enabled: State.upd-state != 1;
+                                        clicked => { Api.upd-check(); }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            height: 56px;
+                            spacing: 16px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Check for updates automatically (once a day)"); color: Theme.text2; vertical-alignment: center; horizontal-stretch: 1; }
+                            VerticalLayout { alignment: center; Toggle { on: State.upd-auto; toggled(v) => { Api.setting("AutoCheckUpdates", v); } } }
+                        }
+                    }
+                }
+                SectionTitle { text: @tr("DATA"); }
+                Card {
+                    height: 74px;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.folder; color: Theme.text2; } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Data folder"); color: Theme.text; font-weight: 600; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Profiles, macros and settings live in data.db, in the same format as before."); color: Theme.muted; font-size: 12px; }
+                        }
+                        VerticalLayout { alignment: center; Btn { text: @tr("Open"); icon: Icons.launch; clicked => { Api.open-data(); } } }
+                    }
+                }
+                Rectangle { height: 10px; }
+                Card {
+                    height: 74px;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.copy; color: Theme.text2; } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Backup and share"); color: Theme.text; font-weight: 600; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Save your profiles, macros and mouse buttons to a file, or add them from one."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; HorizontalLayout { spacing: 8px; Btn { text: @tr("Import…"); clicked => { Api.import-data(); } } Btn { text: @tr("Export…"); clicked => { Api.export-data(); } } } }
+                    }
+                }
+                Rectangle { height: 10px; }
+                Card {
+                    height: 74px;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.info; color: Theme.text2; } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Log"); color: Theme.text; font-weight: 600; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("What Easy Keys did and any errors. Send it along when you report a problem."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Btn { text: @tr("Open log"); icon: Icons.launch; clicked => { Api.open-log(); } } }
+                    }
+                }
         }
+        AboutColumn { width: 300px; }
     }
-    Text { text: "Copyright © 2022–2026 Ali Teleb"; color: Theme.muted; horizontal-alignment: center; }
 }
 
 export component ConfirmDialog inherits Dialog {
-    title: "Are you sure?";
+    title: @tr("Are you sure?");
     panel-width: 440px;
     close => { Api.confirm(false); }
     VerticalLayout {
         padding: 20px;
         padding-top: 6px;
         spacing: 18px;
-        Text { text: State.confirm-text; color: Theme.text2; wrap: word-wrap; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.confirm-text; color: Theme.text2; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 10px;
             alignment: end;
-            Btn { text: "Cancel"; clicked => { Api.confirm(false); } }
+            Btn { text: @tr("Cancel"); clicked => { Api.confirm(false); } }
             Btn { kind: 2; text: State.confirm-yes; clicked => { Api.confirm(true); } }
         }
     }

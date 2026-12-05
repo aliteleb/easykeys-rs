@@ -1,0 +1,196 @@
+//! The Tools page: the built-in tools (color picker, microphone) with their
+//! options and the shortcuts they're on.
+
+use super::{Api, GuideCard, Ui, truthy, with};
+use serde_json::{Value, json};
+
+/// Where the command `name` is bound: "System: Alt + `  ·  Desktop: Forward".
+fn uses(u: &Ui, name: &str) -> String {
+    let mut out = Vec::new();
+    for p in u.profiles() {
+        for c in p["Configurations"].as_array().into_iter().flatten() {
+            if c["Type"] != "KeysToKey" && c["Macro"].as_str() == Some(name) {
+                let keys = super::profiles::key_labels(c);
+                let profile = p["Name"].as_str().unwrap_or("");
+                let profile = if profile == "System" || profile == "Desktop" { crate::i18n::tr(profile) } else { profile.to_string() };
+                out.push(format!("{profile}: \u{200E}{}\u{200E}", keys.join(" + ")));
+            }
+        }
+    }
+    out.join("   ·   ")
+}
+
+fn history(u: &Ui) -> Vec<(u8, u8, u8)> {
+    u.doc["settings"]["PickerHistory"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| crate::picker::parse_hex(v.as_str()?))
+        .collect()
+}
+
+fn int(v: &Value, default: i64) -> i64 {
+    v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).unwrap_or(default)
+}
+
+pub fn render(u: &mut Ui) {
+    let st = u.doc["settings"].clone();
+    let fmt = int(&st["PickerFormat"], 0).clamp(0, 9) as usize;
+    let colors = history(u);
+    u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
+    u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
+    let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
+    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History"].iter().map(|n| uses(u, n).into()).collect();
+    u.lists.tool_uses.set(all);
+    let s = u.st();
+    s.set_pk_format(fmt as i32);
+    s.set_pk_zoom(int(&st["PickerZoom"], 3).clamp(0, 6) as i32);
+    s.set_pk_avg(int(&st["PickerAvg"], 0).clamp(0, 4) as i32);
+    s.set_pk_notify(st["PickerNotify"].is_null() || truthy(&st["PickerNotify"]));
+    s.set_tool_mic_uses(mic.into());
+    s.set_awake_on(crate::tools::awake());
+    s.set_guide_system(st["GuideSystem"].is_null() || truthy(&st["GuideSystem"]));
+    s.set_awake_display(st["AwakeDisplay"].is_null() || truthy(&st["AwakeDisplay"]));
+    s.set_tool_pick_uses(pick.into());
+    s.set_clip_on(st["ClipOn"].is_null() || truthy(&st["ClipOn"]));
+    s.set_clip_images(st["ClipImages"].is_null() || truthy(&st["ClipImages"]));
+    s.set_clip_max(int(&st["ClipMax"], 2).clamp(0, 4) as i32);
+    s.set_clip_count(crate::clips::count() as i32);
+    s.set_topmost_border(st["TopMostBorder"].is_null() || truthy(&st["TopMostBorder"]));
+    super::settings::render(u);
+}
+
+pub fn wire(api: &Api) {
+    api.on_tool_run(|name| {
+        match name.as_str() {
+            "Pick Color" => crate::picker::open(),
+            "Mute Mic" => {
+                let muted = crate::mic::toggle_mute();
+                crate::events::emit(crate::events::Event::MicMuted(muted));
+            }
+            "Shortcut Guide" => crate::overlay::guide(true, Some(5000)),
+            "Clear Clipboard History" => {
+                crate::clips::clear();
+                with(|u| {
+                    u.toast(&crate::i18n::tr("Clipboard history cleared"), 0);
+                    render(u);
+                });
+            }
+            other => {
+                if let Some((step, _)) = crate::tools::TOOLS.iter().find(|(_, n)| *n == other) {
+                    crate::tools::run(step, "");
+                }
+            }
+        }
+    });
+    // A shortcut for it in System, so it works everywhere.
+    api.on_tool_bind(|name| {
+        let name = name.to_string();
+        with(move |u| {
+            u.arg = "System".into();
+            super::profiles::open_binding(u, None, None);
+            super::profiles::set_target(u, &name);
+        })
+    });
+    api.on_pk_set(|key, v| {
+        let (key, value) = match key.as_str() {
+            "format" => ("PickerFormat", json!(v)),
+            "zoom" => ("PickerZoom", json!(v)),
+            "avg" => ("PickerAvg", json!(v)),
+            "guide-system" => ("GuideSystem", json!(v != 0)),
+            "clip-on" => ("ClipOn", json!(v != 0)),
+            "clip-images" => ("ClipImages", json!(v != 0)),
+            "clip-max" => ("ClipMax", json!(v)),
+            "topmost-border" => ("TopMostBorder", json!(v != 0)),
+            "awake-display" => ("AwakeDisplay", json!(v != 0)),
+            _ => ("PickerNotify", json!(v != 0)),
+        };
+        with(move |u| super::settings::set(u, key.into(), value));
+    });
+    api.on_pk_copy(|i| {
+        with(move |u| {
+            let fmt = int(&u.doc["settings"]["PickerFormat"], 0).clamp(0, 9) as usize;
+            if let Some(c) = history(u).get(i as usize) {
+                let text = crate::picker::format(fmt, *c);
+                crate::picker::copy_text(&text);
+                u.toast(&crate::trf!("Copied {}", text), 0);
+            }
+        })
+    });
+    api.on_guide_search(|_| with(render_guide));
+    api.on_guide_open(|name| {
+        let name = name.to_string();
+        with(move |u| u.go("profile", &name))
+    });
+    api.on_pk_clear(|| with(|u| super::settings::set(u, "PickerHistory".into(), json!([]))));
+}
+
+/// The Shortcut guide page: every profile's shortcuts, System first, in two
+/// columns of about the same height.
+pub fn render_guide(u: &mut Ui) {
+    let q = u.st().get_guide_query().trim().to_lowercase();
+    let mut profiles = u.profiles();
+    profiles.sort_by_key(|p| match p["Name"].as_str() {
+        Some("System") => 0,
+        Some("Desktop") => 1,
+        _ => 2,
+    });
+    let active = crate::engine::engine().active_profile();
+    let mut cards = Vec::new();
+    let mut total = 0;
+    u.lit.clear();
+    for p in &profiles {
+        let name = p["Name"].as_str().unwrap_or("");
+        let shown = if name == "System" || name == "Desktop" { crate::i18n::tr(name) } else { name.to_string() };
+        let confs = p["Configurations"].as_array().cloned().unwrap_or_default();
+        let rows: Vec<_> = confs
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                if q.is_empty() || shown.to_lowercase().contains(&q) {
+                    return true;
+                }
+                let mut text = super::profiles::key_labels(c);
+                text.push(c["Macro"].as_str().unwrap_or("").to_string());
+                text.push(crate::ui::keys::label(c["ToKey"]["Device"].as_str().unwrap_or(""), &match &c["ToKey"]["Key"] {
+                    Value::String(s) => s.clone(),
+                    o => o.to_string(),
+                }, true));
+                text.join(" ").to_lowercase().contains(&q)
+            })
+            .map(|(i, c)| super::profiles::binding_row(u, c, i as i32))
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        total += rows.len();
+        let mut row = u.profile_row(p);
+        row.active = name == active;
+        let count = rows.len() as i32;
+        let keys: Vec<_> = rows.iter().map(|r| (super::profiles::from_keys(&confs[r.idx as usize]), super::profiles::is_double(&confs[r.idx as usize]))).collect();
+        let model = std::rc::Rc::new(slint::VecModel::from(rows));
+        for (i, (k, d)) in keys.into_iter().enumerate() {
+            u.lit.add(model.clone(), i, k, d, row.active);
+        }
+        cards.push(GuideCard { p: row, count, rows: slint::ModelRc::from(model) });
+    }
+    // Fill the shorter column each time.
+    let (mut a, mut b, mut ha, mut hb) = (Vec::new(), Vec::new(), 0, 0);
+    for c in cards {
+        let h = c.count + 2;
+        if ha <= hb {
+            ha += h;
+            a.push(c);
+        } else {
+            hb += h;
+            b.push(c);
+        }
+    }
+    u.lists.guide_a.set(a);
+    u.lists.guide_b.set(b);
+    let s = u.st();
+    s.set_guide_total(total as i32);
+    s.set_tool_uses_guide(uses(u, "Shortcut Guide").into());
+    s.set_guide_system(u.doc["settings"]["GuideSystem"].is_null() || truthy(&u.doc["settings"]["GuideSystem"]));
+    super::lit::show(u, false);
+}

@@ -1,0 +1,2041 @@
+# Arabic translation of Easy Keys.
+# Used by the .slint files (@tr) and by Rust (crate::i18n::tr).
+# Check with: python scripts/check_tr.py
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+
+msgid "\"{}\" is a normal mouse button's name. Pick another."
+msgstr "‏\"{}\" اسم زر ماوس عادي. اختر اسمًا آخر."
+
+msgid "\"{}\" is reserved."
+msgstr "‏الاسم \"{}\" محجوز."
+
+msgid "1 learned button"
+msgstr "‏زر واحد مُعلَّم"
+
+msgid "A badge on screen while Easy Keys is paused."
+msgstr "‏شارة على الشاشة أثناء إيقاف Easy Keys مؤقتًا."
+
+msgid "A button named \"{}\" already exists."
+msgstr "‏يوجد زر باسم \"{}\" بالفعل."
+
+msgid "A button pressed while holding"
+msgstr "‏زر يُضغط أثناء الإمساك"
+
+msgid "A key can't be bound to itself."
+msgstr "‏لا يمكن ربط مفتاح بنفسه."
+
+msgid "A macro named \"{}\" already exists."
+msgstr "‏يوجد ماكرو باسم \"{}\" بالفعل."
+
+msgid "A profile named \"{}\" already exists."
+msgstr "‏يوجد ملف تعريف باسم \"{}\" بالفعل."
+
+msgid "A short notice when the microphone is muted or unmuted."
+msgstr "‏تنبيه قصير عند كتم الميكروفون أو إلغاء كتمه."
+
+msgid "A small badge on screen that shows when the microphone is muted, with a glow while you talk."
+msgstr "‏شارة صغيرة على الشاشة تظهر عند كتم الميكروفون، مع توهج أثناء حديثك."
+
+msgid "A thin glow around the screen edges that follows your voice."
+msgstr "‏توهج خفيف حول حواف الشاشة يتبع صوتك."
+
+msgid "About"
+msgstr "‏حول"
+
+msgid "Active"
+msgstr "‏نشط"
+
+msgid "Add a desktop shortcut"
+msgstr "‏إضافة اختصار على سطح المكتب"
+
+msgid "Add a key"
+msgstr "‏إضافة مفتاح"
+
+msgid "Add a virtual desktop"
+msgstr "‏إضافة سطح مكتب افتراضي"
+
+msgid "Add binding"
+msgstr "‏إضافة اختصار"
+
+msgid "Add step"
+msgstr "‏إضافة خطوة"
+
+msgid "Add {} profiles, {} macros and {} mouse buttons from this file? Ones with the same name are replaced. A copy of your current data is kept (data.db.before-import)."
+msgstr "‏إضافة {} ملف تعريف و{} ماكرو و{} زر ماوس من هذا الملف؟ العناصر التي تحمل الاسم نفسه ستُستبدل. ستُحفظ نسخة من بياناتك الحالية (data.db.before-import)."
+
+msgid "Adding it to the Start menu"
+msgstr "‏إضافته إلى قائمة ابدأ"
+
+msgid "Advanced"
+msgstr "‏متقدم"
+
+msgid "All files (*.*)"
+msgstr "‏كل الملفات (*.*)"
+
+msgid "Already learned"
+msgstr "‏مُعلَّم من قبل"
+
+msgid "Also delete my profiles, macros and settings"
+msgstr "‏احذف أيضًا ملفات التعريف والماكرو والإعدادات"
+
+msgid "Always off on this mouse: the button only does what you bind it to."
+msgstr "‏معطّلة دائمًا في هذا الماوس: الزر ينفّذ فقط ما تربطه به."
+
+msgid "Always on, under every profile"
+msgstr "‏يعمل دائمًا، تحت كل ملفات التعريف"
+
+msgid "App profiles"
+msgstr "‏ملفات تعريف التطبيقات"
+
+msgid "APPEARANCE"
+msgstr "‏المظهر"
+
+msgid "Apply"
+msgstr "‏تطبيق"
+
+msgid "Apps"
+msgstr "‏التطبيقات"
+
+msgid "Are you sure?"
+msgstr "‏هل أنت متأكد؟"
+
+msgid "arguments"
+msgstr "‏الوسائط"
+
+msgid "Audio"
+msgstr "‏الصوت"
+
+msgid "Back"
+msgstr "‏للخلف"
+
+msgid "Back to the previous track"
+msgstr "‏العودة إلى المقطع السابق"
+
+msgid "Backup and share"
+msgstr "‏نسخ احتياطي ومشاركة"
+
+msgid "bad address {}"
+msgstr "‏عنوان غير صالح {}"
+
+msgid "Binding added"
+msgstr "‏أُضيف الاختصار"
+
+msgid "Binding removed"
+msgstr "‏حُذف الاختصار"
+
+msgid "Binding updated"
+msgstr "‏حُدّث الاختصار"
+
+msgid "BINDINGS"
+msgstr "‏الاختصارات"
+
+msgid "Bindings"
+msgstr "‏الاختصارات"
+
+msgid "Bottom Center"
+msgstr "‏أسفل الوسط"
+
+msgid "Bottom Left"
+msgstr "‏أسفل اليسار"
+
+msgid "Bottom Right"
+msgstr "‏أسفل اليمين"
+
+msgid "Breathing"
+msgstr "‏تنفّس"
+
+msgid "Breathing · medium"
+msgstr "‏تنفّس · متوسط"
+
+msgid "Breathing · slow"
+msgstr "‏تنفّس · بطيء"
+
+msgid "Browse"
+msgstr "‏استعراض"
+
+msgid "Browser"
+msgstr "‏المتصفح"
+
+msgid "Browse…"
+msgstr "‏استعراض…"
+
+msgid "Built-in"
+msgstr "‏مدمج"
+
+msgid "BUILT-IN"
+msgstr "‏مدمجة"
+
+msgid "Built-in command"
+msgstr "‏أمر مدمج"
+
+msgid "Built-in command · can't be edited"
+msgstr "‏أمر مدمج · لا يمكن تعديله"
+
+msgid "Built-in macros can't be deleted."
+msgstr "‏لا يمكن حذف الماكرو المدمج."
+
+msgid "Built-in profiles can't be deleted."
+msgstr "‏لا يمكن حذف ملفات التعريف المدمجة."
+
+msgid "Built-in profiles can't be renamed."
+msgstr "‏لا يمكن إعادة تسمية ملفات التعريف المدمجة."
+
+msgid "Button found"
+msgstr "‏تم العثور على الزر"
+
+msgid "Button removed"
+msgstr "‏حُذف الزر"
+
+msgid "Button renamed"
+msgstr "‏أُعيدت تسمية الزر"
+
+msgid "Button saved"
+msgstr "‏حُفظ الزر"
+
+msgid "Button {}"
+msgstr "‏الزر {}"
+
+msgid "by"
+msgstr "‏بمقدار"
+
+msgid "By app"
+msgstr "‏حسب التطبيق"
+
+msgid "By window title"
+msgstr "‏حسب عنوان النافذة"
+
+msgid "Cancel"
+msgstr "‏إلغاء"
+
+msgid "Change"
+msgstr "‏تغيير"
+
+msgid "Change binding"
+msgstr "‏تغيير الاختصار"
+
+msgid "Changes apply right away."
+msgstr "‏تُطبَّق التغييرات فورًا."
+
+msgid "Check for updates automatically (once a day)"
+msgstr "‏البحث عن التحديثات تلقائيًا (مرة يوميًا)"
+
+msgid "Check now"
+msgstr "‏تحقق الآن"
+
+msgid "Checking…"
+msgstr "‏جارٍ التحقق…"
+
+msgid "Choose a file"
+msgstr "‏اختيار ملف"
+
+msgid "Choose an app"
+msgstr "‏اختر تطبيقًا"
+
+msgid "Choose an app first."
+msgstr "‏اختر تطبيقًا أولًا."
+
+msgid "choose what it does"
+msgstr "‏اختر ما ينفّذه"
+
+msgid "Click again"
+msgstr "‏انقر مرة أخرى"
+
+msgid "Click or drag a button"
+msgstr "‏انقر زرًا أو اسحبه"
+
+msgid "Click the tray icon"
+msgstr "‏انقر أيقونة شريط المهام"
+
+msgid "Click to bind"
+msgstr "‏انقر لتعيين اختصار"
+
+msgid "Click to mute"
+msgstr "‏انقر لكتم الصوت"
+
+msgid "Click to unmute"
+msgstr "‏انقر لإلغاء الكتم"
+
+msgid "Clicks while held"
+msgstr "‏ينقر طوال الضغط المستمر"
+
+msgid "Close"
+msgstr "‏إغلاق"
+
+msgid "Close this virtual desktop"
+msgstr "‏إغلاق سطح المكتب الافتراضي هذا"
+
+msgid "Closing Easy Keys"
+msgstr "‏جارٍ إغلاق Easy Keys"
+
+msgid "Color"
+msgstr "‏اللون"
+
+msgid "Command"
+msgstr "‏أمر"
+
+msgid "Command for {}"
+msgstr "‏أمر خاص بـ {}"
+
+msgid "Commands"
+msgstr "‏الأوامر"
+
+msgid "Connecting"
+msgstr "‏الاتصال"
+
+msgid "Context menu"
+msgstr "‏القائمة المختصرة"
+
+msgid "Continue"
+msgstr "‏متابعة"
+
+msgid "control {}"
+msgstr "‏عنصر التحكم {}"
+
+msgid "Copied 1 line"
+msgstr "‏تم نسخ سطر واحد"
+
+msgid "Copied {} lines"
+msgstr "‏تم نسخ {} أسطر"
+
+msgid "Copying Easy Keys"
+msgstr "‏جارٍ نسخ Easy Keys"
+
+msgid "Copyright © 2022–2026 Ali Teleb"
+msgstr "‏حقوق النشر © 2022–2026 Ali Teleb"
+
+msgid "Couldn't check for updates: {}"
+msgstr "‏تعذّر البحث عن تحديثات: {}"
+
+msgid "Couldn't copy Easy Keys into place: {}"
+msgstr "‏تعذّر نسخ Easy Keys إلى مكانه: {}"
+
+msgid "Couldn't reach GitHub: {}"
+msgstr "‏تعذّر الوصول إلى GitHub: {}"
+
+msgid "Couldn't remove Easy Keys"
+msgstr "‏تعذّرت إزالة Easy Keys"
+
+msgid "Create"
+msgstr "‏إنشاء"
+
+msgid "Cycle"
+msgstr "‏دوران"
+
+msgid "Cycle through apps"
+msgstr "‏التنقل بين التطبيقات"
+
+msgid "Cycle · fast"
+msgstr "‏دوران · سريع"
+
+msgid "Cycle · fastest"
+msgstr "‏دوران · الأسرع"
+
+msgid "DATA"
+msgstr "‏البيانات"
+
+msgid "Data folder"
+msgstr "‏مجلد البيانات"
+
+msgid "Delay"
+msgstr "‏تأخير"
+
+msgid "Delete"
+msgstr "‏حذف"
+
+msgid "Delete {} steps"
+msgstr "‏حذف {} خطوات"
+
+msgid "Desktops"
+msgstr "‏أسطح المكتب"
+
+msgid "Details"
+msgstr "‏التفاصيل"
+
+msgid "Detect by"
+msgstr "‏التعرّف حسب"
+
+msgid "Device report · byte {}"
+msgstr "‏تقرير الجهاز · البايت {}"
+
+msgid "DEVICES"
+msgstr "‏الأجهزة"
+
+msgid "Display mode for a second screen"
+msgstr "‏وضع العرض لشاشة ثانية"
+
+msgid "Does"
+msgstr "‏ينفّذ"
+
+msgid "Done"
+msgstr "‏تم"
+
+msgid "down"
+msgstr "‏ضغط"
+
+msgid "Down / Up"
+msgstr "‏ضغط / رفع"
+
+msgid "Downloading"
+msgstr "‏التنزيل"
+
+msgid "Downloading {}…"
+msgstr "‏جارٍ تنزيل {}…"
+
+msgid "DPI set to {}"
+msgstr "‏ضُبطت DPI على {}"
+
+msgid "DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile."
+msgstr "‏DPI والإضاءة والأزرار الإضافية في أجهزة الماوس المدعومة. يمكن ربط الأزرار المُعلَّمة في أي ملف تعريف."
+
+msgid "Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them."
+msgstr "‏اسحب شارتي الميكروفون والإيقاف المؤقت إلى أي مكان على الشاشة. عند الإيقاف تمر النقرات عبرهما."
+
+msgid "e.g. Copy and paste"
+msgstr "‏مثلًا: نسخ ولصق"
+
+msgid "Each app can have its own keys. The last matching profile wins."
+msgstr "‏لكل تطبيق مفاتيحه الخاصة. يُطبَّق آخر ملف تعريف مطابق."
+
+msgid "Easy Keys - [{}] (paused)"
+msgstr "‏Easy Keys - [{}] (متوقف مؤقتًا)"
+
+msgid "Easy Keys backup (*.json)"
+msgstr "‏نسخة احتياطية من Easy Keys (*.json)"
+
+msgid "Easy Keys can't create this folder. Pick another one."
+msgstr "‏لا يستطيع Easy Keys إنشاء هذا المجلد. اختر مجلدًا آخر."
+
+msgid "Easy Keys closed because of an error last time. Details are in the log (Settings › Open log)."
+msgstr "‏أُغلق Easy Keys بسبب خطأ في المرة السابقة. التفاصيل في السجل (الإعدادات › فتح السجل)."
+
+msgid "Easy Keys enabled"
+msgstr "‏تفعيل Easy Keys"
+
+msgid "Easy Keys is ready"
+msgstr "‏Easy Keys جاهز"
+
+msgid "Easy Keys is removed"
+msgstr "‏تمت إزالة Easy Keys"
+
+msgid "Easy Keys is still running. Close it from the tray icon, then try again."
+msgstr "‏لا يزال Easy Keys يعمل. أغلقه من أيقونة شريط المهام ثم حاول مجددًا."
+
+msgid "Easy Keys is up to date"
+msgstr "‏Easy Keys محدَّث"
+
+msgid "Easy Keys keeps its settings next to itself, so it needs a folder you can write to."
+msgstr "‏يحفظ Easy Keys إعداداته بجواره، لذا يحتاج إلى مجلد تملك صلاحية الكتابة فيه."
+
+msgid "Easy Keys restarts when the new version is in place."
+msgstr "‏سيُعاد تشغيل Easy Keys عند تثبيت الإصدار الجديد."
+
+msgid "Easy Keys Setup"
+msgstr "‏إعداد Easy Keys"
+
+msgid "Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time."
+msgstr "‏سيتوقف Easy Keys ويُزال من هذا الجهاز. يمكن الاحتفاظ بملفات التعريف والماكرو للمرة القادمة."
+
+msgid "Easy Keys {}"
+msgstr "‏Easy Keys {}"
+
+msgid "Easy Keys {} is available"
+msgstr "‏Easy Keys {} متاح"
+
+msgid "Easy Keys {} is out. Install it from Settings."
+msgstr "‏صدر Easy Keys {}. ثبّته من الإعدادات."
+
+msgid "Edit this profile"
+msgstr "‏تعديل ملف التعريف هذا"
+
+msgid "Editing"
+msgstr "‏التحرير"
+
+msgid "exact"
+msgstr "‏محدد"
+
+msgid "Exact window title"
+msgstr "‏عنوان النافذة بالضبط"
+
+msgid "Exit"
+msgstr "‏خروج"
+
+msgid "Export…"
+msgstr "‏تصدير…"
+
+msgid "EXTRA BUTTONS"
+msgstr "‏أزرار إضافية"
+
+msgid "Find a profile or macro"
+msgstr "‏ابحث عن ملف تعريف أو ماكرو"
+
+msgid "Follow the app in front"
+msgstr "‏اتّباع التطبيق في الواجهة"
+
+msgid "FOR {}"
+msgstr "‏لـ {}"
+
+msgid "Forward"
+msgstr "‏للأمام"
+
+msgid "FUNCTION"
+msgstr "‏مفاتيح الوظائف"
+
+msgid "GENERAL"
+msgstr "‏عام"
+
+msgid "General"
+msgstr "‏عام"
+
+msgid "GitHub answered {}"
+msgstr "‏ردّ GitHub بـ {}"
+
+msgid "GitHub's answer couldn't be read"
+msgstr "‏تعذّرت قراءة رد GitHub"
+
+msgid "Give the button a name."
+msgstr "‏أعطِ الزر اسمًا."
+
+msgid "Go back"
+msgstr "‏رجوع"
+
+msgid "Go forward"
+msgstr "‏تقدّم"
+
+msgid "Go to the desktop on the left"
+msgstr "‏الانتقال إلى سطح المكتب الأيسر"
+
+msgid "Go to the desktop on the right"
+msgstr "‏الانتقال إلى سطح المكتب الأيمن"
+
+msgid "Grid"
+msgstr "‏شبكة"
+
+msgid "Hold keys together for a combination (up to 4). Release to finish. Other apps don't see your keys while recording."
+msgstr "‏اضغط المفاتيح معًا لتكوين تركيبة (حتى 4). اتركها للإنهاء. لا ترى التطبيقات الأخرى مفاتيحك أثناء التسجيل."
+
+msgid "Hold to open the app switcher, scroll to pick, let go to switch"
+msgstr "‏اضغط باستمرار لفتح مبدّل التطبيقات، ومرّر العجلة للاختيار، ثم اترك للتبديل"
+
+msgid "Holds the left button while this is held"
+msgstr "‏يُبقي الزر الأيسر مضغوطًا ما دام هذا مضغوطًا"
+
+msgid "Home"
+msgstr "‏الرئيسية"
+
+msgid "How it runs"
+msgstr "‏طريقة التشغيل"
+
+msgid "Import"
+msgstr "‏استيراد"
+
+msgid "Imported"
+msgstr "‏تم الاستيراد"
+
+msgid "Import…"
+msgstr "‏استيراد…"
+
+msgid "In use"
+msgstr "‏قيد الاستخدام"
+
+msgid "Indicator position"
+msgstr "‏موضع المؤشر"
+
+msgid "INDICATORS"
+msgstr "‏المؤشرات"
+
+msgid "Insert pauses anywhere"
+msgstr "‏Insert يوقف مؤقتًا من أي مكان"
+
+msgid "Install"
+msgstr "‏تثبيت"
+
+msgid "Install an older version?"
+msgstr "‏تثبيت إصدار أقدم؟"
+
+msgid "Install anyway"
+msgstr "‏التثبيت على أي حال"
+
+msgid "Install Easy Keys"
+msgstr "‏تثبيت Easy Keys"
+
+msgid "Install update"
+msgstr "‏تثبيت التحديث"
+
+msgid "Installing closes Easy Keys for a moment and starts the new version. Your data stays."
+msgstr "‏التثبيت يغلق Easy Keys للحظة ثم يشغّل الإصدار الجديد. بياناتك تبقى كما هي."
+
+msgid "Installing Easy Keys…"
+msgstr "‏جارٍ تثبيت Easy Keys…"
+
+msgid "Installing…"
+msgstr "‏جارٍ التثبيت…"
+
+msgid "Installs in {}"
+msgstr "‏يُثبَّت في {}"
+
+msgid "It keeps its own job, and your binding runs too"
+msgstr "‏يحتفظ بوظيفته الأصلية، ويعمل اختصارك أيضًا"
+
+msgid "It's in the Start menu, and it waits in the tray next to the clock."
+msgstr "‏تجده في قائمة ابدأ، ويعمل في شريط المهام بجوار الساعة."
+
+msgid "Its own job is off: it only does what you bind"
+msgstr "‏وظيفته الأصلية متوقفة: ينفّذ فقط ما تربطه به"
+
+msgid "Keep Easy Keys"
+msgstr "‏الإبقاء على Easy Keys"
+
+msgid "keeps own job"
+msgstr "‏يحتفظ بوظيفته"
+
+msgid "Keeps repeating the steps for as long as you hold the key."
+msgstr "‏يكرر الخطوات طالما تضغط على المفتاح."
+
+msgid "Keeps the microphone muted or unmuted the way you set it, even if another app changes it."
+msgstr "‏يُبقي الميكروفون مكتومًا أو مفتوحًا كما ضبطته، حتى لو غيّره تطبيق آخر."
+
+msgid "Key"
+msgstr "‏مفتاح"
+
+msgid "LANGUAGE"
+msgstr "‏اللغة"
+
+msgid "LEARN A BUTTON"
+msgstr "‏تعليم زر"
+
+msgid "LEARNED BUTTONS"
+msgstr "‏الأزرار المُعلَّمة"
+
+msgid "Leave"
+msgstr "‏مغادرة"
+
+msgid "Leave without saving your changes?"
+msgstr "‏المغادرة دون حفظ التغييرات؟"
+
+msgid "Left click"
+msgstr "‏نقرة يسرى"
+
+msgid "LETTERS"
+msgstr "‏الحروف"
+
+msgid "Lighting"
+msgstr "‏الإضاءة"
+
+msgid "Lighting changed"
+msgstr "‏تغيّرت الإضاءة"
+
+msgid "List"
+msgstr "‏قائمة"
+
+msgid "Listen again"
+msgstr "‏استمع مجددًا"
+
+msgid "Lock the computer"
+msgstr "‏قفل الكمبيوتر"
+
+msgid "Lock the microphone state"
+msgstr "‏تثبيت حالة الميكروفون"
+
+msgid "Log"
+msgstr "‏السجل"
+
+msgid "Logitech button"
+msgstr "‏زر Logitech"
+
+msgid "Looking for mice…"
+msgstr "‏جارٍ البحث عن أجهزة الماوس…"
+
+msgid "Looking for open apps…"
+msgstr "‏جارٍ البحث عن التطبيقات المفتوحة…"
+
+msgid "Lower the volume"
+msgstr "‏خفض مستوى الصوت"
+
+msgid "Macro"
+msgstr "‏ماكرو"
+
+msgid "Macro created"
+msgstr "‏تم إنشاء الماكرو"
+
+msgid "Macro deleted"
+msgstr "‏تم حذف الماكرو"
+
+msgid "Macro duplicated"
+msgstr "‏تم تكرار الماكرو"
+
+msgid "Macro saved"
+msgstr "‏تم حفظ الماكرو"
+
+msgid "Macros"
+msgstr "‏الماكرو"
+
+msgid "Manage"
+msgstr "‏إدارة"
+
+msgid "Maximize the window in front"
+msgstr "‏تكبير النافذة الحالية"
+
+msgid "MEDIA & BROWSER"
+msgstr "‏الوسائط والمتصفح"
+
+msgid "Mic light on the motherboard"
+msgstr "‏إضاءة الميكروفون على اللوحة الأم"
+
+msgid "Microphone"
+msgstr "‏الميكروفون"
+
+msgid "MICROPHONE"
+msgstr "‏الميكروفون"
+
+msgid "Microphone indicator"
+msgstr "‏مؤشر الميكروفون"
+
+msgid "Middle click"
+msgstr "‏نقرة وسطى"
+
+msgid "Middle Left"
+msgstr "‏منتصف اليسار"
+
+msgid "Middle Right"
+msgstr "‏منتصف اليمين"
+
+msgid "Minimize every window"
+msgstr "‏تصغير كل النوافذ"
+
+msgid "Minimize the window in front"
+msgstr "‏تصغير النافذة الحالية"
+
+msgid "missing"
+msgstr "‏مفقود"
+
+msgid "MODIFIERS"
+msgstr "‏مفاتيح التعديل"
+
+msgid "Mouse"
+msgstr "‏الماوس"
+
+msgid "MOUSE"
+msgstr "‏الماوس"
+
+msgid "Mouse buttons"
+msgstr "‏أزرار الماوس"
+
+msgid "Move back"
+msgstr "‏نقل للخلف"
+
+msgid "Move badges with the mouse"
+msgstr "‏تحريك الشارات بالماوس"
+
+msgid "Move down"
+msgstr "‏نقل لأسفل"
+
+msgid "Move mouse"
+msgstr "‏تحريك الماوس"
+
+msgid "Move next"
+msgstr "‏نقل للأمام"
+
+msgid "Move up"
+msgstr "‏نقل لأعلى"
+
+msgid "Move window to the other screen"
+msgstr "‏نقل النافذة إلى الشاشة الأخرى"
+
+msgid "ms"
+msgstr "‏مللي ث"
+
+msgid "Mute mic"
+msgstr "‏كتم الميكروفون"
+
+msgid "Mute microphone"
+msgstr "‏كتم الميكروفون"
+
+msgid "Mute notification"
+msgstr "‏إشعار الكتم"
+
+msgid "Mute or unmute the speakers"
+msgstr "‏كتم السماعات أو إلغاء كتمها"
+
+msgid "Muted"
+msgstr "‏مكتوم"
+
+msgid "Mutes the system microphone."
+msgstr "‏يكتم ميكروفون النظام."
+
+msgid "Name"
+msgstr "‏الاسم"
+
+msgid "Name it, e.g. G7 or Sniper"
+msgstr "‏سمِّه، مثلًا G7 أو Sniper"
+
+msgid "NAVIGATION & EDITING"
+msgstr "‏التنقل والتحرير"
+
+msgid "Needed for keys to work while an app that runs as administrator is in front."
+msgstr "‏مطلوب لكي تعمل المفاتيح عندما يكون في المقدمة تطبيق يعمل كمسؤول."
+
+msgid "New binding"
+msgstr "‏اختصار جديد"
+
+msgid "New command for {}"
+msgstr "‏أمر جديد لـ {}"
+
+msgid "New command for {}…"
+msgstr "‏أمر جديد لـ {}…"
+
+msgid "New macro"
+msgstr "‏ماكرو جديد"
+
+msgid "New macro…"
+msgstr "‏ماكرو جديد…"
+
+msgid "New profile"
+msgstr "‏ملف تعريف جديد"
+
+msgid "new steps go here"
+msgstr "‏الخطوات الجديدة تُضاف هنا"
+
+msgid "Next keyboard language"
+msgstr "‏لغة لوحة المفاتيح التالية"
+
+msgid "No app"
+msgstr "‏لا يوجد تطبيق"
+
+msgid "No binding matches “{}”."
+msgstr "‏لا يوجد اختصار يطابق “{}”."
+
+msgid "No bindings yet. Add one, or click a mouse button on the right."
+msgstr "‏لا توجد اختصارات بعد. أضف واحدًا، أو انقر زر ماوس على اليمين."
+
+msgid "No button was pressed. Start again when you're ready."
+msgstr "‏لم يُضغط أي زر. ابدأ من جديد عندما تكون مستعدًا."
+
+msgid "No DPI given."
+msgstr "‏لم تُحدَّد قيمة DPI."
+
+msgid "No DPI or lighting control for this mouse. Its extra buttons can still be learned below."
+msgstr "‏لا يوجد تحكم في DPI أو الإضاءة لهذا الماوس. لا يزال بإمكانك تعليم أزراره الإضافية بالأسفل."
+
+msgid "No file given."
+msgstr "‏لم يُحدَّد ملف."
+
+msgid "No learned buttons yet."
+msgstr "‏لا توجد أزرار مُعلَّمة بعد."
+
+msgid "No macros match."
+msgstr "‏لا يوجد ماكرو مطابق."
+
+msgid "No macros yet. Create one to automate key sequences."
+msgstr "‏لا يوجد ماكرو بعد. أنشئ واحدًا لأتمتة تسلسلات المفاتيح."
+
+msgid "No mice found."
+msgstr "‏لم يُعثر على أي ماوس."
+
+msgid "No mode given."
+msgstr "‏لم يُحدَّد وضع."
+
+msgid "No open apps found"
+msgstr "‏لا توجد تطبيقات مفتوحة"
+
+msgid "No steps"
+msgstr "‏لا توجد خطوات"
+
+msgid "No steps."
+msgstr "‏لا توجد خطوات."
+
+msgid "No such macro."
+msgstr "‏هذا الماكرو غير موجود."
+
+msgid "No such profile."
+msgstr "‏ملف التعريف هذا غير موجود."
+
+msgid "Nothing matches"
+msgstr "‏لا توجد نتائج"
+
+msgid "Nothing recorded"
+msgstr "‏لم يُسجَّل شيء"
+
+msgid "NUMBERS"
+msgstr "‏الأرقام"
+
+msgid "NUMPAD"
+msgstr "‏لوحة الأرقام"
+
+msgid "Off"
+msgstr "‏إيقاف"
+
+msgid "On"
+msgstr "‏يعمل"
+
+msgid "ON PRESS"
+msgstr "‏عند الضغط"
+
+msgid "ON RELEASE"
+msgstr "‏عند الإفلات"
+
+msgid "Once"
+msgstr "‏مرة واحدة"
+
+msgid "One press starts repeating the steps, the next press stops them."
+msgstr "‏ضغطة تبدأ تكرار الخطوات، والضغطة التالية توقفها."
+
+msgid "One wheel notch down"
+msgstr "‏درجة واحدة من العجلة لأسفل"
+
+msgid "One wheel notch up"
+msgstr "‏درجة واحدة من العجلة لأعلى"
+
+msgid "Only in"
+msgstr "‏فقط في"
+
+msgid "Only in an app…"
+msgstr "‏فقط في تطبيق…"
+
+msgid "Only the “On press” steps are kept for this type."
+msgstr "‏مع هذا النوع تُحفظ خطوات «عند الضغط» فقط."
+
+msgid "Open"
+msgstr "‏فتح"
+
+msgid "Open app"
+msgstr "‏فتح تطبيق"
+
+msgid "Open apps"
+msgstr "‏التطبيقات المفتوحة"
+
+msgid "Open Bluetooth settings"
+msgstr "‏فتح إعدادات Bluetooth"
+
+msgid "Open Calculator"
+msgstr "‏فتح الآلة الحاسبة"
+
+msgid "Open clipboard history"
+msgstr "‏فتح سجل الحافظة"
+
+msgid "Open Command Prompt"
+msgstr "‏فتح موجه الأوامر"
+
+msgid "Open Control Panel"
+msgstr "‏فتح لوحة التحكم"
+
+msgid "Open display settings"
+msgstr "‏فتح إعدادات العرض"
+
+msgid "Open Easy Keys"
+msgstr "‏فتح Easy Keys"
+
+msgid "Open emoji and symbols"
+msgstr "‏فتح الرموز التعبيرية والرموز"
+
+msgid "Open File Explorer"
+msgstr "‏فتح مستكشف الملفات"
+
+msgid "Open links in a new tab"
+msgstr "‏فتح الروابط في علامة تبويب جديدة"
+
+msgid "Open log"
+msgstr "‏فتح السجل"
+
+msgid "Open Notepad"
+msgstr "‏فتح المفكرة"
+
+msgid "Open notifications and calendar"
+msgstr "‏فتح الإشعارات والتقويم"
+
+msgid "Open Paint"
+msgstr "‏فتح الرسام"
+
+msgid "Open PowerShell"
+msgstr "‏فتح PowerShell"
+
+msgid "Open Settings"
+msgstr "‏فتح الإعدادات"
+
+msgid "Open sound settings"
+msgstr "‏فتح إعدادات الصوت"
+
+msgid "Open Task Manager"
+msgstr "‏فتح إدارة المهام"
+
+msgid "Open task view"
+msgstr "‏فتح عرض المهام"
+
+msgid "Open the Run box"
+msgstr "‏فتح مربع التشغيل"
+
+msgid "Open the Start menu"
+msgstr "‏فتح قائمة ابدأ"
+
+msgid "Open Windows search"
+msgstr "‏فتح بحث Windows"
+
+msgid "Open Xbox Game Bar"
+msgstr "‏فتح Xbox Game Bar"
+
+msgid "Open {}"
+msgstr "‏فتح {}"
+
+msgid "Outlines the app in front when it has its own profile."
+msgstr "‏يحيط التطبيق الظاهر بإطار عندما يكون له ملف تعريف خاص."
+
+msgid "Own delay"
+msgstr "‏تأخير مستقل"
+
+msgid "own job off"
+msgstr "‏وظيفته معطّلة"
+
+msgid "Own random delay"
+msgstr "‏تأخير عشوائي مستقل"
+
+msgid "own, not standard"
+msgstr "‏خاص، غير قياسي"
+
+msgid "Pause (Insert)"
+msgstr "‏إيقاف مؤقت (Insert)"
+
+msgid "Pause or resume everywhere"
+msgstr "‏إيقاف مؤقت أو استئناف في كل مكان"
+
+msgid "Paused"
+msgstr "‏متوقف مؤقتًا"
+
+msgid "Paused indicator"
+msgstr "‏مؤشر الإيقاف المؤقت"
+
+msgid "Paused — press Insert to resume"
+msgstr "‏متوقف مؤقتًا — اضغط Insert للاستئناف"
+
+msgid "Pick a button to use while holding"
+msgstr "‏اختر زرًا لاستخدامه أثناء الضغط المستمر"
+
+msgid "Pick the program (.exe) this profile is for"
+msgstr "‏اختر البرنامج (.exe) الخاص بملف التعريف هذا"
+
+msgid "Lock"
+msgstr "‏قفل"
+
+msgid "Locked"
+msgstr "‏مقفول"
+
+msgid "Locked to {}"
+msgstr "‏مقفول على {}"
+
+msgid "Play or pause"
+msgstr "‏تشغيل أو إيقاف مؤقت"
+
+msgid "press"
+msgstr "‏نقرة"
+
+msgid "Press Enter"
+msgstr "‏ضغط Enter"
+
+msgid "Press Esc"
+msgstr "‏ضغط Esc"
+
+msgid "Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray."
+msgstr "‏اضغط Insert في أي مكان للإيقاف المؤقت أو الاستئناف. إغلاق هذه النافذة يُبقي Easy Keys يعمل في شريط المهام."
+
+msgid "Press one to see it light up · double-click a name to rename"
+msgstr "‏اضغط أحدها لتراه يضيء · انقر مرتين على الاسم لإعادة تسميته"
+
+msgid "Press the button once and let go. Stopping in {} s."
+msgstr "‏اضغط الزر مرة واحدة ثم اتركه. يتوقف خلال {} ث."
+
+msgid "Profile created"
+msgstr "‏أُنشئ ملف التعريف"
+
+msgid "Profile deleted"
+msgstr "‏حُذف ملف التعريف"
+
+msgid "Profile details"
+msgstr "‏تفاصيل ملف التعريف"
+
+msgid "Profile name"
+msgstr "‏اسم ملف التعريف"
+
+msgid "Profile saved"
+msgstr "‏حُفظ ملف التعريف"
+
+msgid "Profile · {}"
+msgstr "‏ملف تعريف · {}"
+
+msgid "PROFILES"
+msgstr "‏ملفات التعريف"
+
+msgid "Profiles"
+msgstr "‏ملفات التعريف"
+
+msgid "Profiles switch on their own"
+msgstr "‏تتبدّل ملفات التعريف تلقائيًا"
+
+msgid "Profiles, macros and settings live in data.db, in the same format as before."
+msgstr "‏ملفات التعريف والماكرو والإعدادات محفوظة في data.db، بنفس الصيغة السابقة."
+
+msgid "Program"
+msgstr "‏البرنامج"
+
+msgid "Program path"
+msgstr "‏مسار البرنامج"
+
+msgid "Programs (*.exe)"
+msgstr "‏البرامج (*.exe)"
+
+msgid "Raise the volume"
+msgstr "‏رفع مستوى الصوت"
+
+msgid "random"
+msgstr "‏عشوائي"
+
+msgid "Random delay"
+msgstr "‏تأخير عشوائي"
+
+msgid "Random or exact delay"
+msgstr "‏تأخير عشوائي أو محدد"
+
+msgid "Reading failed: {}"
+msgstr "‏فشلت القراءة: {}"
+
+msgid "Recommended"
+msgstr "‏موصى به"
+
+msgid "Record"
+msgstr "‏تسجيل"
+
+msgid "Record again"
+msgstr "‏التسجيل من جديد"
+
+msgid "Record the last moments (Game Bar)"
+msgstr "‏تسجيل اللحظات الأخيرة (Game Bar)"
+
+msgid "Refresh"
+msgstr "‏تحديث"
+
+msgid "Registering with Windows"
+msgstr "‏جارٍ التسجيل في Windows"
+
+msgid "Reinstall"
+msgstr "‏إعادة التثبيت"
+
+msgid "Reinstall Easy Keys"
+msgstr "‏إعادة تثبيت Easy Keys"
+
+msgid "Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray."
+msgstr "‏أعد تعيين المفاتيح وأزرار الماوس لكل تطبيق، وشغّل الماكرو، وتحكّم في الميكروفون — بهدوء، من شريط المهام."
+
+msgid "Remap keys and mouse buttons, run macros, and switch profiles by app."
+msgstr "‏أعد تعيين المفاتيح وأزرار الماوس، وشغّل الماكرو، وبدّل ملفات التعريف حسب التطبيق."
+
+msgid "Remove"
+msgstr "‏إزالة"
+
+msgid "Remove all steps"
+msgstr "‏إزالة كل الخطوات"
+
+msgid "Remove Easy Keys"
+msgstr "‏إزالة Easy Keys"
+
+msgid "Remove Easy Keys?"
+msgstr "‏إزالة Easy Keys؟"
+
+msgid "Remove every step in this section?"
+msgstr "‏إزالة كل الخطوات في هذا القسم؟"
+
+msgid "Removing Easy Keys from Windows"
+msgstr "‏جارٍ إزالة Easy Keys من Windows"
+
+msgid "Removing Easy Keys…"
+msgstr "‏جارٍ إزالة Easy Keys…"
+
+msgid "Removing shortcuts"
+msgstr "‏جارٍ إزالة الاختصارات"
+
+msgid "Repeat"
+msgstr "‏تكرار"
+
+msgid "REPORTS"
+msgstr "‏التقارير"
+
+msgid "Right click"
+msgstr "‏نقرة يمنى"
+
+msgid "Run"
+msgstr "‏تشغيل"
+
+msgid "Run as administrator"
+msgstr "‏التشغيل كمسؤول"
+
+msgid "Running in a moment — switch to where it should type"
+msgstr "‏سيعمل بعد لحظة — انتقل إلى حيث يجب أن يكتب"
+
+msgid "Running · following the app in front"
+msgstr "‏يعمل · يتبع التطبيق في الواجهة"
+
+msgid "Running · profile locked"
+msgstr "‏يعمل · ملف التعريف مقفول"
+
+msgid "Runs the steps a set number of times every time you press the key."
+msgstr "‏ينفّذ الخطوات عددًا محددًا من المرات في كل ضغطة على المفتاح."
+
+msgid "Runs the steps once every time you press the key."
+msgstr "‏ينفّذ الخطوات مرة واحدة في كل ضغطة على المفتاح."
+
+msgid "Save"
+msgstr "‏حفظ"
+
+msgid "Save button"
+msgstr "‏حفظ الزر"
+
+msgid "Save your profiles, macros and mouse buttons to a file, or add them from one."
+msgstr "‏احفظ ملفات التعريف والماكرو وأزرار الماوس في ملف، أو أضفها من ملف."
+
+msgid "Saved {} profiles and {} macros"
+msgstr "‏حُفظ {} ملف تعريف و{} ماكرو"
+
+msgid "Saving failed: {}"
+msgstr "‏فشل الحفظ: {}"
+
+msgid "Saving the update failed: {}"
+msgstr "‏فشل حفظ التحديث: {}"
+
+msgid "Screen border while talking"
+msgstr "‏إطار الشاشة أثناء الحديث"
+
+msgid "Search"
+msgstr "‏بحث"
+
+msgid "Search bindings"
+msgstr "‏البحث في الاختصارات"
+
+msgid "Search keys"
+msgstr "‏بحث في المفاتيح"
+
+msgid "Search macros"
+msgstr "‏بحث في الماكرو"
+
+msgid "Search profiles"
+msgstr "‏البحث في ملفات التعريف"
+
+msgid "Select a delay first."
+msgstr "‏حدد تأخيرًا أولًا."
+
+msgid "Select a whole line"
+msgstr "‏تحديد سطر كامل"
+
+msgid "Select all"
+msgstr "‏تحديد الكل"
+
+msgid "Select one step to move it."
+msgstr "‏حدد خطوة واحدة لنقلها."
+
+msgid "Sends {}"
+msgstr "‏يرسل {}"
+
+msgid "Separate steps for when the key goes down, while it's held, and when it's released."
+msgstr "‏خطوات منفصلة عند ضغط المفتاح، وأثناء الإمساك به، وعند تركه."
+
+msgid "Sequences of keys, clicks, delays and actions you can bind to any key."
+msgstr "‏تسلسلات من المفاتيح والنقرات والتأخيرات والإجراءات يمكنك ربطها بأي مفتاح."
+
+msgid "Settings"
+msgstr "‏الإعدادات"
+
+msgid "Setup couldn't finish"
+msgstr "‏تعذّر إكمال الإعداد"
+
+msgid "shortcut"
+msgstr "‏اختصار"
+
+msgid "Shortcuts"
+msgstr "‏الاختصارات"
+
+msgid "Show commands"
+msgstr "‏إظهار الأوامر"
+
+msgid "Show this window"
+msgstr "‏إظهار هذه النافذة"
+
+msgid "Show|Hide Desktop"
+msgstr "‏إظهار|إخفاء سطح المكتب"
+
+msgid "Side button (Back)"
+msgstr "‏الزر الجانبي (رجوع)"
+
+msgid "Side button (Forward)"
+msgstr "‏الزر الجانبي (تقدّم)"
+
+msgid "Skip to the next track"
+msgstr "‏الانتقال إلى المقطع التالي"
+
+msgid "skips the rest elsewhere"
+msgstr "‏يتخطى الباقي في غيره"
+
+msgid "Snap window to the left half"
+msgstr "‏محاذاة النافذة إلى النصف الأيسر"
+
+msgid "Snap window to the right half"
+msgstr "‏محاذاة النافذة إلى النصف الأيمن"
+
+msgid "Snip part of the screen"
+msgstr "‏قص جزء من الشاشة"
+
+msgid "Sounds (*.wav)"
+msgstr "‏الأصوات (*.wav)"
+
+msgid "Standard delays"
+msgstr "‏تأخيرات قياسية"
+
+msgid "Start"
+msgstr "‏ابدأ"
+
+msgid "Start with Windows"
+msgstr "‏التشغيل مع Windows"
+
+msgid "Starting the update failed: {}"
+msgstr "‏فشل بدء التحديث: {}"
+
+msgid "Starts Easy Keys in the tray when you sign in."
+msgstr "‏يشغّل Easy Keys في شريط النظام عند تسجيل الدخول."
+
+msgid "Steady"
+msgstr "‏ثابت"
+
+msgid "STEPS"
+msgstr "‏الخطوات"
+
+msgid "STEPS (REPEATED)"
+msgstr "‏الخطوات (مكررة)"
+
+msgid "Stop"
+msgstr "‏إيقاف"
+
+msgid "Stop playing"
+msgstr "‏إيقاف التشغيل"
+
+msgid "Stop recording"
+msgstr "‏إيقاف التسجيل"
+
+msgid "Switch between apps (hold to pick)"
+msgstr "‏التبديل بين التطبيقات (اضغط باستمرار للاختيار)"
+
+msgid "SYMBOLS"
+msgstr "‏الرموز"
+
+msgid "Teach Easy Keys an extra mouse button"
+msgstr "‏علِّم Easy Keys زرًا إضافيًا في الماوس"
+
+msgid "Test"
+msgstr "‏تجربة"
+
+msgid "Thanks for using Easy Keys."
+msgstr "‏شكرًا لاستخدامك Easy Keys."
+
+msgid "That button isn't learned."
+msgstr "‏هذا الزر غير مُتعلَّم."
+
+msgid "The button keeps doing its own job (Back, a key…), and your binding runs as well."
+msgstr "‏يستمر الزر في أداء وظيفته الأصلية (رجوع، مفتاح…)، ويعمل الاختصار أيضًا."
+
+msgid "The button only does what you bind it to. Where nothing is bound, it works as before."
+msgstr "‏الزر ينفّذ فقط ما تربطه به. وحيث لا يوجد ربط، يعمل كما كان."
+
+msgid "The download isn't a program. Try again later."
+msgstr "‏الملف الذي نُزّل ليس برنامجًا. حاول لاحقًا."
+
+msgid "The macro needs a name."
+msgstr "‏يحتاج الماكرو إلى اسم."
+
+msgid "The mouse didn't accept this DPI."
+msgstr "‏لم يقبل الماوس قيمة DPI هذه."
+
+msgid "The mouse didn't accept this lighting mode."
+msgstr "‏لم يقبل الماوس وضع الإضاءة هذا."
+
+msgid "The mouse isn't ready yet."
+msgstr "‏الماوس ليس جاهزًا بعد."
+
+msgid "The profile needs a name."
+msgstr "‏ملف التعريف يحتاج إلى اسم."
+
+msgid "The same keys from a keyboard trigger it too."
+msgstr "‏نفس المفاتيح من لوحة المفاتيح تشغّله أيضًا."
+
+msgid "These bindings work everywhere, under every other profile."
+msgstr "‏تعمل هذه الاختصارات في كل مكان، تحت كل ملفات التعريف الأخرى."
+
+msgid "These keys are already bound in the System profile."
+msgstr "‏هذه المفاتيح مستخدمة بالفعل في ملف تعريف System."
+
+msgid "These keys are already bound in {}."
+msgstr "‏هذه المفاتيح مستخدمة بالفعل في {}."
+
+msgid "This button is already learned as \"{}\"."
+msgstr "‏هذا الزر مُتعلَّم بالفعل باسم \"{}\"."
+
+msgid "This button is already saved as \"{}\". Listen again for another one."
+msgstr "‏هذا الزر محفوظ بالفعل باسم \"{}\". استمع مجددًا لزر آخر."
+
+msgid "This button's own job can't be changed."
+msgstr "‏لا يمكن تغيير الوظيفة الأصلية لهذا الزر."
+
+msgid "This isn't an Easy Keys export."
+msgstr "‏هذا ليس ملف تصدير من Easy Keys."
+
+msgid "This macro can't be read."
+msgstr "‏تعذّرت قراءة هذا الماكرو."
+
+msgid "This macro no longer exists."
+msgstr "‏هذا الماكرو لم يعد موجودًا."
+
+msgid "This mouse does the button's own job by itself, so Easy Keys can't turn it off. Your binding runs as well."
+msgstr "‏هذا الماوس ينفّذ وظيفة الزر الأصلية بنفسه، لذا لا يستطيع Easy Keys تعطيلها. الاختصار يعمل أيضًا."
+
+msgid "This profile already exists."
+msgstr "‏ملف التعريف هذا موجود بالفعل."
+
+msgid "This profile no longer exists."
+msgstr "‏ملف التعريف هذا لم يعد موجودًا."
+
+msgid "This step can't be read: {}"
+msgstr "‏تعذّرت قراءة هذه الخطوة: {}"
+
+msgid "Times"
+msgstr "‏عدد مرات"
+
+msgid "times"
+msgstr "‏مرات"
+
+msgid "times per press"
+msgstr "‏مرات لكل ضغطة"
+
+msgid "to"
+msgstr "‏إلى"
+
+msgid "to point"
+msgstr "‏إلى نقطة"
+
+msgid "Toggle"
+msgstr "‏تبديل"
+
+msgid "Top button"
+msgstr "‏الزر العلوي"
+
+msgid "Top Center"
+msgstr "‏أعلى الوسط"
+
+msgid "Top Left"
+msgstr "‏أعلى اليسار"
+
+msgid "Top Right"
+msgstr "‏أعلى اليمين"
+
+msgid "Try again"
+msgstr "‏إعادة المحاولة"
+
+msgid "Turn off the button's own job while Easy Keys uses it"
+msgstr "‏تعطيل الوظيفة الأصلية للزر أثناء استخدام Easy Keys له"
+
+msgid "Turning off start with Windows"
+msgstr "‏جارٍ إيقاف التشغيل مع Windows"
+
+msgid "Turns MSI Mystic Light red while muted and makes it pulse green with your voice."
+msgstr "‏يجعل إضاءة MSI Mystic Light حمراء أثناء الكتم، وتنبض بالأخضر مع صوتك."
+
+msgid "Two left clicks"
+msgstr "‏نقرتان يساريتان"
+
+msgid "up"
+msgstr "‏رفع"
+
+msgid "Update"
+msgstr "‏تحديث"
+
+msgid "Update Easy Keys"
+msgstr "‏تحديث Easy Keys"
+
+msgid "UPDATES"
+msgstr "‏التحديثات"
+
+msgid "Updating Easy Keys…"
+msgstr "‏جارٍ تحديث Easy Keys…"
+
+msgid "used by 1 binding"
+msgstr "‏مستخدم في اختصار واحد"
+
+msgid "used by {} bindings"
+msgstr "‏مستخدم في {} اختصارات"
+
+msgid "Used when a window titled “{}” is in front."
+msgstr "‏يُستخدم عندما تكون نافذة بعنوان «{}» في المقدمة."
+
+msgid "Used when {} is in front."
+msgstr "‏يُستخدم عندما يكون {} في المقدمة."
+
+msgid "Used whenever the app in front has no profile of its own."
+msgstr "‏يُستخدم عندما لا يكون للتطبيق الظاهر ملف تعريف خاص به."
+
+msgid "Version {} is already installed. Install it again? Your profiles and macros stay."
+msgstr "‏الإصدار {} مثبّت بالفعل. هل تريد تثبيته مرة أخرى؟ ستبقى ملفات التعريف والماكرو."
+
+msgid "Version {} is installed, which is newer than this one ({})."
+msgstr "‏الإصدار {} مثبّت، وهو أحدث من هذا الإصدار ({})."
+
+msgid "Version {} is installed. This updates it to {}. Your profiles and macros stay."
+msgstr "‏الإصدار {} مثبّت. سيتم تحديثه إلى {}. ستبقى ملفات التعريف والماكرو."
+
+msgid "Version {} · rebuilt in Rust"
+msgstr "‏الإصدار {} · أُعيد بناؤه بلغة Rust"
+
+msgid "Waiting for the answer"
+msgstr "‏انتظار الرد"
+
+msgid "What Easy Keys did and any errors. Send it along when you report a problem."
+msgstr "‏ما فعله Easy Keys وأي أخطاء. أرفقه عند الإبلاغ عن مشكلة."
+
+msgid "What's new"
+msgstr "‏ما الجديد"
+
+msgid "Wheel down"
+msgstr "‏العجلة لأسفل"
+
+msgid "Wheel tilt left"
+msgstr "‏إمالة العجلة لليسار"
+
+msgid "Wheel tilt right"
+msgstr "‏إمالة العجلة لليمين"
+
+msgid "Wheel up"
+msgstr "‏العجلة لأعلى"
+
+msgid "When no app profile matches"
+msgstr "‏عندما لا يطابق أي ملف تعريف لتطبيق"
+
+msgid "Where should Easy Keys go?"
+msgstr "‏أين تريد تثبيت Easy Keys؟"
+
+msgid "Where the microphone and paused badges appear. Click a spot on the screen."
+msgstr "‏مكان ظهور شارات الميكروفون والإيقاف المؤقت. انقر موضعًا على الشاشة."
+
+msgid "WHILE HOLDING"
+msgstr "‏أثناء الضغط المستمر"
+
+msgid "WHILE HOLDING · {}"
+msgstr "‏أثناء الضغط المستمر · {}"
+
+msgid "Wi-Fi, sound, Bluetooth"
+msgstr "‏Wi-Fi والصوت وBluetooth"
+
+msgid "Window"
+msgstr "‏النافذة"
+
+msgid "Window border for profiles"
+msgstr "‏إطار النافذة لملفات التعريف"
+
+msgid "Window title"
+msgstr "‏عنوان النافذة"
+
+msgid "Window title “{}”"
+msgstr "‏عنوان النافذة «{}»"
+
+msgid "Windows"
+msgstr "‏Windows"
+
+msgid "Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys."
+msgstr "‏يمنع Windows برنامج Easy Keys من الوصول إليه، لذا لن تعمل مفاتيحك والماكرو فيه. لحل ذلك، فعّل الإعدادات › التشغيل كمسؤول في Easy Keys."
+
+msgid "Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored."
+msgstr "‏يعمل مع Logitech (G305 وG402 وG502 وG502 X وMX…) وRedragon وأجهزة الماوس بدون علامة تجارية: الأزرار الجانبية، وأزرار DPI وG، وإمالة العجلة، والأزرار التي ترسل مفاتيح. يتم تجاهل النقر الأيسر والأيمن."
+
+msgid "You're on version {}. New versions come from GitHub."
+msgstr "‏أنت على الإصدار {}. الإصدارات الجديدة تأتي من GitHub."
+
+msgid "Zoom the screen in"
+msgstr "‏تكبير الشاشة"
+
+msgid "Zoom the screen out"
+msgstr "‏تصغير الشاشة"
+
+msgid "{}  →  new binding"
+msgstr "‏{}  ←  اختصار جديد"
+
+msgid "{}  →  replace trigger"
+msgstr "‏{}  ←  استبدال المُشغِّل"
+
+msgid "{} / {}"
+msgstr "‏{} / {}"
+
+msgid "{} binding"
+msgstr "‏{} اختصار"
+
+msgid "{} bindings"
+msgstr "‏{} اختصارات"
+
+msgid "{} failed ({})"
+msgstr "‏فشل {} ({})"
+
+msgid "{} learned buttons"
+msgstr "‏{} أزرار مُعلَّمة"
+
+msgid "{} lines"
+msgstr "‏{} أسطر"
+
+msgid "{} runs as administrator"
+msgstr "‏{} يعمل كمسؤول"
+
+msgid "{} · device {}"
+msgstr "‏{} · جهاز {}"
+
+msgid "{} · {} bindings"
+msgstr "‏{} · {} اختصارات"
+
+msgid "● Listening… press the button now"
+msgstr "‏● جارٍ الاستماع… اضغط الزر الآن"
+
+msgid "● Press the key or keys to bind"
+msgstr "‏● اضغط المفتاح أو المفاتيح المراد ربطها"
+
+msgid "● recording here"
+msgstr "‏● التسجيل هنا"
+
+msgid "Desktop"
+msgstr "‏سطح المكتب"
+
+msgid "System"
+msgstr "‏النظام"
+
+msgid "Click: copy · Space: more · Wheel: zoom · 1-0: format · Esc"
+msgstr "‏ضغطة: نسخ · مسافة: لون آخر · العجلة: تكبير · 1-0: الصيغة · Esc"
+
+msgid "Color copied"
+msgstr "‏تم نسخ اللون"
+
+msgid "Copy any color on the screen"
+msgstr "‏انسخ أي لون على الشاشة"
+
+msgid "Pick a color on the screen"
+msgstr "‏التقاط لون من الشاشة"
+
+msgid "Pick color"
+msgstr "‏التقاط لون"
+
+msgid "Tools"
+msgstr "‏أدوات"
+
+msgid "{} colors"
+msgstr "‏{} ألوان"
+
+msgid "{} picked, copied"
+msgstr "‏تم التقاط {} ونسخها"
+
+msgid "A short notice with the color that was copied."
+msgstr "‏إشعار قصير باللون الذي تم نسخه."
+
+msgid "Add shortcut"
+msgstr "‏إضافة اختصار"
+
+msgid "Averaged area"
+msgstr "‏مساحة المتوسط"
+
+msgid "Built-in tools. Put them on any key or mouse button."
+msgstr "‏أدوات مدمجة. ضعها على أي مفتاح أو زر في الماوس."
+
+msgid "COLOR PICKER"
+msgstr "‏لاقط الألوان"
+
+msgid "Click one to copy it again."
+msgstr "‏انقر على لون لنسخه مرة أخرى."
+
+msgid "Color picker"
+msgstr "‏لاقط الألوان"
+
+msgid "Colors you pick show here. Click one to copy it again."
+msgstr "‏تظهر هنا الألوان التي تلتقطها. انقر على لون لنسخه مرة أخرى."
+
+msgid "Copied {}"
+msgstr "‏تم نسخ {}"
+
+msgid "Copy and close"
+msgstr "‏نسخ وإغلاق"
+
+msgid "Copy and keep picking"
+msgstr "‏نسخ ومتابعة الالتقاط"
+
+msgid "Copy any color on the screen with a magnifier, in the format you use."
+msgstr "‏انسخ أي لون على الشاشة بعدسة مكبّرة، بالصيغة التي تستخدمها."
+
+msgid "Drag one onto a mouse button, or click it"
+msgstr "‏اسحب أمرًا إلى زر في الماوس، أو انقر عليه"
+
+msgid "Format"
+msgstr "‏الصيغة"
+
+msgid "How big the magnifier starts. The wheel changes it while picking."
+msgstr "‏حجم التكبير عند الفتح. العجلة تغيّره أثناء الالتقاط."
+
+msgid "Jump to the next color"
+msgstr "‏الانتقال إلى اللون التالي"
+
+msgid "Microphone mute"
+msgstr "‏كتم الميكروفون"
+
+msgid "Mixes the pixels around the pointer, for noisy pictures. Alt + wheel changes it while picking."
+msgstr "‏يمزج البكسلات حول المؤشر، للصور المشوّشة. Alt + العجلة تغيّره أثناء الالتقاط."
+
+msgid "Move one pixel"
+msgstr "‏التحريك بكسلًا واحدًا"
+
+msgid "Mute"
+msgstr "‏كتم"
+
+msgid "Muted now. One press mutes or unmutes the system microphone."
+msgstr "‏مكتوم الآن. ضغطة واحدة تكتم ميكروفون النظام أو تفتحه."
+
+msgid "No shortcut yet"
+msgstr "‏لا يوجد اختصار بعد"
+
+msgid "Notice after copying"
+msgstr "‏إشعار بعد النسخ"
+
+msgid "On now. One press mutes or unmutes the system microphone."
+msgstr "‏يعمل الآن. ضغطة واحدة تكتم ميكروفون النظام أو تفتحه."
+
+msgid "Open now"
+msgstr "‏افتح الآن"
+
+msgid "Ready commands"
+msgstr "‏الأوامر الجاهزة"
+
+msgid "Recent colors"
+msgstr "‏الألوان الأخيرة"
+
+msgid "Search commands"
+msgstr "‏ابحث في الأوامر"
+
+msgid "Unmute"
+msgstr "‏إلغاء الكتم"
+
+msgid "What gets copied. Keys 1–0 switch it while picking."
+msgstr "‏ما يتم نسخه. المفاتيح 1–0 تغيّرها أثناء الالتقاط."
+
+msgid "While picking"
+msgstr "‏أثناء الالتقاط"
+
+msgid "Zoom"
+msgstr "‏التكبير"
+
+msgid "{}  →  new shortcut"
+msgstr "‏{}  ←  اختصار جديد"
+
+msgid "{}  →  replace action"
+msgstr "‏{}  ←  استبدال الإجراء"
+
+msgid "{}  →  this button"
+msgstr "‏{}  ←  هذا الزر"
+
+msgid "{} colors copied"
+msgstr "‏تم نسخ {} ألوان"
+
+msgid "These keys are already bound in {}. Remove that binding first, or pick other keys."
+msgstr "‏هذه المفاتيح مرتبطة بالفعل في {}. احذف ذلك الاختصار أولًا، أو اختر مفاتيح أخرى."
+
+msgid "A spotlight on the pointer"
+msgstr "‏بقعة ضوء على المؤشر"
+
+msgid "Also lists the System profile's shortcuts, which work everywhere."
+msgstr "‏يعرض كمان اختصارات بروفايل النظام، اللي بتشتغل في كل مكان."
+
+msgid "Always on top"
+msgstr "‏دايمًا في المقدمة"
+
+msgid "A spotlight that follows the pointer until you click. Moving the mouse keeps it."
+msgstr "‏بقعة ضوء بتمشي ورا المؤشر لحد ما تدوس كليك. تحريك الماوس مش بيقفلها."
+
+msgid "Find my mouse"
+msgstr "‏فين الماوس"
+
+msgid "Hold its shortcut to see every shortcut of the app in front. Let go to close it."
+msgstr "‏اضغط مطوّلًا على اختصاره عشان تشوف كل اختصارات البرنامج اللي قدامك. سيبه عشان يقفل."
+
+msgid "Hold to see the shortcuts of the app in front"
+msgstr "‏اضغط مطوّلًا لعرض اختصارات البرنامج اللي قدامك"
+
+msgid "Include System shortcuts"
+msgstr "‏اعرض اختصارات النظام"
+
+msgid "It won't sleep until you press the shortcut again."
+msgstr "‏مش هينام لحد ما تدوس الاختصار تاني."
+
+msgid "Keep awake"
+msgstr "‏منع السكون"
+
+msgid "Keep the screen on too"
+msgstr "‏خلّي الشاشة شغالة كمان"
+
+msgid "Keep the window in front above the others"
+msgstr "‏ثبّت النافذة اللي قدامك فوق الباقي"
+
+msgid "Keeping the PC awake"
+msgstr "‏الجهاز مش هينام"
+
+msgid "Keeps the window in front above all others. Press again to let it go."
+msgstr "‏يثبّت النافذة اللي قدامك فوق كل النوافذ. دوس تاني عشان تفكها."
+
+msgid "Let go to close"
+msgstr "‏سيب عشان يقفل"
+
+msgid "No longer on top"
+msgstr "‏مبقتش في المقدمة"
+
+msgid "No shortcuts here yet."
+msgstr "‏مفيش اختصارات هنا لسه."
+
+msgid "Off: only the PC stays awake; the screen can still turn off."
+msgstr "‏مقفول: الجهاز بس اللي يفضل صاحي، والشاشة ممكن تطفي."
+
+msgid "On now"
+msgstr "‏شغال دلوقتي"
+
+msgid "On now: the PC won't sleep. Press the shortcut again to stop."
+msgstr "‏شغال دلوقتي: الجهاز مش هينام. دوس الاختصار تاني عشان توقفه."
+
+msgid "Paste plain text"
+msgstr "‏لصق نص عادي"
+
+msgid "Paste without the formatting"
+msgstr "‏لصق من غير تنسيق"
+
+msgid "Pastes what you copied as plain text: no fonts, colors or links. Works in every app."
+msgstr "‏يلصق اللي نسخته كنص عادي: من غير خطوط ولا ألوان ولا روابط. بيشتغل في أي برنامج."
+
+msgid "Shortcut guide"
+msgstr "‏دليل الاختصارات"
+
+msgid "Show it"
+msgstr "‏اعرضه"
+
+msgid "Sleep is back to normal"
+msgstr "‏السكون رجع طبيعي"
+
+msgid "Stop the PC from sleeping, until pressed again"
+msgstr "‏امنع الجهاز من السكون لحد ما تدوس تاني"
+
+msgid "Stops the PC from sleeping while you watch, read or download. Press again to stop."
+msgstr "‏يمنع الجهاز من السكون وانت بتتفرج أو بتقرا أو بتحمّل. دوس تاني عشان توقفه."
+
+msgid "Try it"
+msgstr "‏جرّبه"
+
+msgid "Double tap"
+msgstr "‏ضغطة مزدوجة"
+
+msgid "Let go, click or press Esc to close"
+msgstr "‏سيب الزرار أو دوس كليك أو Esc عشان يقفل"
+
+msgid "Tap it twice quickly. A single press still works as usual."
+msgstr "‏دوس عليه مرتين بسرعة. الضغطة الواحدة بتفضل شغالة عادي."
+
+msgid "Change shortcut"
+msgstr "‏تغيير الاختصار"
+
+msgid "Edit"
+msgstr "‏تعديل"
+
+msgid "Every shortcut you made, by profile. Hold the guide's shortcut to see them over any app."
+msgstr "‏كل اختصاراتك مقسّمة على البروفايلات. اضغط مطوّلًا على اختصار الدليل عشان تشوفها فوق أي برنامج."
+
+msgid "Guide"
+msgstr "‏الدليل"
+
+msgid "In front now"
+msgstr "‏قدامك دلوقتي"
+
+msgid "Lock {}? Easy Keys will keep using it in every app and won't switch profiles by itself until you unlock it."
+msgstr "‏تقفل على {}؟ Easy Keys هيفضل يستخدمه في كل البرامج، ومش هيبدّل البروفايل لوحده لحد ما تفك القفل."
+
+msgid "No shortcuts yet. Add some from a profile."
+msgstr "‏مفيش اختصارات لسه. ضيف من أي بروفايل."
+
+msgid "Nothing matches your search."
+msgstr "‏مفيش حاجة مطابقة للبحث."
+
+msgid "Opens with"
+msgstr "‏بيفتح بـ"
+
+msgid "Search shortcuts"
+msgstr "‏ابحث في الاختصارات"
+
+msgid "Copy text from screen"
+msgstr "‏نسخ النص من الشاشة"
+
+msgid "Copy the text in it"
+msgstr "‏انسخ النص اللي فيها"
+
+msgid "Couldn't read the text"
+msgstr "‏مقدرتش أقرا النص"
+
+msgid "Couldn't save the screenshot"
+msgstr "‏مقدرتش أحفظ الصورة"
+
+msgid "Marker, text, blur"
+msgstr "‏هايلايتر، نص، تشويش"
+
+msgid "No text found"
+msgstr "‏مفيش نص"
+
+msgid "Pen, line, arrow, box"
+msgstr "‏قلم، خط، سهم، مربع"
+
+msgid "Save as a picture"
+msgstr "‏احفظها كصورة"
+
+msgid "Screenshot"
+msgstr "‏لقطة شاشة"
+
+msgid "Screenshot copied"
+msgstr "‏اتنسخت اللقطة"
+
+msgid "Screenshot saved"
+msgstr "‏اتحفظت اللقطة"
+
+msgid "Select an area or click a window, draw on it, then copy it or save it."
+msgstr "‏حدد جزء من الشاشة أو دوس على نافذة، ارسم عليه، وبعدين انسخه أو احفظه."
+
+msgid "Select an area, draw on it, copy or save"
+msgstr "‏حدد جزء، ارسم عليه، انسخ أو احفظ"
+
+msgid "Select any text on the screen, even in a picture or a video, and it's copied. Uses Windows' own text recognition, in the languages on your PC."
+msgstr "‏حدد أي نص على الشاشة، حتى لو جوه صورة أو فيديو، وهيتنسخ. بيستخدم التعرّف على النص بتاع ويندوز نفسه، باللغات اللي على جهازك."
+
+msgid "Select text anywhere and copy it"
+msgstr "‏حدد نص في أي مكان وانسخه"
+
+msgid "Size"
+msgstr "‏الحجم"
+
+msgid "Straight lines, square boxes"
+msgstr "‏خطوط مستقيمة ومربعات متساوية"
+
+msgid "Text copied"
+msgstr "‏اتنسخ النص"
+
+msgid "Try a bigger area, or text that's clearer."
+msgstr "‏جرّب تحدد مساحة أكبر، أو نص أوضح."
+
+msgid "Undo"
+msgstr "‏تراجع"
+
+msgid "While it's open"
+msgstr "‏وهي مفتوحة"
+
+msgid "{} lines copied"
+msgstr "‏اتنسخ {} سطر"
+
+msgid "The whole screen"
+msgstr "‏الشاشة كلها"
+
+msgid "Opens on the window in front. Drag another area or click another window, draw on it, then copy it or save it."
+msgstr "‏بتفتح على النافذة اللي قدامك. اسحب جزء تاني أو دوس على نافذة تانية، ارسم عليها، وبعدين انسخها أو احفظها."
+
+msgid "Clear"
+msgstr "‏امسح"
+
+msgid "Clipboard history"
+msgstr "‏سجل الحافظة"
+
+msgid "Clipboard history cleared"
+msgstr "‏اتمسح سجل الحافظة"
+
+msgid "Everything you copied, to paste again"
+msgstr "‏كل اللي نسخته، عشان تلصقه تاني"
+
+msgid "Glowing border"
+msgstr "‏حدود منوّرة"
+
+msgid "How many to keep"
+msgstr "‏يحتفظ بكام عنصر"
+
+msgid "Keep a history"
+msgstr "‏احتفظ بسجل"
+
+msgid "Keep pictures"
+msgstr "‏احتفظ بالصور"
+
+msgid "Keeps what you copy: text, pictures and files. Open it with its shortcut where you type, pick one and it's pasted."
+msgstr "‏بيحتفظ باللي بتنسخه: نصوص وصور وملفات. افتحه باختصاره مكان ما بتكتب، اختار حاجة وهتتلصق."
+
+msgid "Move"
+msgstr "‏تنقّل"
+
+msgid "Off: nothing you copy is kept."
+msgstr "‏لو مقفول: مفيش حاجة بتنسخها هتتحفظ."
+
+msgid "Paste"
+msgstr "‏الصق"
+
+msgid "Paste as plain text"
+msgstr "‏الصق كنص عادي"
+
+msgid "Paste that one"
+msgstr "‏الصق العنصر ده"
+
+msgid "Pin or unpin"
+msgstr "‏ثبّت أو فك التثبيت"
+
+msgid "Saved now"
+msgstr "‏المحفوظ دلوقتي"
+
+msgid "Screenshots and copied images, saved as pictures next to the history."
+msgstr "‏لقطات الشاشة والصور المنسوخة، بتتحفظ كصور جنب السجل."
+
+msgid "Stored encrypted on this PC only. Copies from password managers and private windows are never kept."
+msgstr "‏متخزن متشفّر على الجهاز ده بس. اللي بيتنسخ من برامج الباسوردات والنوافذ الخاصة عمره ما بيتحفظ."
+
+msgid "The border of a window on top flashes when you pin it, then glows softly until you let it go."
+msgstr "‏حدود النافذة الثابتة فوق بتومض لما تثبّتها، وبعدين تفضل منوّرة بهدوء لحد ما تفكها."
+
+msgid "The oldest go first. Pinned ones are always kept."
+msgstr "‏الأقدم بيتشال الأول. المثبّت بيفضل دايمًا."
+
+msgid "Type"
+msgstr "‏اكتب"
+
+msgid "1 file"
+msgstr "‏ملف واحد"
+
+msgid "Enter paste  ·  Shift+Enter text only  ·  Ctrl+P pin  ·  Del remove"
+msgstr "‏Enter لصق  ·  Shift+Enter نص بس  ·  Ctrl+P تثبيت  ·  Del حذف"
+
+msgid "Picture"
+msgstr "‏صورة"
+
+msgid "Type to search"
+msgstr "‏اكتب عشان تدوّر"
+
+msgid "now"
+msgstr "‏دلوقتي"
+
+msgid "{} characters"
+msgstr "‏{} حرف"
+
+msgid "{} files"
+msgstr "‏{} ملفات"
+
+msgid "{}d"
+msgstr "‏{} يوم"
+
+msgid "{}h"
+msgstr "‏{} س"
+
+msgid "{}m"
+msgstr "‏{} د"
+
+msgid "No changes to save"
+msgstr "‏مفيش تعديلات تتحفظ"
+
+msgid "Save changes"
+msgstr "‏احفظ التعديلات"
+
+msgid "The border of a window on top glows softly until you let it go. Off: it shows for a moment, then goes."
+msgstr "‏حدود النافذة الثابتة فوق بتفضل منوّرة بهدوء لحد ما تفكها. لو مقفول: بتظهر لحظة وتختفي."

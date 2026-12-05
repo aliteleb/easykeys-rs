@@ -6,6 +6,7 @@
 //! alpha (tiny-skia) so edges stay smooth at any DPI. The mic and status
 //! badges can be dragged anywhere; the rest is click-through.
 
+mod extra;
 mod svg;
 
 use crate::app::app;
@@ -47,8 +48,14 @@ enum Cmd {
     /// Settings or pause state changed.
     Refresh,
     Toast(bool),
+    Notice(Notice),
+    FindMouse,
+    /// Show (with an optional auto-hide in ms) or hide the shortcut guide.
+    Guide(bool, Option<u64>),
     /// Another window came to the front: stay on top.
     Foreground,
+    /// A window was put on top (true, and whether its border stays) or let go.
+    TopMost(isize, bool, bool),
 }
 
 static TX: OnceLock<Sender<Cmd>> = OnceLock::new();
@@ -68,6 +75,76 @@ pub fn refresh() {
 
 pub fn toast(muted: bool) {
     send(Cmd::Toast(muted));
+}
+
+/// A notice in the corner of the screen, in Easy Keys' own look.
+#[derive(Clone, Default)]
+pub struct Notice {
+    pub title: String,
+    pub text: String,
+    /// A color shown beside it (the color picker's).
+    pub color: Option<(u8, u8, u8)>,
+    pub warn: bool,
+}
+
+pub fn find_mouse() {
+    send(Cmd::FindMouse);
+}
+
+pub fn guide(show: bool, auto_hide: Option<u64>) {
+    send(Cmd::Guide(show, auto_hide));
+}
+
+/// Shows `n`; false when the overlays aren't running.
+pub fn notice(n: Notice) -> bool {
+    if TX.get().is_none() {
+        return false;
+    }
+    send(Cmd::Notice(n));
+    true
+}
+
+/// The app's colors, for things drawn outside the window.
+#[derive(Clone, Copy)]
+pub(crate) struct Look {
+    pub panel: (u8, u8, u8),
+    pub panel3: (u8, u8, u8),
+    pub line: (u8, u8, u8),
+    pub text: (u8, u8, u8),
+    pub muted: (u8, u8, u8),
+    pub accent: (u8, u8, u8),
+}
+
+const HUB: Look = Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) };
+
+pub(crate) fn look() -> Look {
+    let neon = app().store.lock().unwrap().setting_str("UiTheme") == "Neon";
+    if neon {
+        Look { panel: (0x16, 0x16, 0x16), panel3: (0x28, 0x28, 0x28), line: (0x33, 0x33, 0x33), text: (0xf0, 0xf0, 0xf0), muted: (0x8a, 0x8a, 0x8a), accent: (0x44, 0xd6, 0x2c) }
+    } else {
+        HUB
+    }
+}
+
+/// The font for text: Vazirmatn in Arabic (loaded from the program).
+pub(crate) fn face() -> &'static str {
+    if crate::i18n::is_arabic() { arabic_face() } else { "Segoe UI Variable Text" }
+}
+
+/// Vazirmatn, loaded from the program the first time.
+pub(crate) fn arabic_face() -> &'static str {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| unsafe {
+        let data = include_bytes!("../../assets/fonts/vazirmatn.ttf");
+        let mut n = 0u32;
+        let _ = windows::Win32::Graphics::Gdi::AddFontMemResourceEx(data.as_ptr() as _, data.len() as u32, None, &mut n);
+    });
+    "Vazirmatn"
+}
+
+/// Shows the glowing border of a window that was just put on top, or fades it.
+pub fn top_most(hwnd: isize, on: bool, stay: bool) {
+    send(Cmd::TopMost(hwnd, on, stay));
 }
 
 pub fn foreground_changed() {
@@ -168,6 +245,8 @@ fn register() {
             ..Default::default()
         };
         RegisterClassW(&border);
+        let dim = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("EasyKeysDim"), hbrBackground: CreateSolidBrush(COLORREF(0)), ..Default::default() };
+        RegisterClassW(&dim);
     }
 }
 
@@ -200,11 +279,26 @@ fn create_ex(class: PCWSTR, extra: WINDOW_EX_STYLE) -> HWND {
 struct Layer {
     hwnd: HWND,
     shown: bool,
+    /// Where it sits from what it follows (used by the always-on-top glow).
+    offset: (i32, i32),
 }
 
 impl Layer {
     fn new() -> Layer {
-        Layer { hwnd: create(w!("EasyKeysOverlay")), shown: false }
+        Layer { hwnd: create(w!("EasyKeysOverlay")), shown: false, offset: (0, 0) }
+    }
+
+    /// Changes only how see-through it is (and where it is), keeping the picture.
+    fn fade(&mut self, x: i32, y: i32, opacity: f32, moved: bool) {
+        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (opacity.clamp(0.0, 1.0) * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
+        let pos = POINT { x, y };
+        unsafe {
+            let _ = UpdateLayeredWindow(self.hwnd, None, moved.then_some(&pos as *const _), None, None, None, COLORREF(0), Some(&blend), ULW_ALPHA);
+            if !self.shown {
+                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                self.shown = true;
+            }
+        }
     }
 
     /// Lets the mouse drag this one around, or lets clicks pass through it.
@@ -324,31 +418,31 @@ fn place(position: &str, w: i32, h: i32, slot: i32, s: f32) -> (i32, i32) {
 
 // ---------------------------------------------------------------- drawing
 
-fn rgba(c: (u8, u8, u8), a: u8) -> Color {
+pub(crate) fn rgba(c: (u8, u8, u8), a: u8) -> Color {
     Color::from_rgba8(c.0, c.1, c.2, a)
 }
 
-fn paint(c: Color) -> Paint<'static> {
+pub(crate) fn paint(c: Color) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color(c);
     p.anti_alias = true;
     p
 }
 
-fn circle(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, c: Color) {
+pub(crate) fn circle(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, c: Color) {
     if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
         pm.fill_path(&path, &paint(c), FillRule::Winding, Transform::identity(), None);
     }
 }
 
-fn ring(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, width: f32, c: Color) {
+pub(crate) fn ring(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, width: f32, c: Color) {
     if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
         let st = Stroke { width, ..Default::default() };
         pm.stroke_path(&path, &paint(c), &st, Transform::identity(), None);
     }
 }
 
-fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
+pub(crate) fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
     let r = r.min(w / 2.0).min(h / 2.0);
     let k = 0.5523 * r;
     let mut pb = PathBuilder::new();
@@ -366,7 +460,7 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
 }
 
 /// A soft drop shadow under a shape: stacked, growing, faint copies.
-fn shadow(pm: &mut Pixmap, shape: impl Fn(f32) -> Option<tiny_skia::Path>, dy: f32, blur: f32, strength: f32) {
+pub(crate) fn shadow(pm: &mut Pixmap, shape: impl Fn(f32) -> Option<tiny_skia::Path>, dy: f32, blur: f32, strength: f32) {
     let steps = 6;
     for i in (1..=steps).rev() {
         let grow = blur * i as f32 / steps as f32;
@@ -377,7 +471,7 @@ fn shadow(pm: &mut Pixmap, shape: impl Fn(f32) -> Option<tiny_skia::Path>, dy: f
     }
 }
 
-fn icon(pm: &mut Pixmap, d: &str, x: f32, y: f32, size: f32, c: Color) {
+pub(crate) fn icon(pm: &mut Pixmap, d: &str, x: f32, y: f32, size: f32, c: Color) {
     if let Some(path) = svg::parse(d) {
         let k = size / 24.0;
         pm.fill_path(&path, &paint(c), FillRule::Winding, Transform::from_row(k, 0.0, 0.0, k, x, y), None);
@@ -386,7 +480,50 @@ fn icon(pm: &mut Pixmap, d: &str, x: f32, y: f32, size: f32, c: Color) {
 
 /// White text coverage drawn with GDI (Segoe UI): (width, height, alpha).
 fn text_mask(text: &str, px: i32) -> (u32, u32, Vec<u8>) {
+    text_mask_in(text, px, 600, "Segoe UI")
+}
+
+/// How wide `text` is in this font, in pixels.
+pub(crate) fn text_width(text: &str, px: i32, weight: i32, face: &str) -> i32 {
+    text_mask_in(text, px, weight, face).0 as i32
+}
+
+/// `text` broken into lines no wider than `max` pixels.
+pub(crate) fn wrap(text: &str, px: i32, weight: i32, face: &str, max: i32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        if !line.is_empty() && text_width(&next, px, weight, face) > max {
+            lines.push(std::mem::replace(&mut line, word.to_string()));
+        } else {
+            line = next;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Whether the first letter (or a direction mark) is Arabic or Hebrew.
+pub(crate) fn rtl_first(text: &str) -> bool {
+    for c in text.chars() {
+        match c {
+            '\u{200F}' | '\u{061C}' => return true,
+            '\u{200E}' => return false,
+            '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' => return true,
+            c if c.is_alphabetic() => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Text coverage in a given font and weight: (width, height, alpha).
+pub(crate) fn text_mask_in(text: &str, px: i32, weight: i32, face: &str) -> (u32, u32, Vec<u8>) {
     let wide: Vec<u16> = text.encode_utf16().collect();
+    let face_w: Vec<u16> = face.encode_utf16().chain(Some(0)).collect();
     unsafe {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));
@@ -396,7 +533,7 @@ fn text_mask(text: &str, px: i32) -> (u32, u32, Vec<u8>) {
             0,
             0,
             0,
-            600,
+            weight,
             0,
             0,
             0,
@@ -405,7 +542,7 @@ fn text_mask(text: &str, px: i32) -> (u32, u32, Vec<u8>) {
             CLIP_DEFAULT_PRECIS,
             ANTIALIASED_QUALITY,
             FF_DONTCARE.0 as u32,
-            w!("Segoe UI"),
+            PCWSTR(face_w.as_ptr()),
         );
         let old_font = SelectObject(dc, font.into());
         let mut size = SIZE::default();
@@ -429,6 +566,11 @@ fn text_mask(text: &str, px: i32) -> (u32, u32, Vec<u8>) {
             let old = SelectObject(dc, dib.into());
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, COLORREF(0x00FF_FFFF));
+            // Arabic first: read right to left, so English words inside it land in place.
+            if rtl_first(text) {
+                use windows::Win32::Graphics::Gdi::{SetTextAlign, TA_RTLREADING};
+                SetTextAlign(dc, TA_RTLREADING);
+            }
             let _ = TextOutW(dc, 1, 0, &wide);
             let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
             for (i, p) in px.chunks_exact(4).enumerate() {
@@ -441,6 +583,32 @@ fn text_mask(text: &str, px: i32) -> (u32, u32, Vec<u8>) {
         let _ = DeleteObject(font.into());
         let _ = DeleteDC(dc);
         (w, h, out)
+    }
+}
+
+/// Draws text coverage in a color.
+pub(crate) fn blit_text_color(pm: &mut Pixmap, mask: &(u32, u32, Vec<u8>), x: i32, y: i32, c: (u8, u8, u8)) {
+    let (w, h, cov) = mask;
+    let pw = pm.width() as i32;
+    let ph = pm.height() as i32;
+    let data = pm.data_mut();
+    for ty in 0..*h as i32 {
+        for tx in 0..*w as i32 {
+            let (px, py) = (x + tx, y + ty);
+            if px < 0 || py < 0 || px >= pw || py >= ph {
+                continue;
+            }
+            let a = cov[(ty * *w as i32 + tx) as usize] as u32;
+            if a == 0 {
+                continue;
+            }
+            let i = ((py * pw + px) * 4) as usize;
+            let src = [c.0 as u32 * a / 255, c.1 as u32 * a / 255, c.2 as u32 * a / 255, a];
+            for k in 0..4 {
+                let d = data[i + k] as u32;
+                data[i + k] = (src[k] + d * (255 - a) / 255).min(255) as u8;
+            }
+        }
     }
 }
 
@@ -614,6 +782,131 @@ impl Toast {
     }
 }
 
+pub(crate) const KEYBOARD: &str = "M19,10H17V8H19M19,13H17V11H19M16,10H14V8H16M16,13H14V11H16M16,17H8V15H16M7,10H5V8H7M7,13H5V11H7M8,11H10V13H8M8,8H10V10H8M11,11H13V13H11M11,8H13V10H11M20,5H4C2.89,5 2,5.89 2,7V17A2,2 0 0,0 4,19H20A2,2 0 0,0 22,17V7C22,5.89 21.1,5 20,5Z";
+const WARN: &str = "M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z";
+const CHECK: &str = "M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z";
+
+/// Notices (`notice()`), stacked in the bottom corner, newest at the bottom.
+struct Notices {
+    shown: Vec<(Layer, Pixmap, Instant, f32)>,
+}
+
+impl Notices {
+    fn render(n: &Notice, s: f32, look: Look) -> Option<Pixmap> {
+        let face = face();
+        let rtl = crate::i18n::is_arabic();
+        let w = (340.0 * s).round();
+        let pad = (18.0 * s).ceil();
+        let tile = 40.0 * s;
+        let inner = 16.0 * s;
+        let text_w = (w - inner * 3.0 - tile) as i32;
+        let title_px = (14.5 * s).round() as i32;
+        let body_px = (12.5 * s).round() as i32;
+        let title = text_mask_in(&n.title, title_px, 650, face);
+        let lines: Vec<_> = wrap(&n.text, body_px, 400, face, text_w).into_iter().take(5).map(|l| text_mask_in(&l, body_px, 400, face)).collect();
+        let line_h = body_px as f32 * 1.45;
+        let text_h = title.1 as f32 + if lines.is_empty() { 0.0 } else { 3.0 * s + line_h * lines.len() as f32 };
+        let h = (text_h.max(tile) + inner * 2.0).ceil();
+        let mut pm = Pixmap::new((w + pad * 2.0) as u32, (h + pad * 2.0) as u32)?;
+        let r = 14.0 * s;
+        shadow(&mut pm, |g| rounded(pad - g * 0.5, pad - g * 0.5, w + g, h + g, r + g * 0.5), 3.0 * s, 16.0 * s, 0.5);
+        if let Some(p) = rounded(pad, pad, w, h, r) {
+            pm.fill_path(&p, &paint(rgba(look.panel, 0xF7)), FillRule::Winding, Transform::identity(), None);
+        }
+        if let Some(p) = rounded(pad + 0.5, pad + 0.5, w - 1.0, h - 1.0, r) {
+            let st = Stroke { width: 1.0 * s, ..Default::default() };
+            pm.stroke_path(&p, &paint(rgba(look.line, 0xFF)), &st, Transform::identity(), None);
+        }
+        let accent = if n.warn { (0xf6, 0xb9, 0x3b) } else { look.accent };
+        // The tile: the color, or the app's sign.
+        let tx = if rtl { pad + w - inner - tile } else { pad + inner };
+        let ty = pad + inner;
+        if let Some(c) = n.color {
+            if let Some(p) = rounded(tx, ty, tile, tile, 11.0 * s) {
+                pm.fill_path(&p, &paint(rgba(c, 0xFF)), FillRule::Winding, Transform::identity(), None);
+                let st = Stroke { width: 1.0 * s, ..Default::default() };
+                pm.stroke_path(&p, &paint(Color::from_rgba8(255, 255, 255, 0x40)), &st, Transform::identity(), None);
+            }
+            let light = c.0 as u32 * 3 + c.1 as u32 * 6 + c.2 as u32 > 1400;
+            let isz = 20.0 * s;
+            icon(&mut pm, CHECK, tx + (tile - isz) / 2.0, ty + (tile - isz) / 2.0, isz, if light { Color::from_rgba8(0, 0, 0, 0xB0) } else { Color::from_rgba8(255, 255, 255, 0xE0) });
+        } else {
+            if let Some(p) = rounded(tx, ty, tile, tile, 11.0 * s) {
+                pm.fill_path(&p, &paint(rgba(accent, 0x2A)), FillRule::Winding, Transform::identity(), None);
+            }
+            let isz = 21.0 * s;
+            icon(&mut pm, if n.warn { WARN } else { KEYBOARD }, tx + (tile - isz) / 2.0, ty + (tile - isz) / 2.0, isz, rgba(accent, 0xFF));
+        }
+        // The words.
+        let left = if rtl { pad + inner } else { tx + tile + inner };
+        let right = left + text_w as f32;
+        let place_x = |mw: u32| if rtl { (right - mw as f32) as i32 } else { left as i32 };
+        let mut y = pad + inner + ((tile - text_h).max(0.0)) / 2.0;
+        blit_text_color(&mut pm, &title, place_x(title.0), y as i32, look.text);
+        y += title.1 as f32 + 3.0 * s;
+        for l in &lines {
+            blit_text_color(&mut pm, l, place_x(l.0), (y + (line_h - l.1 as f32) / 2.0) as i32, look.muted);
+            y += line_h;
+        }
+        Some(pm)
+    }
+
+    fn add(&mut self, n: &Notice) {
+        let s = scale();
+        if let Some(pm) = Self::render(n, s, look()) {
+            let stay = if n.warn { 9000.0 } else if n.text.chars().count() > 60 { 5000.0 } else { 2600.0 };
+            self.shown.push((Layer::new(), pm, Instant::now(), stay));
+            while self.shown.len() > 3 {
+                let (mut l, ..) = self.shown.remove(0);
+                l.hide();
+                unsafe {
+                    let _ = DestroyWindow(l.hwnd);
+                }
+            }
+        }
+    }
+
+    /// One frame; false when none is left.
+    fn frame(&mut self) -> bool {
+        let s = scale();
+        let wa = work_area();
+        let gap = 14.0 * s;
+        let rtl = crate::i18n::is_arabic();
+        // From the bottom up, newest lowest.
+        let mut bottom = wa.bottom as f32 - gap;
+        let mut keep = Vec::new();
+        for (mut layer, pm, start, stay) in self.shown.drain(..).rev() {
+            let t = start.elapsed().as_millis() as f32;
+            if t > stay + 260.0 {
+                layer.hide();
+                unsafe {
+                    let _ = DestroyWindow(layer.hwnd);
+                }
+                continue;
+            }
+            let pad = 18.0 * s;
+            let (w, h) = (pm.width() as f32, pm.height() as f32);
+            let ease = |k: f32| 1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3);
+            let (opacity, dy) = if t < 260.0 {
+                (ease(t / 200.0), 24.0 * s * (1.0 - ease(t / 260.0)))
+            } else if t > stay {
+                let k = (t - stay) / 260.0;
+                (1.0 - k, 10.0 * s * k)
+            } else {
+                (1.0, 0.0)
+            };
+            let x = if rtl { wa.left as f32 + gap - pad } else { wa.right as f32 - gap - w + pad };
+            let y = bottom - h + pad + dy;
+            layer.present(&pm, x as i32, y as i32, opacity);
+            bottom -= h - pad * 2.0 + 10.0 * s;
+            keep.push((layer, pm, start, stay));
+        }
+        keep.reverse();
+        self.shown = keep;
+        !self.shown.is_empty()
+    }
+}
+
 /// 1 px edges around every monitor.
 struct Border {
     edges: Vec<HWND>,
@@ -713,14 +1006,21 @@ fn run(rx: Receiver<Cmd>) {
     let mut mic = MicIndicator { layer: Layer::new(), display: 0.0 };
     let mut status = Layer::new();
     let mut toast = Toast { layer: Layer::new(), started: Instant::now(), pm: None, pad: 0 };
+    let mut notices = Notices { shown: Vec::new() };
+    let mut noticing = false;
+    let mut spot = extra::Spot::new();
+    let mut guide = extra::Guide::new();
+    let mut spotting = false;
+    let mut guiding = false;
     let mut border = Border { edges: Vec::new(), monitors: Vec::new(), shown: false, display: 0.0 };
     let mut last_status: Option<(bool, String)> = None;
     let mut watchdog = Instant::now();
     let mut animating = false;
     let mut listening = false;
+    let mut pins: Vec<extra::Pin> = Vec::new();
 
     loop {
-        let wait = if animating { 16 } else if cfg.mic || (cfg.border && border.shown) || listening { 33 } else { 500 };
+        let wait = if spotting { 1 } else if animating || noticing || guiding || !pins.is_empty() { 16 } else if cfg.mic || (cfg.border && border.shown) || listening { 33 } else { 500 };
         let first = rx.recv_timeout(Duration::from_millis(wait));
         let mut cmds: Vec<Cmd> = Vec::new();
         match first {
@@ -756,10 +1056,35 @@ fn run(rx: Receiver<Cmd>) {
                         animating = true;
                     }
                 }
+                Cmd::FindMouse => {
+                    spot.begin();
+                    spotting = true;
+                }
+                Cmd::Guide(true, auto) => {
+                    guide.show(auto);
+                    guiding = true;
+                }
+                Cmd::Guide(false, _) => guide.hide(),
+                Cmd::Notice(n) => {
+                    notices.add(&n);
+                    noticing = true;
+                }
+                Cmd::TopMost(h, on, stay) => {
+                    let had = pins.iter_mut().find(|p| p.target() == h);
+                    match (had, on) {
+                        (Some(p), true) => p.restart(stay),
+                        (Some(p), false) => p.end(),
+                        (None, true) => pins.push(extra::Pin::new(h, stay)),
+                        (None, false) => {}
+                    }
+                }
                 Cmd::Foreground => {
                     mic.layer.top();
                     status.top();
                     border.top();
+                    for p in &pins {
+                        p.top();
+                    }
                 }
             }
         }
@@ -797,6 +1122,20 @@ fn run(rx: Receiver<Cmd>) {
         if animating {
             animating = toast.frame();
         }
+        if noticing {
+            noticing = notices.frame();
+        }
+        if spotting {
+            spotting = spot.frame();
+            // In step with the screen's refresh, so it moves smoothly.
+            unsafe {
+                let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+            }
+        }
+        if guiding {
+            guiding = guide.frame();
+        }
+        pins.retain_mut(|p| p.frame());
         if watchdog.elapsed() >= Duration::from_secs(5) {
             watchdog = Instant::now();
             mic.layer.top();
@@ -824,7 +1163,7 @@ mod tests {
             std::fs::write(dir.join(name), png).unwrap();
         };
         let s = 3.0;
-        let mut m = MicIndicator { layer: Layer { hwnd: HWND::default(), shown: false }, display: 0.0 };
+        let mut m = MicIndicator { layer: Layer { hwnd: HWND::default(), shown: false, offset: (0, 0) }, display: 0.0 };
         save("mic-muted.png", &m.render(crate::mic::Live { muted: true, peak: 0.0 }, s).unwrap().0);
         for p in [0.05, 0.2, 0.4, 0.3, 0.15, 0.35, 0.25] {
             m.render(crate::mic::Live { muted: false, peak: p }, s);
@@ -832,10 +1171,30 @@ mod tests {
         save("mic-on.png", &m.render(crate::mic::Live { muted: false, peak: 0.3 }, s).unwrap().0);
         save("status-running.png", &render_status(false, s).unwrap().0);
         save("status-paused.png", &render_status(true, s).unwrap().0);
-        let mut t = Toast { layer: Layer { hwnd: HWND::default(), shown: false }, started: Instant::now(), pm: None, pad: 0 };
+        let mut t = Toast { layer: Layer { hwnd: HWND::default(), shown: false, offset: (0, 0) }, started: Instant::now(), pm: None, pad: 0 };
         t.begin(true);
         save("toast-muted.png", t.pm.as_ref().unwrap());
         t.begin(false);
         save("toast-on.png", t.pm.as_ref().unwrap());
+        let n = Notice { title: "Color copied".into(), text: "#163A56".into(), color: Some((0x16, 0x3a, 0x56)), warn: false };
+        save("notice-color.png", &Notices::render(&n, 2.0, HUB).unwrap());
+        let n = Notice { title: "Game.exe runs as administrator".into(), text: "Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys.".into(), color: None, warn: true };
+        save("notice-warn.png", &Notices::render(&n, 2.0, HUB).unwrap());
+        let row = |k: &[&str], t: &str| extra::Row { keys: k.iter().map(|s| s.to_string()).collect(), target: t.into() };
+        let secs = vec![
+            ("chrome".to_string(), vec![row(&["Forward (X2)"], "Next Tab"), row(&["Back (X1)"], "Previous Tab"), row(&["Right click", "Middle click"], "Chrome Incognito"), row(&["F1"], "Copy")]),
+            ("System".to_string(), vec![row(&["Alt", "`"], "Pick Color"), row(&["Back (X1)"], "Mute Mic"), row(&["Ctrl", "Shift", "V"], "Paste Plain Text")]),
+        ];
+        save("guide.png", &extra::render_guide(1.5, HUB, &secs, "Easy Keys · chrome").unwrap());
+        // The glow around a window on top, put back together over a stand-in window.
+        let (w, h) = (520, 300);
+        let edges = extra::render_pin(w, h, 1.5, HUB.accent);
+        let (o, _) = (24, 0);
+        let mut pm = Pixmap::new((w + 2 * o) as u32, (h + 2 * o) as u32).unwrap();
+        pm.fill_rect(tiny_skia::Rect::from_xywh(o as f32, o as f32, w as f32, h as f32).unwrap(), &paint(rgba((32, 36, 44), 255)), Transform::identity(), None);
+        for (e, dx, dy) in &edges {
+            pm.draw_pixmap(o + dx, o + dy, e.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+        }
+        save("pin.png", &pm);
     }
 }

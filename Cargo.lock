@@ -1217,6 +1217,7 @@ dependencies = [
  "cbc",
  "embed-resource",
  "pbkdf2",
+ "png",
  "raw-window-handle",
  "serde_json",
  "sha1",

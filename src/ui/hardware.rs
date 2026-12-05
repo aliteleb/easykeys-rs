@@ -20,6 +20,8 @@ pub struct State {
     left: i32,
     note: String,
     dup: String,
+    /// Can its own job be turned off? See hardware::own_job.
+    own: i32,
 }
 
 /// How long to wait for a press.
@@ -33,7 +35,7 @@ pub fn wire(api: &Api) {
             spawn(
                 move || crate::api::handle("hwSetLighting", &json!({ "mode": mode })),
                 |u, r| match r {
-                    Ok(_) => u.toast("Lighting changed", 1),
+                    Ok(_) => u.toast(&crate::i18n::tr("Lighting changed"), 1),
                     Err(e) => u.toast(&e, 2),
                 },
             );
@@ -54,16 +56,27 @@ pub fn wire(api: &Api) {
         let (old, new) = (old.to_string(), new.to_string());
         with(move |u| {
             u.st().set_hw_renaming("".into());
-            if old != new.trim() && u.call("hwRenameMap", json!({ "old": old, "new": new }), "Button renamed").is_some() {
+            if old != new.trim() && u.call("hwRenameMap", json!({ "old": old, "new": new }), &crate::i18n::tr("Button renamed")).is_some() {
                 load(u);
             }
             u.render();
         })
     });
+    api.on_hw_keep_own(|name| {
+        let name = name.to_string();
+        with(move |u| {
+            if let Some(v) = u.call("hwKeepOwn", json!({ "name": name }), "") {
+                let keep = v["keep"].as_bool().unwrap_or(false);
+                u.toast(&if keep { crate::i18n::tr("It keeps its own job, and your binding runs too") } else { crate::i18n::tr("Its own job is off: it only does what you bind") }, 1);
+                u.reload_doc();
+                u.render();
+            }
+        })
+    });
     api.on_hw_remove(|name| {
         let name = name.to_string();
         with(move |u| {
-            if u.call("hwRemoveMap", json!({ "name": name }), "Button removed").is_some() {
+            if u.call("hwRemoveMap", json!({ "name": name }), &crate::i18n::tr("Button removed")).is_some() {
                 load(u);
             }
         })
@@ -104,7 +117,7 @@ fn fill_devices(u: &mut Ui, list: &Value) {
     let mut rows = Vec::new();
     let mut ctl = Vec::new();
     for d in list.as_array().into_iter().flatten() {
-        let name = d["name"].as_str().unwrap_or("Mouse").to_string();
+        let name = d["name"].as_str().map(str::to_string).unwrap_or_else(|| crate::i18n::tr("Mouse"));
         let sub = format!("USB ID {}:{}", hex4(&d["vid"]), hex4(&d["pid"]));
         let mapped = d["mapped"].as_i64().unwrap_or(0) as i32;
         let lighting = d["lighting"]["mode"].as_i64();
@@ -121,7 +134,7 @@ fn fill_devices(u: &mut Ui, list: &Value) {
             let cur = x["current"].as_i64().and_then(|c| values.iter().position(|v| *v == c)).unwrap_or(0);
             let mut r = base.clone();
             if many {
-                r.name = format!("{name} · device {}", x["device"].as_i64().unwrap_or(0)).into();
+                r.name = crate::trf!("{} · device {}", name, x["device"].as_i64().unwrap_or(0)).into();
             }
             // Lighting is shown once.
             if n > 0 {
@@ -152,7 +165,7 @@ fn set_dpi(u: &mut Ui, row: i32, idx: i32) {
             spawn(
                 move || crate::api::handle("hwSetDpi", &json!({ "vid": vid, "pid": pid, "device": device, "dpi": dpi })),
                 |u, r| match r {
-                    Ok(v) => u.toast(&format!("DPI set to {}", v["dpi"].as_i64().unwrap_or(0)), 1),
+                    Ok(v) => u.toast(&crate::trf!("DPI set to {}", v["dpi"].as_i64().unwrap_or(0)), 1),
                     Err(e) => u.toast(&e, 2),
                 },
             );
@@ -189,7 +202,7 @@ fn begin_listening(u: &mut Ui) {
             u.hw.left -= 1;
             if u.hw.left <= 0 {
                 learn_stop(u);
-                u.toast("No button was pressed. Start again when you're ready.", 0);
+                u.toast(&crate::i18n::tr("No button was pressed. Start again when you're ready."), 0);
                 return;
             }
             u.st().set_hw_learn_left(u.hw.left);
@@ -235,6 +248,9 @@ pub fn learn_event(u: &mut Ui, v: Value) {
             u.hw.map = v["map"].clone();
             u.hw.note = v["note"].as_str().unwrap_or("").to_string();
             u.hw.dup = v["existing"].as_str().unwrap_or("").to_string();
+            u.hw.own = v["own"].as_i64().unwrap_or(0) as i32;
+            // Recommended: the button only does what it's bound to.
+            u.st().set_hw_turn_off(true);
             let kind = v["kind"].as_str().unwrap_or("").to_string();
             u.hw.map["_kind"] = json!(kind);
             u.st().set_hw_name(v["name"].as_str().unwrap_or("").into());
@@ -253,7 +269,10 @@ fn save_map(u: &mut Ui) {
         o.remove("_kind");
     }
     map["KeyName"] = json!(u.st().get_hw_name().trim());
-    if u.call("hwSaveMap", json!({ "map": map }), "Button saved").is_some() {
+    if u.hw.own == 1 && !u.st().get_hw_turn_off() {
+        map["KeepOwnJob"] = json!(true);
+    }
+    if u.call("hwSaveMap", json!({ "map": map }), &crate::i18n::tr("Button saved")).is_some() {
         u.hw.learn = 0;
         u.hw.map = Value::Null;
         load(u);
@@ -285,6 +304,8 @@ pub fn render(u: &mut Ui) {
                 sub: format!("{}:{}", hex4(&m["VID"]), hex4(&m["PID"])).into(),
                 kind: kind.into(),
                 down: u.hw.down.contains(&name),
+                own: crate::hardware::own_job(m),
+                keep: m["KeepOwnJob"].as_bool().unwrap_or(false),
                 name: name.into(),
             }
         })
@@ -299,6 +320,7 @@ pub fn render(u: &mut Ui) {
         String::new()
     };
     s.set_hw_learn_left(u.hw.left);
+    s.set_hw_learn_own(u.hw.own);
     s.set_hw_learn_note(if u.hw.learn == 2 { u.hw.note.clone() } else { String::new() }.into());
     s.set_hw_learn_dup(if u.hw.learn == 2 { u.hw.dup.clone() } else { String::new() }.into());
     s.set_hw_learn_info(info.into());

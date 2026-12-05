@@ -131,6 +131,15 @@ pub fn window_title(hwnd: HWND) -> String {
     }
 }
 
+/// The program in front now (its full path), read on the spot.
+pub fn front_path() -> String {
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        process_path(pid).unwrap_or_default()
+    }
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

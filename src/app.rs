@@ -33,6 +33,7 @@ impl App {
 
     /// Any window without its own profile, EasyKeys' included, gets Desktop.
     pub fn on_window(&self, w: Window) {
+        warn_if_admin(&w);
         *self.window.lock().unwrap() = w;
         crate::overlay::foreground_changed();
         self.activate(false);
@@ -104,4 +105,30 @@ impl App {
             "version": env!("CARGO_PKG_VERSION"),
         })
     }
+}
+
+/// An app that runs as administrator is in front while Easy Keys doesn't:
+/// Windows keeps our keys out of it. Says so once per app (each run).
+fn warn_if_admin(w: &Window) {
+    use std::sync::atomic::{AtomicI8, Ordering};
+    static SELF_ADMIN: AtomicI8 = AtomicI8::new(-1);
+    static WARNED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    if SELF_ADMIN.load(Ordering::Relaxed) == -1 {
+        SELF_ADMIN.store(crate::startup::is_elevated() as i8, Ordering::Relaxed);
+    }
+    if SELF_ADMIN.load(Ordering::Relaxed) == 1 || w.pid == 0 || w.path.is_empty() || engine().is_paused() {
+        return;
+    }
+    let key = w.path.to_lowercase();
+    if WARNED.lock().unwrap().contains(&key) || !crate::startup::process_elevated(w.pid) {
+        return;
+    }
+    WARNED.lock().unwrap().push(key);
+    let name = crate::ui::stem(&w.path);
+    crate::log::info(&format!("{} runs as administrator: keys can't reach it", w.path));
+    crate::notify::show(
+        &crate::trf!("{} runs as administrator", name),
+        &crate::i18n::tr("Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys."),
+        true,
+    );
 }

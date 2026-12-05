@@ -1,15 +1,17 @@
 //! Macros: the list, the new-macro dialog, the editor and the key picker.
 
 use slint::ComponentHandle;
-use super::{Api, MacroRow, SectionRow, StepRow, Ui, keys, model, spawn, stem, with};
+use super::{Api, MacroRow, SectionRow, StepRow, Ui, file_name, keys, model, spawn, stem, with};
 use crate::engine::engine;
 use serde_json::{Value, json};
 use slint::{Model, SharedString};
 use std::collections::HashSet;
 use std::time::Instant;
+use crate::i18n::tr;
+use crate::trf;
 
-const TYPES: [(&str, &str); 5] = [("NoRepeat", "Once"), ("RepeatTimes", "Times"), ("Repeat", "Repeat"), ("Toggle", "Toggle"), ("Advanced", "Advanced")];
-const SECTIONS: [(&str, &str); 3] = [("OnPress", "ON PRESS"), ("WhileHolding", "WHILE HOLDING"), ("OnRelease", "ON RELEASE")];
+const TYPES: [(&str, &str); 5] = [("NoRepeat", crate::i18n::mark("Once")), ("RepeatTimes", crate::i18n::mark("Times")), ("Repeat", crate::i18n::mark("Repeat")), ("Toggle", crate::i18n::mark("Toggle")), ("Advanced", crate::i18n::mark("Advanced"))];
+const SECTIONS: [(&str, &str); 3] = [("OnPress", crate::i18n::mark("ON PRESS")), ("WhileHolding", crate::i18n::mark("WHILE HOLDING")), ("OnRelease", crate::i18n::mark("ON RELEASE"))];
 /// Draft keys of "a button pressed while holding" sections: `Hold|Mouse|WheelUp`.
 /// Saved as `WhileHoldingKeys: [{Device, Key, Steps}]`.
 const HOLD: &str = "Hold|";
@@ -24,21 +26,21 @@ fn hold_parts(k: &str) -> Option<(&str, &str)> {
 
 fn hold_title(k: &str) -> String {
     let (d, key) = hold_parts(k).unwrap_or(("", ""));
-    format!("WHILE HOLDING · {}", keys::label(d, key, false).to_uppercase())
+    trf!("WHILE HOLDING · {}", keys::label(d, key, false).to_uppercase())
 }
 
 /// The sections a draft shows, in order: key and title.
 fn sections_of(d: &Value) -> Vec<(String, String)> {
     let t = d["Type"].as_str().unwrap_or("Repeat");
     if t != "Advanced" {
-        return vec![("OnPress".into(), if t == "Repeat" || t == "Toggle" { "STEPS (REPEATED)" } else { "STEPS" }.into())];
+        return vec![("OnPress".into(), if t == "Repeat" || t == "Toggle" { tr("STEPS (REPEATED)") } else { tr("STEPS") })];
     }
-    let mut v: Vec<(String, String)> = SECTIONS[..2].iter().map(|(k, t)| (k.to_string(), t.to_string())).collect();
+    let mut v: Vec<(String, String)> = SECTIONS[..2].iter().map(|(k, t)| (k.to_string(), tr(t))).collect();
     v.extend(hold_keys(d).into_iter().map(|k| {
         let t = hold_title(&k);
         (k, t)
     }));
-    v.push((SECTIONS[2].0.into(), SECTIONS[2].1.into()));
+    v.push((SECTIONS[2].0.into(), tr(SECTIONS[2].1)));
     v
 }
 
@@ -85,8 +87,9 @@ fn pack_holds(d: &mut Value) {
     }
 }
 
-pub fn type_name(t: &str) -> &str {
-    TYPES.iter().find(|x| x.0 == t).map(|x| x.1).unwrap_or(t)
+/// The type's name as shown, in the current language.
+pub fn type_name(t: &str) -> String {
+    TYPES.iter().find(|x| x.0 == t).map(|x| tr(x.1)).unwrap_or_else(|| t.to_string())
 }
 fn type_index(t: &str) -> i32 {
     TYPES.iter().position(|x| x.0 == t).unwrap_or(2) as i32
@@ -146,7 +149,7 @@ pub fn wire(api: &Api) {
     api.on_macro_dup(|n| {
         let n = n.to_string();
         with(move |u| {
-            if u.call("duplicateMacro", json!({ "name": n }), "Macro duplicated").is_some() {
+            if u.call("duplicateMacro", json!({ "name": n }), &tr("Macro duplicated")).is_some() {
                 u.render();
             }
         })
@@ -154,7 +157,7 @@ pub fn wire(api: &Api) {
     api.on_macro_delete(|n| {
         let n = n.to_string();
         with(move |u| {
-            if u.call("deleteMacro", json!({ "name": n }), "Macro deleted").is_some() {
+            if u.call("deleteMacro", json!({ "name": n }), &tr("Macro deleted")).is_some() {
                 u.render();
             }
         })
@@ -200,7 +203,7 @@ pub fn wire(api: &Api) {
                 changed(u);
             };
             if t != "Advanced" && extra {
-                u.ask("Only the “On press” steps are kept for this type.", "Continue", apply);
+                u.ask(&tr("Only the “On press” steps are kept for this type."), &tr("Continue"), apply);
             } else {
                 apply(u);
             }
@@ -238,7 +241,7 @@ pub fn wire(api: &Api) {
         with(|u| {
             let m = final_macro(u);
             if u.call("testMacro", json!({ "macro": m }), "").is_some() {
-                u.toast("Running in a moment — switch to where it should type", 0);
+                u.toast(&tr("Running in a moment — switch to where it should type"), 0);
             }
         })
     });
@@ -303,7 +306,9 @@ pub fn wire(api: &Api) {
             let Some(line) = l.get(i) else { return };
             let mut s = parse_step(line);
             match (&mut s, field.as_str()) {
-                (Step::Sleep(ms) | Step::Pause(ms), "ms") => *ms = value.trim().parse().unwrap_or(0),
+                (Step::Sleep(ms, _) | Step::Pause(ms, _), "ms") => *ms = value.trim().parse().unwrap_or(0),
+                (Step::Sleep(_, max) | Step::Pause(_, max), "max") => *max = value.trim().parse().unwrap_or(0),
+                (Step::OnlyIn(apps), "apps") => *apps = value.split([',', '|']).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect(),
                 (Step::Move { x, .. }, "x") => *x = value.trim().parse().unwrap_or(0),
                 (Step::Move { y, .. }, "y") => *y = value.trim().parse().unwrap_or(0),
                 (Step::Launch { args, .. }, "args") => *args = value,
@@ -316,16 +321,43 @@ pub fn wire(api: &Api) {
             u.st().set_me_dirty(true);
         })
     });
+    api.on_me_random(|| {
+        with(|u| {
+            let Some(e) = u.m.ed.as_mut() else { return };
+            let mut hit = false;
+            for id in e.sel.clone() {
+                let Some((k, i)) = first_line(&id) else { continue };
+                let mut l = lines(&e.draft, &k);
+                let twice = |ms: u64, max: u64| if max > 0 { 0 } else { (ms * 2).max(ms + 50) };
+                match l.get(i).map(|x| parse_step(x)) {
+                    Some(Step::Sleep(ms, max)) => l[i] = Step::Sleep(ms, twice(ms, max)).line(),
+                    Some(Step::Pause(ms, max)) => l[i] = Step::Pause(ms, twice(ms, max)).line(),
+                    _ => continue,
+                }
+                hit = true;
+                e.draft[&k] = json!(l);
+            }
+            if hit {
+                changed(u);
+            } else {
+                u.toast(&tr("Select a delay first."), 0);
+            }
+        })
+    });
     api.on_me_move_mode(|id| {
         let id = id.to_string();
         with(move |u| {
             let Some(e) = u.m.ed.as_mut() else { return };
             let Some((k, i)) = first_line(&id) else { return };
             let mut l = lines(&e.draft, &k);
-            if let Some(Step::Move { to, x, y }) = l.get(i).map(|x| parse_step(x)) {
-                l[i] = Step::Move { to: !to, x, y }.line();
-                e.draft[&k] = json!(l);
+            match l.get(i).map(|x| parse_step(x)) {
+                Some(Step::Move { to, x, y }) => l[i] = Step::Move { to: !to, x, y }.line(),
+                // Delays: random (up to twice as long) or exact.
+                Some(Step::Sleep(ms, max)) => l[i] = Step::Sleep(ms, if max > 0 { 0 } else { (ms * 2).max(ms + 50) }).line(),
+                Some(Step::Pause(ms, max)) => l[i] = Step::Pause(ms, if max > 0 { 0 } else { (ms * 2).max(ms + 50) }).line(),
+                _ => return,
             }
+            e.draft[&k] = json!(l);
             changed(u);
         })
     });
@@ -436,7 +468,7 @@ pub fn wire(api: &Api) {
             if lines(&e.draft, &e.active).is_empty() {
                 return;
             }
-            u.ask("Remove every step in this section?", "Remove", |u| {
+            u.ask(&tr("Remove every step in this section?"), &tr("Remove"), |u| {
                 if let Some(e) = u.m.ed.as_mut() {
                     let k = e.active.clone();
                     e.draft[&k] = json!([]);
@@ -470,7 +502,7 @@ pub fn wire(api: &Api) {
         with(|u| {
             u.m.kp_hold = true;
             u.m.kp_query.clear();
-            u.st().set_kp_title("Pick a button to use while holding".into());
+            u.st().set_kp_title(tr("Pick a button to use while holding").into());
             render_keys(u);
             u.set_modal("keys");
         })
@@ -520,7 +552,7 @@ pub fn wire(api: &Api) {
             }
             let mut steps = vec![Step::Key { device: d.clone(), key: k.clone(), down: true }];
             if !std_on(u) {
-                steps.push(Step::Sleep(25));
+                steps.push(Step::Sleep(25, 0));
             }
             steps.push(Step::Key { device: d, key: k, down: false });
             add(u, steps);
@@ -534,12 +566,17 @@ pub fn wire(api: &Api) {
 enum Step {
     Key { device: String, key: String, down: bool },
     Wheel(String),
-    Sleep(u64),
+    /// A delay, and the most it may be when it's random (0: not random).
+    Sleep(u64, u64),
     /// A delay of its own: kept as it is when standard delays are on.
-    Pause(u64),
+    Pause(u64, u64),
+    /// Goes on only while one of these programs is in front.
+    OnlyIn(Vec<String>),
     Move { to: bool, x: i64, y: i64 },
     Launch { path: String, args: String },
     Mute,
+    Pick,
+    Tool(String, String),
     Bad(String),
 }
 
@@ -556,10 +593,13 @@ fn parse_step(line: &str) -> Step {
             let (x, y) = part(2).split_once(',').unwrap_or(("0", "0"));
             Step::Move { to: part(1) == "To", x: x.trim().parse().unwrap_or(0), y: y.trim().parse().unwrap_or(0) }
         }
-        "Sleep" if part(2) == "Fixed" => Step::Pause(part(1).parse().unwrap_or(0)),
-        "Sleep" => Step::Sleep(part(1).parse().unwrap_or(0)),
+        "Sleep" if part(2) == "Fixed" => Step::Pause(part(1).parse().unwrap_or(0), part(3).parse().unwrap_or(0)),
+        "Sleep" => Step::Sleep(part(1).parse().unwrap_or(0), part(3).parse().unwrap_or(0)),
+        "OnlyIn" => Step::OnlyIn(part(1).split('|').map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect()),
         "LaunchApp" => Step::Launch { path: part(1).replace('*', ";"), args: part(2).into() },
         "MuteMic" => Step::Mute,
+        "PickColor" => Step::Pick,
+        "Tool" => Step::Tool(part(1).into(), part(2).into()),
         _ => Step::Bad(line.to_string()),
     }
 }
@@ -569,14 +609,29 @@ impl Step {
         match self {
             Step::Key { device, key, down } => format!("{device}; {key}; {};", if *down { "Down" } else { "Up" }),
             Step::Wheel(d) => format!("Mouse; Wheel; {d};"),
-            Step::Sleep(ms) => format!("Sleep; {ms};"),
-            Step::Pause(ms) => format!("Sleep; {ms}; Fixed;"),
+            Step::Sleep(ms, 0) => format!("Sleep; {ms};"),
+            Step::Sleep(ms, max) => format!("Sleep; {ms}; ; {max};"),
+            Step::Pause(ms, 0) => format!("Sleep; {ms}; Fixed;"),
+            Step::Pause(ms, max) => format!("Sleep; {ms}; Fixed; {max};"),
+            Step::OnlyIn(apps) => format!("OnlyIn; {};", apps.join("|").replace(';', "")),
             Step::Move { to, x, y } => format!("MouseMovement; {}; {x}, {y};", if *to { "To" } else { "By" }),
             Step::Launch { path, args } => format!("LaunchApp; {}; {args};", path.replace(';', "*")),
             Step::Mute => "MuteMic; ;".into(),
+            Step::Pick => "PickColor;".into(),
+            Step::Tool(n, a) => format!("Tool; {n}; {a};"),
             Step::Bad(l) => l.clone(),
         }
     }
+}
+
+/// A built-in tool's name, as its command is called.
+fn tool_name(step: &str) -> String {
+    crate::tools::TOOLS.iter().find(|(s, _)| *s == step).map(|(_, n)| n.to_string()).unwrap_or_else(|| step.to_string())
+}
+
+/// "Wheel up" / "Wheel down", as shown.
+fn wheel_name(dir: &str) -> String {
+    if dir.eq_ignore_ascii_case("up") { tr("Wheel up") } else if dir.eq_ignore_ascii_case("down") { tr("Wheel down") } else { format!("Wheel {}", dir.to_lowercase()) }
 }
 
 fn lines(draft: &Value, key: &str) -> Vec<String> {
@@ -606,7 +661,7 @@ fn shortcut_at(steps: &[Step], i: usize) -> Option<(usize, Vec<String>, bool)> {
     let mut last = i;
     for (j, s) in steps.iter().enumerate().skip(i + 1) {
         match s {
-            Step::Sleep(_) => {}
+            Step::Sleep(..) => {}
             Step::Key { device: d, key: k, down: false } if d == device && k == key => {
                 return (open.is_empty() && caps.len() > 1).then_some((j, caps, false));
             }
@@ -627,7 +682,7 @@ fn shortcut_at(steps: &[Step], i: usize) -> Option<(usize, Vec<String>, bool)> {
                 last = j;
             }
             Step::Wheel(dir) => {
-                caps.push(format!("Wheel {}", dir.to_lowercase()));
+                caps.push(wheel_name(dir));
                 last = j;
             }
             _ => return None,
@@ -647,7 +702,7 @@ fn tokens(ls: &[String], hide: bool, merge: bool) -> Vec<Token> {
             continue;
         }
         let s = &steps[i];
-        if hide && matches!(s, Step::Sleep(_)) {
+        if hide && matches!(s, Step::Sleep(..)) {
             continue;
         }
         if merge && let Some((end, caps, held)) = shortcut_at(&steps, i) {
@@ -657,7 +712,7 @@ fn tokens(ls: &[String], hide: bool, merge: bool) -> Vec<Token> {
         }
         if merge && let Step::Key { device, key, down: true } = s {
             let mut j = i + 1;
-            while j < steps.len() && matches!(steps[j], Step::Sleep(_)) {
+            while j < steps.len() && matches!(steps[j], Step::Sleep(..)) {
                 j += 1;
             }
             if let Some(Step::Key { device: d2, key: k2, down: false }) = steps.get(j)
@@ -766,7 +821,7 @@ pub fn render_list(u: &mut Ui) {
             let t = m["Type"].as_str().unwrap_or("");
             let bindings = profiles.iter().map(|p| p["Configurations"].as_array().into_iter().flatten().filter(|c| c["Macro"].as_str() == Some(n)).count()).sum::<usize>();
             let preview = if builtin {
-                m["Desc"].as_str().filter(|d| !d.is_empty()).or(m["Category"].as_str().filter(|c| !c.is_empty())).unwrap_or("Built-in command").to_string()
+                m["Desc"].as_str().filter(|d| !d.is_empty()).or(m["Category"].as_str().filter(|c| !c.is_empty())).map(tr).unwrap_or_else(|| tr("Built-in command"))
             } else {
                 preview(m)
             };
@@ -794,10 +849,12 @@ fn preview(m: &Value) -> String {
         for l in lines(m, k) {
             match parse_step(&l) {
                 Step::Key { device, key, down: true } => out.push(keys::label(&device, &key, true)),
-                Step::Wheel(d) => out.push(format!("Wheel {}", d.to_lowercase())),
-                Step::Move { .. } => out.push("Move mouse".into()),
-                Step::Launch { path, .. } => out.push(format!("Open {}", stem(&path))),
-                Step::Mute => out.push("Mute mic".into()),
+                Step::Wheel(d) => out.push(wheel_name(&d)),
+                Step::Move { .. } => out.push(tr("Move mouse")),
+                Step::Launch { path, .. } => out.push(trf!("Open {}", stem(&path))),
+                Step::Mute => out.push(tr("Mute mic")),
+                Step::Pick => out.push(tr("Pick color")),
+                Step::Tool(n, _) => out.push(tool_name(&n)),
                 _ => {}
             }
             if out.len() > 8 {
@@ -807,7 +864,7 @@ fn preview(m: &Value) -> String {
             }
         }
     }
-    if out.is_empty() { "No steps".into() } else { out.join("  ›  ") }
+    if out.is_empty() { tr("No steps") } else { out.join("  ›  ") }
 }
 
 // ---------------------------------------------------------------- new macro
@@ -815,7 +872,7 @@ fn preview(m: &Value) -> String {
 pub fn open_new(u: &mut Ui, for_profile: &str) {
     u.m.nm_profile = for_profile.to_string();
     let s = u.st();
-    s.set_nm_title(if for_profile.is_empty() { "New macro".into() } else { format!("New command for {for_profile}").into() });
+    s.set_nm_title(if for_profile.is_empty() { tr("New macro").into() } else { trf!("New command for {}", for_profile).into() });
     s.set_nm_name(SharedString::new());
     s.set_nm_type(2);
     s.set_nm_times(2);
@@ -829,10 +886,10 @@ fn create(u: &mut Ui) {
     let times = s.get_nm_times().max(1);
     let p = u.m.nm_profile.clone();
     let m = json!({
-        "Name": name, "Type": t, "Group": "", "Category": if p.is_empty() { "" } else { "Commands" }, "Desc": "", "Color": "",
+        "Name": name, "Type": t, "Group": "", "Category": if p.is_empty() { "" } else { crate::i18n::mark("Commands") }, "Desc": "", "Color": "",
         "Profile": p, "OnPress": [], "WhileHolding": [], "OnRelease": [], "RepeatTimes": if t == "RepeatTimes" { times } else { 1 },
     });
-    if u.call("saveMacro", json!({ "macro": m }), "Macro created").is_some() {
+    if u.call("saveMacro", json!({ "macro": m }), &tr("Macro created")).is_some() {
         u.set_modal("");
         u.go("macro", &name);
     }
@@ -875,7 +932,7 @@ pub fn open_editor(u: &mut Ui, name: &str) {
     u.st().set_me_std_ms(ms);
     u.leave_guard = Some(|u, go_on| {
         if u.m.ed.as_ref().is_some_and(|e| e.dirty) {
-            u.ask("Leave without saving your changes?", "Leave", move |u| {
+            u.ask(&tr("Leave without saving your changes?"), &tr("Leave"), move |u| {
                 if let Some(e) = u.m.ed.as_mut() {
                     e.dirty = false;
                 }
@@ -961,7 +1018,7 @@ pub fn shortcut(u: &mut Ui, what: &str) {
                 delete_selected(u);
             } else {
                 let n = u.m.clip.len();
-                u.toast(&format!("Copied {n} {}", if n == 1 { "line" } else { "lines" }), 0);
+                u.toast(&if let Some(t) = crate::i18n::ar_count(n as usize, ["", "تم نسخ سطر واحد", "تم نسخ سطرين", "تم نسخ {} أسطر", "تم نسخ {} سطرًا"]) { t } else if n == 1 { tr("Copied 1 line") } else { trf!("Copied {} lines", n) }, 0);
             }
         }
         "paste" | "duplicate" => {
@@ -1095,8 +1152,9 @@ pub fn render_editor(u: &mut Ui) {
     s.set_me_recording(recording);
     s.set_me_active(active.into());
     s.set_me_selected(selected);
-    let kind = if builtin { "Built-in command · can't be edited".to_string() } else if !profile.is_empty() { format!("Command for {profile}") } else { "Macro".into() };
-    s.set_me_sub(format!("{kind} · used by {bindings} {}", if bindings == 1 { "binding" } else { "bindings" }).into());
+    let kind = if builtin { tr("Built-in command · can't be edited") } else if !profile.is_empty() { trf!("Command for {}", profile) } else { tr("Macro") };
+    let used = if let Some(t) = crate::i18n::ar_count(bindings, ["غير مستخدم في أي اختصار", "مستخدم في اختصار واحد", "مستخدم في اختصارين", "مستخدم في {} اختصارات", "مستخدم في {} اختصارًا"]) { t } else if bindings == 1 { tr("used by 1 binding") } else { trf!("used by {} bindings", bindings) };
+    s.set_me_sub(format!("{kind} · {used}").into());
 }
 
 // ---------------------------------------------------------------- grid chips
@@ -1122,7 +1180,9 @@ fn text_w(t: &str, size: f32) -> f32 {
 fn chip_w(r: &StepRow) -> f32 {
     let base = 9.0 + 26.0 + 8.0 + 11.0;
     let content = match r.kind {
-        2 => 52.0 + 48.0 + 8.0 + text_w("ms", 12.0),
+        2 if r.max.is_empty() => 52.0 + 48.0 + 8.0 + text_w("ms", 12.0),
+        2 => 52.0 * 2.0 + 48.0 + 8.0 * 3.0 + text_w("–", 12.0) + text_w("ms", 12.0),
+        7 => text_w(&r.text, 13.0) + 8.0 + text_w(&r.args, 12.0),
         3 => text_w(if r.to { "to point" } else { "by" }, 11.0) + 14.0 + 8.0 + 48.0 * 2.0 + 4.0,
         _ if r.caps.row_count() > 0 => {
             let n = r.caps.row_count();
@@ -1200,34 +1260,52 @@ fn step_row(id: &str, s: &Step, tap: bool, selected: bool) -> StepRow {
         }
         Step::Wheel(d) => {
             r.kind = 1;
-            r.text = format!("Wheel {}", d.to_lowercase()).into();
+            r.text = wheel_name(d).into();
         }
-        Step::Sleep(ms) => {
+        Step::Sleep(ms, max) | Step::Pause(ms, max) => {
             r.kind = 2;
-            r.text = "Delay".into();
+            let own = matches!(s, Step::Pause(..));
+            r.text = match (own, *max > 0) {
+                (false, false) => tr("Delay"),
+                (false, true) => tr("Random delay"),
+                (true, false) => tr("Own delay"),
+                (true, true) => tr("Own random delay"),
+            }
+            .into();
             r.ms = ms.to_string().into();
+            if *max > 0 {
+                r.max = max.to_string().into();
+            }
         }
-        Step::Pause(ms) => {
-            r.kind = 2;
-            r.text = "Own delay".into();
-            r.ms = ms.to_string().into();
+        Step::OnlyIn(apps) => {
+            r.kind = 7;
+            r.text = tr("Only in").into();
+            r.args = apps.join(", ").into();
         }
         Step::Move { to, x, y } => {
             r.kind = 3;
-            r.text = "Move mouse".into();
+            r.text = tr("Move mouse").into();
             r.to = *to;
             r.x = x.to_string().into();
             r.y = y.to_string().into();
         }
         Step::Launch { path, args } => {
             r.kind = 4;
-            r.text = format!("Open {}", stem(path)).into();
+            r.text = trf!("Open {}", stem(path)).into();
             r.args = args.into();
             r.detail = path.into(); // swapped for the icon in render_editor
         }
         Step::Mute => {
             r.kind = 5;
-            r.text = "Mute microphone".into();
+            r.text = tr("Mute microphone").into();
+        }
+        Step::Tool(n, a) => {
+            r.kind = 9;
+            r.text = if a.is_empty() { tool_name(n) } else { format!("{} · {a}", tool_name(n)) }.into();
+        }
+        Step::Pick => {
+            r.kind = 8;
+            r.text = tr("Pick a color on the screen").into();
         }
         Step::Bad(l) => {
             r.kind = 6;
@@ -1244,14 +1322,25 @@ fn add_kind(u: &mut Ui, what: &str) {
         // With standard delays on, a delay added by hand is its own.
         "delay" => {
             let (on, ms) = load_std(u);
-            add(u, vec![if on { Step::Pause(500) } else { Step::Sleep(ms.max(25) as u64) }]);
+            add(u, vec![if on { Step::Pause(500, 0) } else { Step::Sleep(ms.max(25) as u64, 0) }]);
         }
         "move" => add(u, vec![Step::Move { to: false, x: 0, y: 0 }]),
         "mute" => add(u, vec![Step::Mute]),
+        "pick" => add(u, vec![Step::Pick]),
+        // The app in front when the step is added is the usual pick; the
+        // dialog picks another.
+        "only-in" => spawn(
+            || crate::sysinfo::browse_file(&tr("Programs (*.exe)"), "*.exe"),
+            |u, path| {
+                if let Some(path) = path {
+                    add(u, vec![Step::OnlyIn(vec![file_name(&path)])]);
+                }
+            },
+        ),
         "wheel-up" => add(u, vec![Step::Wheel("Up".into())]),
         "wheel-down" => add(u, vec![Step::Wheel("Down".into())]),
         "launch" => spawn(
-            || crate::sysinfo::browse_file("All files (*.*)", "*.*"),
+            || crate::sysinfo::browse_file(&tr("All files (*.*)"), "*.*"),
             |u, path| {
                 if let Some(path) = path {
                     add(u, vec![Step::Launch { path, args: String::new() }]);
@@ -1287,8 +1376,8 @@ fn add(u: &mut Ui, steps: Vec<Step>) {
     let sel = selected_lines(e);
     let at = sel.iter().max().map(|m| m + 1).unwrap_or(l.len()).min(l.len());
     let mut new: Vec<String> = steps.iter().map(Step::line).collect();
-    if on && !l.is_empty() && !matches!(steps.first(), Some(Step::Sleep(_) | Step::Pause(_))) {
-        new.insert(0, Step::Sleep(ms.max(0) as u64).line());
+    if on && !l.is_empty() && !matches!(steps.first(), Some(Step::Sleep(..) | Step::Pause(..))) {
+        new.insert(0, Step::Sleep(ms.max(0) as u64, 0).line());
     }
     let n = new.len();
     l.splice(at..at, new);
@@ -1307,7 +1396,7 @@ fn delete_selected(u: &mut Ui) {
     // In the grouped view, the hidden delay after a removed step goes too.
     if on {
         for i in idx.clone() {
-            if l.get(i + 1).is_some_and(|x| matches!(parse_step(x), Step::Sleep(_))) {
+            if l.get(i + 1).is_some_and(|x| matches!(parse_step(x), Step::Sleep(..))) {
                 idx.insert(i + 1);
             }
         }
@@ -1325,7 +1414,7 @@ fn shift(u: &mut Ui, dir: i32) {
     let toks = tokens(&lines(&e.draft, &k), hide, merge);
     let picked: Vec<usize> = toks.iter().enumerate().filter(|(_, t)| e.sel.contains(&token_id(&k, t))).map(|(i, _)| i).collect();
     if picked.len() != 1 {
-        u.toast("Select one step to move it.", 0);
+        u.toast(&tr("Select one step to move it."), 0);
         return;
     }
     let i = picked[0];
@@ -1383,7 +1472,7 @@ fn drop_stop_click(e: &mut Editor, clicks: usize) {
     let mut l = lines(&e.draft, &k);
     let is = |x: &String, down: bool| matches!(parse_step(x), Step::Key { ref device, ref key, down: d } if device == "Mouse" && key == "LButton" && d == down);
     let pop_sleeps = |l: &mut Vec<String>| {
-        while l.last().is_some_and(|x| matches!(parse_step(x), Step::Sleep(_))) {
+        while l.last().is_some_and(|x| matches!(parse_step(x), Step::Sleep(..))) {
             l.pop();
         }
     };
@@ -1405,7 +1494,7 @@ fn drop_stop_click(e: &mut Editor, clicks: usize) {
 /// steps, it takes the standard delay's place there.
 fn standardize(l: &[String], ms: u64) -> Vec<String> {
     let steps: Vec<Step> = l.iter().map(|x| parse_step(x)).collect();
-    let is_wait = |s: &Step| matches!(s, Step::Sleep(_) | Step::Pause(_));
+    let is_wait = |s: &Step| matches!(s, Step::Sleep(..) | Step::Pause(..));
     let mut out = Vec::new();
     let mut i = 0;
     while i < steps.len() {
@@ -1418,11 +1507,11 @@ fn standardize(l: &[String], ms: u64) -> Vec<String> {
         while j < steps.len() && is_wait(&steps[j]) {
             j += 1;
         }
-        let own = steps[i..j].iter().any(|s| matches!(s, Step::Pause(_)));
+        let own = steps[i..j].iter().any(|s| matches!(s, Step::Pause(..)));
         for s in &steps[i..j] {
             match s {
-                Step::Sleep(_) if !own => out.push(Step::Sleep(ms).line()),
-                Step::Pause(_) => out.push(s.line()),
+                Step::Sleep(..) if !own => out.push(Step::Sleep(ms, 0).line()),
+                Step::Pause(..) => out.push(s.line()),
                 _ => {}
             }
         }
@@ -1459,7 +1548,7 @@ fn save(u: &mut Ui) {
     let m = final_macro(u);
     let Some(e) = u.m.ed.as_ref() else { return };
     let original = e.original.clone();
-    if u.call("saveMacro", json!({ "original": original, "macro": m }), "Macro saved").is_some() {
+    if u.call("saveMacro", json!({ "original": original, "macro": m }), &tr("Macro saved")).is_some() {
         let name = m["Name"].as_str().unwrap_or("").to_string();
         u.leave_guard = None;
         u.m.ed = None;
@@ -1478,7 +1567,7 @@ pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
     let mut steps = Vec::new();
     if let Some(last) = e.last {
         let gap = if on { ms.max(0) as u64 } else { now.duration_since(last).as_millis().min(60_000) as u64 };
-        steps.push(Step::Sleep(gap));
+        steps.push(Step::Sleep(gap, 0));
     }
     if key.starts_with("Wheel") {
         if key == "WheelUp" || key == "WheelDown" {
@@ -1515,7 +1604,7 @@ pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
 
 fn open_key_picker(u: &mut Ui) {
     u.m.kp_hold = false;
-    u.st().set_kp_title("Add a key".into());
+    u.st().set_kp_title(tr("Add a key").into());
     u.m.kp_query.clear();
     render_keys(u);
     u.set_modal("keys");

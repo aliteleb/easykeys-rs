@@ -40,6 +40,8 @@ struct Map {
     raw_button: Option<u8>,
     /// A key the mouse sends, with the modifiers sent with it.
     key: Option<(u16, Vec<u16>)>,
+    /// Keep the button's own job (Back, a key…) while Easy Keys uses it too.
+    keep_own: bool,
 }
 
 fn int(v: &Value) -> Option<i64> {
@@ -73,6 +75,7 @@ impl Map {
             } else {
                 None
             },
+            keep_own: v["KeepOwnJob"].as_bool().unwrap_or(false),
         })
     }
 
@@ -146,8 +149,8 @@ struct Manager {
 }
 
 static MAPS: Mutex<Vec<Map>> = Mutex::new(Vec::new());
-/// Keys learned from mice: (vk, modifiers, name).
-static KEY_MAPS: Mutex<Vec<(u16, Vec<u16>, String)>> = Mutex::new(Vec::new());
+/// Keys learned from mice: (vk, modifiers, name, keep its own job).
+static KEY_MAPS: Mutex<Vec<(u16, Vec<u16>, String, bool)>> = Mutex::new(Vec::new());
 static MANAGER: Mutex<Option<Manager>> = Mutex::new(None);
 static STATES: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 static LEARN: Mutex<Option<Learn>> = Mutex::new(None);
@@ -184,21 +187,22 @@ fn release_held() {
 /// A key from the keyboard hook that a learned mouse button sends. Some(true)
 /// when a binding took it; None when it isn't one.
 pub fn key_button(vk: u16, down: bool) -> Option<bool> {
-    let name = {
+    let (name, keep) = {
         let keys = KEY_MAPS.lock().unwrap();
         if keys.is_empty() {
             return None;
         }
         keys.iter()
-            .find(|(k, mods, name)| {
+            .find(|(k, mods, name, _)| {
                 *k == vk && if down { mods.iter().all(|m| unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(*m as i32) } as u16 & 0x8000 != 0) } else { is_held(name) }
             })
-            .map(|(_, _, n)| n.clone())?
+            .map(|(_, _, n, keep)| (n.clone(), *keep))?
     };
     if crate::engine::engine().is_paused() || LEARN.lock().unwrap().is_some() {
         return None;
     }
-    Some(button(&name, down))
+    let taken = button(&name, down);
+    Some(taken && !keep)
 }
 
 fn load_maps() -> Vec<Map> {
@@ -225,7 +229,7 @@ pub fn start() {
         if raw_mask != 0 {
             raw::start(on_raw);
         }
-        *KEY_MAPS.lock().unwrap() = maps.iter().filter_map(|m| m.key.clone().map(|(k, mods)| (k, mods, m.name.clone()))).collect();
+        *KEY_MAPS.lock().unwrap() = maps.iter().filter_map(|m| m.key.clone().map(|(k, mods)| (k, mods, m.name.clone(), m.keep_own))).collect();
         *MAPS.lock().unwrap() = maps.clone();
         let all = hid::list();
         let mut groups: HashSet<(u16, u16, String)> = maps.iter().filter(|m| m.raw_button.is_none() && m.key.is_none() && m.cid.is_none()).map(|m| (m.vid, m.pid, m.page.clone())).collect();
@@ -401,6 +405,10 @@ fn on_raw(ev: raw::RawEvent) {
                     taken |= button(&m.name, down);
                 }
             }
+            // Asked to keep its own job: the binding ran, and so does Back / Forward.
+            if !named.is_empty() && named.iter().all(|m| m.keep_own) {
+                taken = false;
+            }
             // The hook held this button back. When no binding took it (it
             // isn't learned on this mouse, or its name isn't bound), send it
             // on as it was, so Back / Forward keep working.
@@ -491,25 +499,36 @@ pub fn describe(m: &Value) -> (String, String) {
     let n = |k: &str| int(&m[k]).unwrap_or(-1);
     match m["InputKind"].as_str() {
         Some("RawMouse") => match n("RawButton") {
-            4 => ("Side button (Back)".into(), String::new()),
-            5 => ("Side button (Forward)".into(), String::new()),
-            6 => ("Wheel tilt left".into(), String::new()),
-            7 => ("Wheel tilt right".into(), String::new()),
-            b => (format!("Button {b}"), String::new()),
+            4 => (crate::i18n::tr("Side button (Back)"), String::new()),
+            5 => (crate::i18n::tr("Side button (Forward)"), String::new()),
+            6 => (crate::i18n::tr("Wheel tilt left"), String::new()),
+            7 => (crate::i18n::tr("Wheel tilt right"), String::new()),
+            b => (crate::trf!("Button {}", b), String::new()),
         },
         Some("Key") => {
             let mods: Vec<String> = m["Modifiers"].as_array().into_iter().flatten().filter_map(|x| int(x)).map(|x| vk_label(x as u16)).collect();
             let mut keys = mods;
             keys.push(vk_label(n("VKey") as u16));
-            (format!("Sends {}", keys.join(" + ")), "The same keys from a keyboard trigger it too.".into())
+            (crate::trf!("Sends {}", keys.join(" + ")), crate::i18n::tr("The same keys from a keyboard trigger it too."))
         }
         _ if int(&m["LogitechFeatureId"]) == Some(hidpp::REPROG as i64) => {
             let cid = n("LogitechCid") as u16;
-            (format!("Logitech {}", hidpp::control_name(cid).map(str::to_string).unwrap_or(format!("control {cid:#04X}"))), "Its normal action is off while it's learned.".into())
+            (format!("Logitech {}", hidpp::control_name(cid).map(str::to_string).unwrap_or_else(|| crate::trf!("control {}", format!("{cid:#04X}")))), String::new())
         }
-        _ if int(&m["LogitechFeatureId"]) == Some(hidpp::SPY as i64) => ("Logitech button".into(), "Its normal action is off while it's learned.".into()),
-        _ if n("VID") == gm226::VID as i64 && n("PID") == gm226::PID as i64 => ("Top button".into(), "Its normal action is off while it's learned.".into()),
-        _ => (format!("Device report · byte {}", n("ByteIndex")), "The button may still do its own job too.".into()),
+        _ if int(&m["LogitechFeatureId"]) == Some(hidpp::SPY as i64) => (crate::i18n::tr("Logitech button"), String::new()),
+        _ if n("VID") == gm226::VID as i64 && n("PID") == gm226::PID as i64 => (crate::i18n::tr("Top button"), String::new()),
+        _ => (crate::trf!("Device report · byte {}", n("ByteIndex")), String::new()),
+    }
+}
+
+/// Can Easy Keys turn off a button's own job? 0: no, the mouse does it by
+/// itself; 1: yes, the user picks (KeepOwnJob); 2: it's always off.
+pub fn own_job(m: &Value) -> i32 {
+    match m["InputKind"].as_str() {
+        Some("RawMouse") | Some("Key") => 1,
+        _ if int(&m["LogitechFeatureId"]).is_some_and(|f| f == hidpp::REPROG as i64 || f == hidpp::SPY as i64) => 2,
+        _ if int(&m["VID"]) == Some(gm226::VID as i64) && int(&m["PID"]) == Some(gm226::PID as i64) => 2,
+        _ => 0,
     }
 }
 
@@ -553,7 +572,7 @@ fn detected(map: Value) {
     let doc = app().store.lock().unwrap().doc.clone();
     let existing = doc["HardwareMaps"].as_array().into_iter().flatten().find(|m| identity(m) == id).and_then(|m| m["KeyName"].as_str().map(str::to_string));
     let (kind, note) = describe(&map);
-    learn_event(json!({ "state": "detected", "map": map, "name": suggest_name(&map), "kind": kind, "note": note, "existing": existing }));
+    learn_event(json!({ "state": "detected", "map": map, "name": suggest_name(&map), "kind": kind, "note": note, "existing": existing, "own": own_job(&map) }));
 }
 
 fn found() -> bool {
@@ -992,17 +1011,17 @@ fn devices() -> Value {
 fn set_dpi(msg: &Value) -> Reply {
     let (vid, pid) = (int(&msg["vid"]).unwrap_or(0) as u16, int(&msg["pid"]).unwrap_or(0) as u16);
     let dev = int(&msg["device"]).unwrap_or(0) as u8;
-    let dpi = int(&msg["dpi"]).ok_or("No DPI given.")? as u16;
+    let dpi = int(&msg["dpi"]).ok_or_else(|| crate::i18n::tr("No DPI given."))? as u16;
     let applied = {
         let g = MANAGER.lock().unwrap();
-        let m = g.as_ref().ok_or("The mouse isn't ready yet.")?;
+        let m = g.as_ref().ok_or_else(|| crate::i18n::tr("The mouse isn't ready yet."))?;
         if (vid, pid) == (gm226::VID, gm226::PID) {
             m.gm.lock().unwrap().as_mut().is_some_and(|gm| gm.set_dpi(dpi)).then_some(dpi)
         } else {
             m.leases.lock().unwrap().iter_mut().find(|l| l.link.pid == pid && l.dev == dev).and_then(|l| l.set_dpi(dpi))
         }
     };
-    let applied = applied.ok_or("The mouse didn't accept this DPI.")?;
+    let applied = applied.ok_or_else(|| crate::i18n::tr("The mouse didn't accept this DPI."))?;
     crate::api::edit(|doc| {
         upsert_dpi(doc, vid, pid, dev, applied);
         Ok(())
@@ -1011,10 +1030,10 @@ fn set_dpi(msg: &Value) -> Reply {
 }
 
 fn set_lighting(msg: &Value) -> Reply {
-    let mode = int(&msg["mode"]).ok_or("No mode given.")? as u8;
+    let mode = int(&msg["mode"]).ok_or_else(|| crate::i18n::tr("No mode given."))? as u8;
     let ok = MANAGER.lock().unwrap().as_ref().is_some_and(|m| m.gm.lock().unwrap().as_mut().is_some_and(|gm| gm.set_lighting(mode)));
     if !ok {
-        return Err("The mouse didn't accept this lighting mode.".into());
+        return Err(crate::i18n::tr("The mouse didn't accept this lighting mode."));
     }
     crate::api::edit(|doc| {
         let entry = json!({ "VID": gm226::VID, "PID": gm226::PID, "Mode": mode });
@@ -1035,13 +1054,13 @@ fn set_lighting(msg: &Value) -> Reply {
 /// Why a name can't be used for a learned button, if it can't.
 fn bad_name(doc: &Value, name: &str, except: Option<&str>) -> Option<String> {
     if name.is_empty() {
-        return Some("Give the button a name.".into());
+        return Some(crate::i18n::tr("Give the button a name."));
     }
     if crate::ui::keys::STD_MOUSE.iter().any(|k| k.eq_ignore_ascii_case(name)) {
-        return Some(format!("\"{name}\" is a normal mouse button's name. Pick another."));
+        return Some(crate::trf!("\"{}\" is a normal mouse button's name. Pick another.", name));
     }
     let clash = doc["HardwareMaps"].as_array().into_iter().flatten().filter_map(|m| m["KeyName"].as_str()).any(|n| n.eq_ignore_ascii_case(name) && Some(n) != except);
-    clash.then(|| format!("A button named \"{name}\" already exists."))
+    clash.then(|| crate::trf!("A button named \"{}\" already exists.", name))
 }
 
 /// Does a binding press this mouse key (a learned button's name)?
@@ -1059,7 +1078,7 @@ fn save_map(msg: &Value) -> Reply {
             return Err(problem);
         }
         if let Some(n) = doc["HardwareMaps"].as_array().into_iter().flatten().find(|m| identity(m) == id).and_then(|m| m["KeyName"].as_str()) {
-            return Err(format!("This button is already learned as \"{n}\"."));
+            return Err(crate::trf!("This button is already learned as \"{}\".", n));
         }
         if !doc["HardwareMaps"].is_array() {
             doc["HardwareMaps"] = json!([]);
@@ -1105,6 +1124,32 @@ fn rename_map(msg: &Value) -> Reply {
     Ok(r)
 }
 
+/// Switches whether a learned button keeps its own job.
+fn keep_own(msg: &Value) -> Reply {
+    let name = msg["name"].as_str().unwrap_or("").to_string();
+    let mut keep = false;
+    crate::api::edit(|doc| {
+        let m = doc["HardwareMaps"].as_array_mut().into_iter().flatten().find(|m| m["KeyName"].as_str() == Some(&name)).ok_or_else(|| crate::i18n::tr("That button isn't learned."))?;
+        if own_job(m) != 1 {
+            return Err(crate::i18n::tr("This button's own job can't be changed."));
+        }
+        keep = !m["KeepOwnJob"].as_bool().unwrap_or(false);
+        match m.as_object_mut() {
+            Some(o) if keep => {
+                o.insert("KeepOwnJob".into(), json!(true));
+            }
+            Some(o) => {
+                o.remove("KeepOwnJob");
+            }
+            None => {}
+        }
+        Ok(())
+    })?;
+    release_held();
+    start();
+    Ok(json!({ "keep": keep }))
+}
+
 fn remove_map(msg: &Value) -> Reply {
     let name = msg["name"].as_str().unwrap_or("").to_string();
     let r = crate::api::edit(|doc| {
@@ -1136,6 +1181,7 @@ pub fn api(cmd: &str, msg: &Value) -> Option<Reply> {
         "hwRenameMap" => rename_map(msg),
         "hwSaveMap" => save_map(msg),
         "hwRemoveMap" => remove_map(msg),
+        "hwKeepOwn" => keep_own(msg),
         "hwPressed" => Ok(json!(STATES.lock().unwrap().as_ref().map(|m| m.iter().filter(|(_, d)| **d).map(|(n, _)| n.clone()).collect::<Vec<_>>()).unwrap_or_default())),
         _ => return None,
     })

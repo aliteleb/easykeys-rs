@@ -12,20 +12,23 @@ const POSITIONS: [&str; 8] = ["Top Left", "Top Center", "Top Right", "Middle Lef
 type Item = (&'static str, &'static str, &'static str, &'static str);
 
 const GENERAL: [Item; 2] = [
-    ("StartEasyKeysOnSystemStartup", "startup", "Start with Windows", "Starts Easy Keys in the tray when you sign in."),
-    ("RunAsadministrator", "admin", "Run as administrator", "Needed for keys to work while an app that runs as administrator is in front."),
+    ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts Easy Keys in the tray when you sign in.")),
+    ("RunAsadministrator", "admin", crate::i18n::mark("Run as administrator"), crate::i18n::mark("Needed for keys to work while an app that runs as administrator is in front.")),
 ];
 const MIC: [Item; 2] = [
-    ("LockMicState", "lock", "Lock the microphone state", "Keeps the microphone muted or unmuted the way you set it, even if another app changes it."),
-    ("MicRgbSync", "rgb", "Mic light on the motherboard", "Turns MSI Mystic Light red while muted and makes it pulse green with your voice."),
+    ("LockMicState", "lock", crate::i18n::mark("Lock the microphone state"), crate::i18n::mark("Keeps the microphone muted or unmuted the way you set it, even if another app changes it.")),
+    ("MicRgbSync", "rgb", crate::i18n::mark("Mic light on the motherboard"), crate::i18n::mark("Turns MSI Mystic Light red while muted and makes it pulse green with your voice.")),
 ];
-const INDICATORS: [Item; 6] = [
-    ("ShowMicOverlay", "mic", "Microphone indicator", "A small badge on screen that shows when the microphone is muted, with a glow while you talk."),
-    ("ShowMicScreenBorder", "border", "Screen border while talking", "A thin glow around the screen edges that follows your voice."),
-    ("ShowMicToast", "bell", "Mute notification", "A short notice when the microphone is muted or unmuted."),
-    ("ShowAppStatus", "shield", "Paused indicator", "A badge on screen while Easy Keys is paused."),
-    ("DragIndicators", "move", "Move badges with the mouse", "Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them."),
-    ("ShowAppBorders", "monitor", "Window border for profiles", "Outlines the app in front when it has its own profile."),
+/// On the Tools page, under the microphone.
+const MIC_IND: [Item; 3] = [
+    ("ShowMicOverlay", "mic", crate::i18n::mark("Microphone indicator"), crate::i18n::mark("A small badge on screen that shows when the microphone is muted, with a glow while you talk.")),
+    ("ShowMicScreenBorder", "border", crate::i18n::mark("Screen border while talking"), crate::i18n::mark("A thin glow around the screen edges that follows your voice.")),
+    ("ShowMicToast", "bell", crate::i18n::mark("Mute notification"), crate::i18n::mark("A short notice when the microphone is muted or unmuted.")),
+];
+const INDICATORS: [Item; 3] = [
+    ("ShowAppStatus", "shield", crate::i18n::mark("Paused indicator"), crate::i18n::mark("A badge on screen while Easy Keys is paused.")),
+    ("DragIndicators", "move", crate::i18n::mark("Move badges with the mouse"), crate::i18n::mark("Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them.")),
+    ("ShowAppBorders", "monitor", crate::i18n::mark("Window border for profiles"), crate::i18n::mark("Outlines the app in front when it has its own profile.")),
 ];
 
 pub fn wire(api: &Api) {
@@ -49,6 +52,63 @@ pub fn wire(api: &Api) {
             set(u, "UiTheme".into(), json!(t));
         })
     });
+    api.on_language(|i| {
+        with(move |u| {
+            let (name, code) = crate::i18n::LANGUAGES[i.clamp(0, 1) as usize];
+            crate::i18n::set(code);
+            u.build_tray();
+            set(u, "UiLanguage".into(), json!(name));
+        })
+    });
+    api.on_upd_check(|| with(|u| check_now(u, true)));
+    api.on_upd_install(|| with(install_update));
+    api.on_upd_notes(|| crate::sysinfo::open_path(std::path::Path::new(crate::update::RELEASES)));
+    api.on_open_log(|| {
+        let _ = crate::api::handle("openLog", &Value::Null);
+    });
+    api.on_export_data(|| {
+        with(|u| {
+            let _ = u;
+            spawn(
+                || {
+                    let path = crate::sysinfo::save_file(&crate::i18n::tr("Easy Keys backup (*.json)"), "*.json", "json", "Easy Keys backup.json")?;
+                    Some(crate::api::handle("exportData", &json!({ "path": path })))
+                },
+                |u, r| match r {
+                    Some(Ok(v)) => u.toast(&crate::trf!("Saved {} profiles and {} macros", v["profiles"], v["macros"]), 1),
+                    Some(Err(e)) => u.toast(&e, 2),
+                    None => {}
+                },
+            );
+        })
+    });
+    api.on_import_data(|| {
+        with(|u| {
+            let _ = u;
+            spawn(
+                || {
+                    let path = crate::sysinfo::browse_file(&crate::i18n::tr("Easy Keys backup (*.json)"), "*.json")?;
+                    let r = crate::api::handle("importData", &json!({ "path": path }));
+                    Some((path, r))
+                },
+                |u, r| match r {
+                    Some((path, Ok(v))) => {
+                        let text = crate::trf!(
+                            "Add {} profiles, {} macros and {} mouse buttons from this file? Ones with the same name are replaced. A copy of your current data is kept (data.db.before-import).",
+                            v["profiles"], v["macros"], v["maps"]
+                        );
+                        u.ask(&text, &crate::i18n::tr("Import"), move |u| {
+                            if u.call("importData", json!({ "path": path, "apply": true }), &crate::i18n::tr("Imported")).is_some() {
+                                u.render();
+                            }
+                        });
+                    }
+                    Some((_, Err(e))) => u.toast(&e, 2),
+                    None => {}
+                },
+            );
+        })
+    });
     api.on_open_data(|| {
         with(|u| {
             u.call("openDataFolder", Value::Null, "");
@@ -58,7 +118,7 @@ pub fn wire(api: &Api) {
 
 /// Shows the change right away, then saves it (startup changes run schtasks,
 /// so this happens off the UI thread).
-fn set(u: &mut Ui, key: String, value: Value) {
+pub(crate) fn set(u: &mut Ui, key: String, value: Value) {
     u.doc["settings"][&key] = value.clone();
     u.render();
     spawn(
@@ -81,6 +141,9 @@ pub fn push_theme(u: &Ui) {
     let name = u.doc["settings"]["UiTheme"].as_str().unwrap_or("Hub");
     let i = THEMES.iter().position(|t| *t == name).unwrap_or(0) as i32;
     let theme = u.win.global::<Theme>();
+    if theme.get_rtl() != crate::i18n::is_arabic() {
+        theme.set_rtl(crate::i18n::is_arabic());
+    }
     if theme.get_style() != i {
         theme.set_style(i);
     }
@@ -105,7 +168,7 @@ pub fn render(u: &mut Ui) {
     let rows = |items: &[Item]| -> Vec<SettingRow> {
         items
             .iter()
-            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: (*t).into(), desc: (*d).into(), icon: icon(i), on: truthy(&st[*k]) })
+            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: crate::i18n::tr(t).into(), desc: crate::i18n::tr(d).into(), icon: icon(i), on: truthy(&st[*k]) })
             .collect()
     };
     let (g, m, ind) = (rows(&GENERAL), rows(&MIC), rows(&INDICATORS));
@@ -113,5 +176,77 @@ pub fn render(u: &mut Ui) {
     u.lists.set_general.set(g);
     u.lists.set_mic.set(m);
     u.lists.set_ind.set(ind);
+    let mi = rows(&MIC_IND);
+    u.lists.set_mic_ind.set(mi);
     u.st().set_set_position(pos);
+    u.st().set_set_language(crate::i18n::is_arabic() as i32);
+    u.st().set_upd_auto(st["AutoCheckUpdates"].is_null() || truthy(&st["AutoCheckUpdates"]));
+}
+
+// ---------------------------------------------------------------- updates
+
+/// Checks GitHub for a newer version. `asked`: from the button (says when
+/// there's nothing new, and when it failed).
+pub fn check_now(u: &mut Ui, asked: bool) {
+    if matches!(u.st().get_upd_state(), 1 | 4) {
+        return;
+    }
+    u.st().set_upd_state(1);
+    spawn(crate::update::check, move |u, r| match r {
+        Ok(Some(rel)) => {
+            let first = u.release.as_ref().is_none_or(|old| old.version != rel.version);
+            u.st().set_upd_state(3);
+            u.st().set_upd_version(rel.version.clone().into());
+            u.st().set_upd_text(rel.notes.clone().into());
+            if first || asked {
+                u.toast(&crate::trf!("Easy Keys {} is out. Install it from Settings.", rel.version), 0);
+            }
+            u.release = Some(rel);
+        }
+        Ok(None) => {
+            u.st().set_upd_state(2);
+            if asked {
+                u.toast(&crate::i18n::tr("Easy Keys is up to date"), 1);
+            }
+        }
+        Err(e) => {
+            crate::log::warn(&format!("update check: {e}"));
+            u.st().set_upd_state(if asked { 5 } else { 0 });
+            u.st().set_upd_text(e.clone().into());
+            if asked {
+                u.toast(&crate::trf!("Couldn't check for updates: {}", e), 2);
+            }
+        }
+    });
+}
+
+fn install_update(u: &mut Ui) {
+    let Some(rel) = u.release.clone() else { return };
+    u.st().set_upd_state(4);
+    spawn(
+        move || crate::update::install(&rel),
+        |u, r| {
+            if let Err(e) = r {
+                crate::log::warn(&format!("update: {e}"));
+                u.st().set_upd_state(3);
+                u.toast(&e, 2);
+            }
+            // Otherwise the setup closes this copy and starts the new one.
+        },
+    );
+}
+
+/// A minute after start, then once a day: look for a new version (when
+/// Settings › Check for updates is on).
+pub fn watch_updates() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        loop {
+            let on = crate::app::app().store.lock().unwrap().setting_bool("AutoCheckUpdates", true);
+            if on {
+                let _ = slint::invoke_from_event_loop(|| with(|u| check_now(u, false)));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(24 * 3600));
+        }
+    });
 }

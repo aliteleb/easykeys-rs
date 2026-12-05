@@ -98,7 +98,8 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
         obj.insert("Settings".into(), json!({}));
         changed = true;
     }
-    let defaults: [(&str, Value); 18] = [
+    let defaults: [(&str, Value); 19] = [
+        ("AutoCheckUpdates", json!(true)),
         ("NightMode", json!(true)),
         ("AutoHideSideMenu", json!(false)),
         ("ShowAppBorders", json!(false)),
@@ -176,3 +177,4 @@ mod tests {
         assert_eq!(doc["Settings"]["Custom"], json!(5));
     }
 }
+

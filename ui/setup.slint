@@ -86,7 +86,7 @@ export component SetupWindow inherits Window {
 
     property <bool> removing: mode == "remove";
 
-    title: removing ? "Remove Easy Keys" : "Easy Keys Setup";
+    title: removing ? @tr("Remove Easy Keys") : @tr("Easy Keys Setup");
     icon: app-icon;
     width: 600px;
     height: 480px;
@@ -169,14 +169,14 @@ export component SetupWindow inherits Window {
             font-weight: 700;
             color: #ffffff;
             wrap: word-wrap;
-            text: root.phase == "failed" ? (root.removing ? "Couldn't remove Easy Keys" : "Setup couldn't finish")
-                : root.phase == "working" ? (root.removing ? "Removing Easy Keys…" : root.kind == "update" ? "Updating Easy Keys…" : "Installing Easy Keys…")
-                : root.phase == "done" ? (root.removing ? "Easy Keys is removed" : "Easy Keys is ready")
-                : root.removing ? "Remove Easy Keys?"
-                : root.kind == "update" ? "Update Easy Keys"
-                : root.kind == "reinstall" ? "Reinstall Easy Keys"
-                : root.kind == "older" ? "Install an older version?"
-                : "Install Easy Keys";
+            text: root.phase == "failed" ? (root.removing ? @tr("Couldn't remove Easy Keys") : @tr("Setup couldn't finish"))
+                : root.phase == "working" ? (root.removing ? @tr("Removing Easy Keys…") : root.kind == "update" ? @tr("Updating Easy Keys…") : @tr("Installing Easy Keys…"))
+                : root.phase == "done" ? (root.removing ? @tr("Easy Keys is removed") : @tr("Easy Keys is ready"))
+                : root.removing ? @tr("Remove Easy Keys?")
+                : root.kind == "update" ? @tr("Update Easy Keys")
+                : root.kind == "reinstall" ? @tr("Reinstall Easy Keys")
+                : root.kind == "older" ? @tr("Install an older version?")
+                : @tr("Install Easy Keys");
         }
         Rectangle { height: 10px; }
         Text {
@@ -186,12 +186,12 @@ export component SetupWindow inherits Window {
             color: root.phase == "failed" ? Theme.danger : Theme.text2;
             text: root.phase == "failed" ? root.message
                 : root.phase == "working" ? root.step
-                : root.phase == "done" ? (root.removing ? "Thanks for using Easy Keys." : "It's in the Start menu, and it waits in the tray next to the clock.")
-                : root.removing ? "Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time."
-                : root.kind == "update" ? "Version " + root.installed-version + " is installed. This updates it to " + root.version + ". Your profiles and macros stay."
-                : root.kind == "reinstall" ? "Version " + root.version + " is already installed. Install it again? Your profiles and macros stay."
-                : root.kind == "older" ? "Version " + root.installed-version + " is installed, which is newer than this one (" + root.version + ")."
-                : "Remap keys and mouse buttons, run macros, and switch profiles by app.";
+                : root.phase == "done" ? (root.removing ? @tr("Thanks for using Easy Keys.") : @tr("It's in the Start menu, and it waits in the tray next to the clock."))
+                : root.removing ? @tr("Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time.")
+                : root.kind == "update" ? @tr("Version {} is installed. This updates it to {}. Your profiles and macros stay.", root.installed-version, root.version)
+                : root.kind == "reinstall" ? @tr("Version {} is already installed. Install it again? Your profiles and macros stay.", root.version)
+                : root.kind == "older" ? @tr("Version {} is installed, which is newer than this one ({}).", root.installed-version, root.version)
+                : @tr("Remap keys and mouse buttons, run macros, and switch profiles by app.");
         }
 
         if root.phase == "working": VerticalLayout {
@@ -222,17 +222,17 @@ export component SetupWindow inherits Window {
                 SetupButton {
                     primary: true;
                     danger: root.removing && root.phase == "welcome";
-                    text: root.phase == "failed" ? "Try again"
-                        : root.phase == "done" ? (root.removing ? "Close" : "Open Easy Keys")
-                        : root.removing ? "Remove"
-                        : root.kind == "update" ? "Update"
-                        : root.kind == "reinstall" ? "Reinstall"
-                        : root.kind == "older" ? "Install anyway"
-                        : "Install";
+                    text: root.phase == "failed" ? @tr("Try again")
+                        : root.phase == "done" ? (root.removing ? @tr("Close") : @tr("Open Easy Keys"))
+                        : root.removing ? @tr("Remove")
+                        : root.kind == "update" ? @tr("Update")
+                        : root.kind == "reinstall" ? @tr("Reinstall")
+                        : root.kind == "older" ? @tr("Install anyway")
+                        : @tr("Install");
                     clicked => { root.primary(); }
                 }
                 if (root.removing && root.phase == "welcome") || root.phase == "failed" || (root.phase == "done" && !root.removing): SetupButton {
-                    text: root.removing && root.phase == "welcome" ? "Keep Easy Keys" : "Close";
+                    text: root.removing && root.phase == "welcome" ? @tr("Keep Easy Keys") : @tr("Close");
                     clicked => { root.secondary(); }
                 }
             }
@@ -243,20 +243,20 @@ export component SetupWindow inherits Window {
             spacing: 12px;
             HorizontalLayout {
                 alignment: center;
-                Check { text: "Add a desktop shortcut"; checked <=> root.desktop-shortcut; }
+                Check { text: @tr("Add a desktop shortcut"); checked <=> root.desktop-shortcut; }
             }
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
                 Text {
-                    text: "Installs in " + root.install-dir;
+                    text: @tr("Installs in {}", root.install-dir);
                     color: Theme.muted;
                     font-size: 12px;
                     overflow: elide;
                     max-width: root.can-choose-dir ? 360px : 440px;
                 }
                 if root.can-choose-dir: Text {
-                    text: "Change";
+                    text: @tr("Change");
                     color: chta.has-hover ? Theme.accent.brighter(0.2) : Theme.accent;
                     font-size: 12px;
                     font-weight: 650;
@@ -275,7 +275,7 @@ export component SetupWindow inherits Window {
             padding-top: 22px;
             HorizontalLayout {
                 alignment: center;
-                Check { text: "Also delete my profiles, macros and settings"; checked <=> root.remove-data; }
+                Check { text: @tr("Also delete my profiles, macros and settings"); checked <=> root.remove-data; }
             }
         }
     }
@@ -283,7 +283,7 @@ export component SetupWindow inherits Window {
     Text {
         x: 16px;
         y: parent.height - 28px;
-        text: "Easy Keys " + root.version;
+        text: @tr("Easy Keys {}", root.version);
         color: Theme.muted;
         font-size: 11px;
     }

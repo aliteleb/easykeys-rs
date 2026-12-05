@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, Toggle, Icon, Card, Rise, Page, PageHead, SectionTitle, AppIcon, Tag, Swatches, Field, Dialog, Seg } from "../widgets.slint";
+import { Btn, Toggle, Icon, Card, Rise, Page, PageHead, SectionTitle, AppIcon, Tag, Swatches, Field, Dialog, Seg, Words } from "../widgets.slint";
 import { State, Api, ProfileRow } from "../state.slint";
 import { LineEdit, ScrollView } from "std-widgets.slint";
 
@@ -21,8 +21,8 @@ component ToggleRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Text { text: root.title; color: Theme.text; font-weight: 600; font-size: 13px; }
-            Text { text: root.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: Theme.text; font-weight: 600; font-size: 13px; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
         }
         VerticalLayout {
             alignment: center;
@@ -52,8 +52,8 @@ component Stat inherits Card {
         }
         VerticalLayout {
             alignment: center;
-            Text { text: root.value; font-size: 20px; font-weight: 700; color: #ffffff; }
-            Text { text: root.label; font-size: 12px; color: Theme.muted; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.value; font-size: 20px; font-weight: 700; color: #ffffff; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.label; font-size: 12px; color: Theme.muted; }
         }
     }
 }
@@ -77,13 +77,13 @@ component PItem inherits Rise {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Text { text: p.name; color: Theme.text; font-weight: 650; overflow: elide; }
-            Text { text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(p.name); color: Theme.text; font-weight: 650; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
         }
         VerticalLayout {
             alignment: center;
-            if p.pinned: Tag { text: "Pinned"; icon: Icons.pin; kind: 2; }
-            if !p.pinned && p.active: Tag { text: "Active"; kind: 1; }
+            if p.pinned: Tag { text: @tr("Locked"); icon: Icons.lock; kind: 2; }
+            if !p.pinned && p.active: Tag { text: @tr("Active"); kind: 1; }
         }
     }
 }
@@ -113,8 +113,8 @@ export component HomePage inherits Page {
                             background: State.paused ? Theme.warn : Theme.ok;
                         }
                     }
-                    Text {
-                        text: State.paused ? "Paused — press Insert to resume" : State.pinned != "" ? "Running · profile pinned" : "Running · following the app in front";
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: State.paused ? @tr("Paused — press Insert to resume") : State.pinned != "" ? @tr("Running · profile locked") : @tr("Running · following the app in front");
                         color: State.paused ? Theme.warn : Theme.ok;
                         font-size: 13px;
                         font-weight: 600;
@@ -134,8 +134,8 @@ export component HomePage inherits Page {
                     VerticalLayout {
                         alignment: center;
                         spacing: 4px;
-                        Text { text: State.current.name; font-size: 28px; font-weight: 750; color: #ffffff; overflow: elide; }
-                        Text { text: State.current.sub + " · " + State.current.bindings + " bindings"; color: Theme.text2; overflow: elide; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(State.current.name); font-size: 28px; font-weight: 750; color: #ffffff; overflow: elide; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.current.sub + " · " + Words.bindings(State.current.bindings); color: Theme.text2; overflow: elide; }
                     }
                 }
             }
@@ -144,19 +144,19 @@ export component HomePage inherits Page {
                 spacing: 10px;
                 alignment: center;
                 ToggleRow {
-                    title: "Easy Keys enabled";
-                    desc: "Insert pauses anywhere";
+                    title: @tr("Easy Keys enabled");
+                    desc: @tr("Insert pauses anywhere");
                     on: !State.paused;
                     toggled(v) => { Api.set-paused(!v); }
                 }
                 ToggleRow {
-                    title: "Follow the app in front";
-                    desc: State.pinned != "" ? "Pinned to " + State.pinned : "Profiles switch on their own";
+                    title: @tr("Follow the app in front");
+                    desc: State.pinned != "" ? @tr("Locked to {}", Words.profile(State.pinned)) : @tr("Profiles switch on their own");
                     on: State.pinned == "";
                     toggled(v) => { Api.pin(v ? "" : State.active); }
                 }
                 Btn {
-                    text: "Edit this profile";
+                    text: @tr("Edit this profile");
                     icon: Icons.edit;
                     clicked => { Api.go("profile", State.active); }
                 }
@@ -166,22 +166,22 @@ export component HomePage inherits Page {
     HorizontalLayout {
         padding-top: 16px;
         spacing: 14px;
-        Stat { icon: Icons.profiles; tint: #7fb0ff; value: State.n-profiles; label: "Profiles"; clicked => { Api.go("profiles", ""); } }
-        Stat { order: 1; icon: Icons.macro; tint: #b8a6ff; value: State.n-macros; label: "Macros"; clicked => { Api.go("macros", ""); } }
-        Stat { order: 2; icon: Icons.keyboard; tint: #ffb766; value: State.n-bindings; label: "Bindings"; }
+        Stat { icon: Icons.profiles; tint: #7fb0ff; value: State.n-profiles; label: @tr("Profiles"); clicked => { Api.go("profiles", ""); } }
+        Stat { order: 1; icon: Icons.macro; tint: #b8a6ff; value: State.n-macros; label: @tr("Macros"); clicked => { Api.go("macros", ""); } }
+        Stat { order: 2; icon: Icons.keyboard; tint: #ffb766; value: State.n-bindings; label: @tr("Bindings"); }
         Stat {
             order: 3;
             icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
             tint: State.mic == 1 ? Theme.danger : Theme.ok;
-            value: State.mic == -1 ? "Microphone" : State.mic == 1 ? "Muted" : "On";
-            label: State.mic == -1 ? "Checking…" : State.mic == 1 ? "Click to unmute" : "Click to mute";
+            value: State.mic == -1 ? @tr("Microphone") : State.mic == 1 ? @tr("Muted") : @tr("On");
+            label: State.mic == -1 ? @tr("Checking…") : State.mic == 1 ? @tr("Click to unmute") : @tr("Click to mute");
             clicked => { Api.toggle-mic(); }
         }
     }
     SectionTitle {
-        text: "PROFILES";
+        text: @tr("PROFILES");
         Rectangle { horizontal-stretch: 1; }
-        Btn { kind: 3; small: true; text: "Manage"; icon: Icons.arrow-right; clicked => { Api.go("profiles", ""); } }
+        Btn { kind: 3; small: true; text: @tr("Manage"); icon: Icons.arrow-right; clicked => { Api.go("profiles", ""); } }
     }
     grid := Rectangle {
         property <int> cols: max(1, Math.floor((self.width + 10px) / 270px));
@@ -197,8 +197,8 @@ export component HomePage inherits Page {
         }
     }
     Rectangle { height: 14px; }
-    Text {
-        text: "Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray.";
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        text: @tr("Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray.");
         color: Theme.muted;
         font-size: 12px;
         wrap: word-wrap;
@@ -237,33 +237,33 @@ component PCard inherits Rise {
             VerticalLayout {
                 spacing: 4px;
                 alignment: start;
-                if p.active: Tag { text: "Active"; kind: 1; }
-                if p.pinned: Tag { text: "Pinned"; icon: Icons.pin; kind: 2; }
-                if p.builtin: Tag { text: "Built-in"; }
+                if p.active: Tag { text: @tr("Active"); kind: 1; }
+                if p.pinned: Tag { text: @tr("Locked"); icon: Icons.lock; kind: 2; }
+                if p.builtin: Tag { text: @tr("Built-in"); }
             }
         }
         Rectangle { height: 10px; }
-        Text { text: p.name; color: #ffffff; font-size: 15px; font-weight: 650; overflow: elide; }
-        Text { text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
-        Text { text: p.bindings + " bindings"; color: Theme.muted; font-size: 12px; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(p.name); color: #ffffff; font-size: 15px; font-weight: 650; overflow: elide; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.bindings(p.bindings); color: Theme.muted; font-size: 12px; }
     }
 }
 
 export component ProfilesPage inherits Page {
     PageHead {
-        title: "Profiles";
-        sub: "Each app can have its own keys. The last matching profile wins.";
+        title: @tr("Profiles");
+        sub: @tr("Each app can have its own keys. The last matching profile wins.");
         VerticalLayout {
             alignment: center;
-            LineEdit {
+            LineEdit { transform-scale-x: Theme.flip;
                 width: 220px;
-                placeholder-text: "Search profiles";
+                placeholder-text: @tr("Search profiles");
                 edited(t) => { Api.profile-search(t); }
             }
         }
         VerticalLayout {
             alignment: center;
-            Btn { kind: 1; text: "New profile"; icon: Icons.plus; clicked => { Api.new-profile(); } }
+            Btn { kind: 1; text: @tr("New profile"); icon: Icons.plus; clicked => { Api.new-profile(); } }
         }
     }
     grid := Rectangle {
@@ -306,14 +306,14 @@ export component ProfilesPage inherits Page {
                         Icon { d: Icons.plus; color: Theme.accent; size: 24px; }
                     }
                 }
-                Text { text: "New profile"; color: Theme.text2; font-weight: 600; horizontal-alignment: center; }
+                Text { transform-scale-x: Theme.flip; text: @tr("New profile"); color: Theme.text2; font-weight: 600; horizontal-alignment: center; }
             }
         }
     }
 }
 
 export component NewProfileDialog inherits Dialog {
-    title: "New profile";
+    title: @tr("New profile");
     panel-width: 820px;
     close => { Api.close-modal(); }
     HorizontalLayout {
@@ -326,13 +326,13 @@ export component NewProfileDialog inherits Dialog {
             HorizontalLayout {
                 spacing: 10px;
                 Seg {
-                    items: [{ text: "Open apps", icon: Icons.apps }, { text: "Choose a file", icon: Icons.folder }];
+                    items: [{ text: @tr("Open apps"), icon: Icons.apps }, { text: @tr("Choose a file"), icon: Icons.folder }];
                     current: State.np-source;
                     picked(i) => { Api.np-source(i); }
                 }
                 Rectangle { horizontal-stretch: 1; }
                 if State.np-source == 0: Seg {
-                    items: [{ text: "By app", icon: "" }, { text: "By window title", icon: "" }];
+                    items: [{ text: @tr("By app"), icon: "" }, { text: @tr("By window title"), icon: "" }];
                     current: State.np-detect;
                     picked(i) => { Api.np-detect(i); }
                 }
@@ -343,8 +343,8 @@ export component NewProfileDialog inherits Dialog {
                 background: Theme.bg2;
                 border-width: 1px;
                 border-color: Theme.line;
-                if State.np-loading: Text { text: "Looking for open apps…"; color: Theme.muted; }
-                if !State.np-loading && State.np-windows.length == 0: Text { text: "No open apps found"; color: Theme.muted; }
+                if State.np-loading: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Looking for open apps…"); color: Theme.muted; }
+                if !State.np-loading && State.np-windows.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No open apps found"); color: Theme.muted; }
                 ScrollView {
                     VerticalLayout {
                         padding: 6px;
@@ -368,8 +368,8 @@ export component NewProfileDialog inherits Dialog {
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
-                                    Text { text: w.title; color: Theme.text; font-weight: 600; overflow: elide; }
-                                    Text { text: w.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: w.title; color: Theme.text; font-weight: 600; overflow: elide; }
+                                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: w.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
                                 }
                             }
                         }
@@ -386,15 +386,15 @@ export component NewProfileDialog inherits Dialog {
                     alignment: center;
                     spacing: 12px;
                     padding: 16px;
-                    Text {
-                        text: State.np-picked ? State.np-path : "Pick the program (.exe) this profile is for";
+                    Text { transform-scale-x: Theme.flip;
+                        text: State.np-picked ? State.np-path : @tr("Pick the program (.exe) this profile is for");
                         color: Theme.text2;
                         horizontal-alignment: center;
                         overflow: elide;
                     }
                     HorizontalLayout {
                         alignment: center;
-                        Btn { text: "Browse…"; icon: Icons.folder; clicked => { Api.np-browse(); } }
+                        Btn { text: @tr("Browse…"); icon: Icons.folder; clicked => { Api.np-browse(); } }
                     }
                 }
             }
@@ -405,8 +405,8 @@ export component NewProfileDialog inherits Dialog {
             PCard {
                 height: 160px;
                 p: {
-                    name: State.np-name == "" ? "Profile name" : State.np-name,
-                    sub: State.np-picked ? State.np-sub : "Choose an app",
+                    name: State.np-name == "" ? @tr("Profile name") : State.np-name,
+                    sub: State.np-picked ? State.np-sub : @tr("Choose an app"),
                     letter: "",
                     glyph: State.np-has-icon ? "" : Icons.apps,
                     color: State.np-color,
@@ -416,11 +416,11 @@ export component NewProfileDialog inherits Dialog {
                 };
             }
             Field {
-                label: "Name";
-                LineEdit { text <=> State.np-name; placeholder-text: "Profile name"; }
+                label: @tr("Name");
+                LineEdit { transform-scale-x: Theme.flip; text <=> State.np-name; placeholder-text: @tr("Profile name"); }
             }
             Field {
-                label: "Color";
+                label: @tr("Color");
                 Swatches { current: State.np-color; picked(c) => { Api.np-color(c); } }
             }
         }
@@ -429,8 +429,8 @@ export component NewProfileDialog inherits Dialog {
         padding: 20px;
         padding-top: 4px;
         spacing: 10px;
-        Text { text: State.np-error; color: Theme.danger; vertical-alignment: center; horizontal-stretch: 1; }
-        Btn { text: "Cancel"; clicked => { Api.close-modal(); } }
-        Btn { kind: 1; text: "Create"; icon: Icons.check; clicked => { Api.np-create(); } }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.np-error; color: Theme.danger; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+        Btn { kind: 1; text: @tr("Create"); icon: Icons.check; clicked => { Api.np-create(); } }
     }
 }

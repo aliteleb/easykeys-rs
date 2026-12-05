@@ -31,8 +31,17 @@ pub enum Step {
     /// `relative`: move by x,y; otherwise move to the screen point x,y.
     Move { relative: bool, x: i32, y: i32 },
     Sleep(u64),
+    /// A delay picked at random between the two, each time.
+    SleepBetween(u64, u64),
+    /// Goes on only while one of these programs (file names, lowercase) is
+    /// in front; otherwise the rest of the steps are skipped.
+    OnlyIn(Vec<String>),
     LaunchApp { path: String, args: String },
     MuteMic,
+    /// Opens the color picker.
+    PickColor,
+    /// A small built-in tool (src/tools.rs): name, argument.
+    Tool(String, String),
 }
 
 impl Step {
@@ -59,9 +68,18 @@ impl Step {
                     y: y.trim().parse().ok()?,
                 })
             }
-            "Sleep" => Some(Step::Sleep(part(1).parse().ok()?)),
+            "Sleep" => {
+                let ms = part(1).parse().ok()?;
+                match part(3).parse::<u64>() {
+                    Ok(max) if max > ms => Some(Step::SleepBetween(ms, max)),
+                    _ => Some(Step::Sleep(ms)),
+                }
+            }
+            "OnlyIn" => Some(Step::OnlyIn(part(1).split('|').map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty()).collect())),
             "LaunchApp" => Some(Step::LaunchApp { path: part(1).replace('*', ";"), args: part(2).to_string() }),
             "MuteMic" => Some(Step::MuteMic),
+            "PickColor" => Some(Step::PickColor),
+            "Tool" => Some(Step::Tool(part(1).to_string(), part(2).to_string())),
             _ => None,
         }
     }
@@ -140,9 +158,10 @@ impl Macro {
 #[derive(Clone, Debug)]
 pub enum Config {
     /// `from` (one key, or several held together) acts as `to`.
-    KeysToKey { from: Vec<Key>, to: Key },
+    /// `double`: a single key tapped twice quickly instead (Ctrl, Shift, Alt).
+    KeysToKey { from: Vec<Key>, to: Key, double: bool },
     /// `from` runs the named macro.
-    KeysToMacro { from: Vec<Key>, macro_name: String },
+    KeysToMacro { from: Vec<Key>, macro_name: String, double: bool },
 }
 
 fn parse_keys(v: &Value) -> Vec<Key> {
@@ -169,12 +188,13 @@ impl Config {
         if from.is_empty() {
             return None;
         }
+        let double = v["Double"].as_bool().unwrap_or(false) && from.len() == 1;
         match v["Type"].as_str()? {
             "KeysToKey" => {
                 let to = Key::parse(v["ToKey"]["Device"].as_str()?, &value_text(&v["ToKey"]["Key"]))?;
-                Some(Config::KeysToKey { from, to })
+                Some(Config::KeysToKey { from, to, double })
             }
-            "KeysToMacro" => Some(Config::KeysToMacro { from, macro_name: v["Macro"].as_str()?.to_string() }),
+            "KeysToMacro" => Some(Config::KeysToMacro { from, macro_name: v["Macro"].as_str()?.to_string(), double }),
             _ => None,
         }
     }
@@ -289,6 +309,9 @@ mod tests {
         assert_eq!(Step::parse("Mouse; LButton; Up;"), Some(Step::Mouse { button: "LButton".into(), down: false }));
         assert_eq!(Step::parse("MouseMovement; By; 0, 4;"), Some(Step::Move { relative: true, x: 0, y: 4 }));
         assert_eq!(Step::parse("Sleep; 25;"), Some(Step::Sleep(25)));
+        assert_eq!(Step::parse("Sleep; 25; Fixed; 90;"), Some(Step::SleepBetween(25, 90)));
+        assert_eq!(Step::parse("Sleep; 25; ; 90;"), Some(Step::SleepBetween(25, 90)));
+        assert_eq!(Step::parse("OnlyIn; Chrome.exe|code.exe;"), Some(Step::OnlyIn(vec!["chrome.exe".into(), "code.exe".into()])));
         assert_eq!(Step::parse("MuteMic;"), Some(Step::MuteMic));
         assert_eq!(
             Step::parse("LaunchApp; C:\\a*b.exe; --x;"),
@@ -313,7 +336,7 @@ mod tests {
     fn configs_parse() {
         let c = Config::from_json(&json!({"Type": "KeysToKey", "FromKeys": [{"Device": "Mouse", "Key": "RButton"}, {"Device": "Mouse", "Key": "LButton"}], "ToKey": {"Device": "Keyboard", "Key": "37"}})).unwrap();
         match c {
-            Config::KeysToKey { from, to } => {
+            Config::KeysToKey { from, to, .. } => {
                 assert_eq!(from, [Key::Mouse("RButton".into()), Key::Mouse("LButton".into())]);
                 assert_eq!(to, Key::Kb(37));
             }

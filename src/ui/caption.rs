@@ -38,7 +38,8 @@ fn over_max(h: HWND, lp: LPARAM) -> bool {
         let scale = GetDpiForWindow(h).max(96) as f64 / 96.0;
         let right = rc.right as f64 - BUTTON_WIDTH * scale;
         let left = right - BUTTON_WIDTH * scale;
-        let x = pt.x as f64;
+        // Right to left: the buttons are mirrored to the left side.
+        let x = if crate::i18n::is_arabic() { (rc.right - pt.x) as f64 } else { pt.x as f64 };
         pt.y >= 0 && (pt.y as f64) < BAR_HEIGHT * scale && x >= left && x < right
     }
 }
@@ -55,7 +56,8 @@ fn edge(h: HWND, lp: LPARAM) -> Option<u32> {
         let scale = GetDpiForWindow(h).max(96) as f64 / 96.0;
         let (x, y) = (pt.x as f64, pt.y as f64);
         let (w, hgt) = (rc.right as f64, rc.bottom as f64);
-        if x >= w - 3.0 * BUTTON_WIDTH * scale && y < BAR_HEIGHT * scale {
+        let bx = if crate::i18n::is_arabic() { w - x } else { x };
+        if bx >= w - 3.0 * BUTTON_WIDTH * scale && y < BAR_HEIGHT * scale {
             return None;
         }
         let b = BORDER * scale;

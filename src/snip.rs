@@ -1,0 +1,1581 @@
+//! Screenshot (the "Screenshot" tool) and Text Extractor (the "Copy Text"
+//! tool): a still of the screen to select an area on.
+//!
+//! Screenshot: drag to select (or click a window), then draw on it with the
+//! bar under it: pen, line, arrow, box, marker, text and blur, in six colors
+//! (the wheel sets the size; Shift keeps lines straight and boxes square).
+//! Enter / Ctrl+C copies, Ctrl+S saves, O copies the text in it, Ctrl+Z
+//! undoes, Esc or right-click closes.
+//!
+//! Text Extractor: the same selection; letting go copies the text in it
+//! (Windows' own OCR, in the languages installed on the PC).
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tiny_skia::{Color, FillRule, LineCap, LineJoin, PathBuilder, Pixmap, Stroke, Transform};
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{PCWSTR, w};
+
+static OPEN: AtomicBool = AtomicBool::new(false);
+
+/// Opens the screenshot tool; `ocr`: only to copy the text in an area.
+pub fn open(ocr: bool) {
+    if OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = unsafe { run(ocr) } {
+            crate::log::warn(&format!("screenshot: {e:?}"));
+        }
+        OPEN.store(false, Ordering::SeqCst);
+    });
+}
+
+// ---------------------------------------------------------------- drawing
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tool {
+    Select,
+    Pen,
+    Line,
+    Arrow,
+    Rect,
+    Marker,
+    Text,
+    Blur,
+}
+
+const COLORS: [(u8, u8, u8); 6] = [(0xff, 0x3b, 0x4e), (0xff, 0xc4, 0x1f), (0x2e, 0xd1, 0x73), (0x00, 0xb4, 0xff), (0xff, 0xff, 0xff), (0x14, 0x15, 0x18)];
+
+#[derive(Clone)]
+struct Shape {
+    tool: Tool,
+    color: (u8, u8, u8),
+    size: f32,
+    /// Window pixels.
+    pts: Vec<(f32, f32)>,
+    text: String,
+}
+
+/// The pixmaps are sent to Windows as BGRA, so colors go in blue first.
+fn bgr(c: (u8, u8, u8), a: u8) -> Color {
+    Color::from_rgba8(c.2, c.1, c.0, a)
+}
+
+fn has_arabic(s: &str) -> bool {
+    s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c) || ('\u{0750}'..='\u{077F}').contains(&c) || ('\u{FB50}'..='\u{FEFF}').contains(&c))
+}
+
+fn text_face(s: &str) -> &'static str {
+    if has_arabic(s) { crate::overlay::arabic_face() } else { "Segoe UI Variable Display" }
+}
+
+fn text_px(size: f32) -> i32 {
+    (size * 5.0).max(14.0) as i32
+}
+
+/// A 32-bit picture Windows can draw with its alpha.
+struct Dib {
+    dc: HDC,
+    bmp: HBITMAP,
+    bits: *mut u8,
+    w: i32,
+    h: i32,
+}
+
+impl Dib {
+    fn new(w: i32, h: i32) -> Option<Dib> {
+        unsafe {
+            let dc = CreateCompatibleDC(None);
+            let bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+                ..Default::default()
+            };
+            let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+            let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(dc);
+                return None;
+            };
+            SelectObject(dc, bmp.into());
+            Some(Dib { dc, bmp, bits: bits as *mut u8, w, h })
+        }
+    }
+
+    fn from(pm: &Pixmap) -> Option<Dib> {
+        let d = Dib::new(pm.width() as i32, pm.height() as i32)?;
+        unsafe { std::slice::from_raw_parts_mut(d.bits, (d.w * d.h * 4) as usize) }.copy_from_slice(pm.data());
+        Some(d)
+    }
+
+    fn blend(&self, to: HDC, x: i32, y: i32) {
+        let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        unsafe {
+            let _ = AlphaBlend(to, x, y, self.w, self.h, self.dc, 0, 0, self.w, self.h, f);
+        }
+    }
+}
+
+impl Drop for Dib {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DeleteDC(self.dc);
+            let _ = DeleteObject(self.bmp.into());
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the bar
+
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    Tool(Tool),
+    Color(usize),
+    Undo,
+    Ocr,
+    Save,
+    Copy,
+    Close,
+}
+
+const I_SELECT: &str = "M13.64,21.97C13.14,22.21 12.54,22 12.31,21.5L10.13,16.76L7.62,18.78C7.45,18.92 7.24,19 7,19A1,1 0 0,1 6,18V3A1,1 0 0,1 7,2C7.24,2 7.47,2.09 7.64,2.23L19.14,11.86C19.57,12.22 19.62,12.85 19.27,13.27C19.12,13.45 18.91,13.57 18.7,13.61L15.54,14.23L17.74,18.96C18,19.46 17.76,20.05 17.26,20.28L13.64,21.97Z";
+const I_PEN: &str = "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z";
+const I_LINE: &str = "M4,18.6L18.6,4L20,5.4L5.4,20Z";
+const I_ARROW: &str = "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z";
+const I_RECT: &str = "M4,6V19H20V6H4M18,17H6V8H18V17Z";
+const I_MARKER: &str = "M18.5,1.15C17.97,1.15 17.46,1.34 17.07,1.73L11.26,7.55L16.91,13.2L22.73,7.39C23.5,6.61 23.5,5.35 22.73,4.56L19.89,1.73C19.5,1.34 19,1.15 18.5,1.15M10.3,8.5L4.34,14.46C3.56,15.24 3.56,16.5 4.36,17.31C3.14,18.54 1.9,19.77 0.67,21H6.33L7.19,20.14C7.97,20.9 9.22,20.89 10,20.12L15.95,14.16Z";
+const I_TEXT: &str = "M18.5,4L19.66,8.35L18.7,8.61C18.25,7.74 17.79,6.87 17.26,6.43C16.73,6 16.11,6 15.5,6H13V16.5C13,17 13,17.5 13.33,17.75C13.67,18 14.33,18 15,18V19H9V18C9.67,18 10.33,18 10.67,17.75C11,17.5 11,17 11,16.5V6H8.5C7.89,6 7.27,6 6.74,6.43C6.21,6.87 5.75,7.74 5.3,8.61L4.34,8.35L5.5,4H18.5Z";
+const I_BLUR: &str = "M3,3H9V9H3V3M15,3H21V9H15V3M9,9H15V15H9V9M3,15H9V21H3V15M15,15H21V21H15V15Z";
+const I_UNDO: &str = "M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z";
+const I_OCR: &str = "M2,2H7V4H4V7H2V2M17,2H22V7H20V4H17V2M2,17H4V20H7V22H2V17M20,17H22V22H17V20H20V17M7,7H17V9H13V17H11V9H7V7Z";
+const I_SAVE: &str = "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z";
+const I_COPY: &str = "M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z";
+const I_CLOSE: &str = "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z";
+
+/// The bar's buttons: what they do, their icon and their tooltip. `None` is a gap.
+fn bar_items() -> Vec<Option<(Act, &'static str, &'static str)>> {
+    vec![
+        Some((Act::Tool(Tool::Select), I_SELECT, "Move & resize  V")),
+        Some((Act::Tool(Tool::Pen), I_PEN, "Pen  P")),
+        Some((Act::Tool(Tool::Line), I_LINE, "Line  L")),
+        Some((Act::Tool(Tool::Arrow), I_ARROW, "Arrow  A")),
+        Some((Act::Tool(Tool::Rect), I_RECT, "Box  R")),
+        Some((Act::Tool(Tool::Marker), I_MARKER, "Marker  H")),
+        Some((Act::Tool(Tool::Text), I_TEXT, "Text  T")),
+        Some((Act::Tool(Tool::Blur), I_BLUR, "Blur  B")),
+        None,
+        Some((Act::Color(0), "", "Red  1")),
+        Some((Act::Color(1), "", "Yellow  2")),
+        Some((Act::Color(2), "", "Green  3")),
+        Some((Act::Color(3), "", "Blue  4")),
+        Some((Act::Color(4), "", "White  5")),
+        Some((Act::Color(5), "", "Black  6")),
+        None,
+        Some((Act::Undo, I_UNDO, "Undo  Ctrl+Z")),
+        Some((Act::Ocr, I_OCR, "Copy the text  O")),
+        Some((Act::Save, I_SAVE, "Save  Ctrl+S")),
+        Some((Act::Copy, I_COPY, "Copy  Enter")),
+        Some((Act::Close, I_CLOSE, "Close  Esc")),
+    ]
+}
+
+// ---------------------------------------------------------------- the window
+
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    None,
+    /// A new area from this corner.
+    New(i32, i32),
+    /// The area, grabbed at this point.
+    Move(i32, i32, RECT),
+    /// One of its 8 handles (0 top-left, clockwise), from this area.
+    Resize(usize, RECT),
+    Draw,
+}
+
+struct Snip {
+    hwnd: HWND,
+    ocr_only: bool,
+    w: i32,
+    h: i32,
+    s: f32,
+    snap: HDC,
+    snap_bmp: HBITMAP,
+    dim: HDC,
+    dim_bmp: HBITMAP,
+    back: HDC,
+    back_bmp: HBITMAP,
+    /// The still, as 0x00RRGGBB per pixel.
+    px: Vec<u32>,
+    /// Top-level windows, front first (window pixels), to pick with a click.
+    windows: Vec<RECT>,
+    hover: Option<RECT>,
+    sel: Option<RECT>,
+    drag: Drag,
+    tool: Tool,
+    color: usize,
+    size: f32,
+    shapes: Vec<Shape>,
+    /// The text being typed (the last shape).
+    typing: bool,
+    annot: Option<Dib>,
+    annot_dirty: bool,
+    bar: Option<Dib>,
+    bar_at: (i32, i32),
+    /// Buttons, in window pixels.
+    buttons: Vec<(RECT, Act)>,
+    hot: Option<usize>,
+    mouse: (i32, i32),
+    look: crate::overlay::Look,
+}
+
+thread_local! {
+    static S: RefCell<Option<Snip>> = const { RefCell::new(None) };
+}
+
+fn with<R>(f: impl FnOnce(&mut Snip) -> R) -> Option<R> {
+    S.with(|p| p.try_borrow_mut().ok().and_then(|mut p| p.as_mut().map(f)))
+}
+
+fn norm(a: (i32, i32), b: (i32, i32)) -> RECT {
+    RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
+}
+
+fn inside(r: &RECT, x: i32, y: i32) -> bool {
+    x >= r.left && x < r.right && y >= r.top && y < r.bottom
+}
+
+fn shift() -> bool {
+    unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
+}
+
+impl Snip {
+    fn redraw(&self) {
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+        }
+    }
+
+    fn handles(&self, r: &RECT) -> [(i32, i32); 8] {
+        let (mx, my) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        [(r.left, r.top), (mx, r.top), (r.right, r.top), (r.right, my), (r.right, r.bottom), (mx, r.bottom), (r.left, r.bottom), (r.left, my)]
+    }
+
+    fn handle_at(&self, x: i32, y: i32) -> Option<usize> {
+        let r = self.sel?;
+        let d = (8.0 * self.s) as i32;
+        self.handles(&r).iter().position(|(hx, hy)| (x - hx).abs() <= d && (y - hy).abs() <= d)
+    }
+
+    // ------------------------------------------------------------ shapes
+
+    fn render_annot(&mut self) {
+        self.annot_dirty = false;
+        self.annot = None;
+        let Some(sel) = self.sel else { return };
+        let (w, h) = (sel.right - sel.left, sel.bottom - sel.top);
+        if self.shapes.is_empty() || w < 1 || h < 1 {
+            return;
+        }
+        let Some(mut pm) = Pixmap::new(w as u32, h as u32) else { return };
+        let (ox, oy) = (sel.left as f32, sel.top as f32);
+        let typing_at = if self.typing { self.shapes.len().checked_sub(1) } else { None };
+        for (i, sh) in self.shapes.iter().enumerate() {
+            let pts: Vec<(f32, f32)> = sh.pts.iter().map(|(x, y)| (x - ox, y - oy)).collect();
+            self.draw_shape(&mut pm, sh, &pts, typing_at == Some(i));
+        }
+        self.annot = Dib::from(&pm);
+    }
+
+    fn draw_shape(&self, pm: &mut Pixmap, sh: &Shape, pts: &[(f32, f32)], typing: bool) {
+        let Some(&(x0, y0)) = pts.first() else { return };
+        let &(x1, y1) = pts.last().unwrap();
+        let stroke = |w: f32| Stroke { width: w, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+        let mut paint = crate::overlay::paint(bgr(sh.color, 0xFF));
+        match sh.tool {
+            Tool::Pen | Tool::Marker => {
+                let mut pb = PathBuilder::new();
+                pb.move_to(x0, y0);
+                if pts.len() == 1 {
+                    pb.line_to(x0 + 0.1, y0);
+                }
+                for w in pts.windows(2).skip(1) {
+                    // Smooth through the midpoints.
+                    let (a, b) = (w[0], w[1]);
+                    pb.quad_to(a.0, a.1, (a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                }
+                if pts.len() >= 2 {
+                    pb.line_to(x1, y1);
+                }
+                let wide = if sh.tool == Tool::Marker { sh.size * 4.0 } else { sh.size };
+                if sh.tool == Tool::Marker {
+                    paint = crate::overlay::paint(bgr(sh.color, 0x66));
+                }
+                if let Some(p) = pb.finish() {
+                    let mut st = stroke(wide);
+                    if sh.tool == Tool::Marker {
+                        st.line_cap = LineCap::Square;
+                    }
+                    pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
+                }
+            }
+            Tool::Line | Tool::Arrow => {
+                if (x1 - x0).hypot(y1 - y0) < 1.0 {
+                    return;
+                }
+                let head = sh.size * 3.2 + 6.0;
+                let ang = (y1 - y0).atan2(x1 - x0);
+                // The line stops under the head, so its end stays sharp.
+                let (ex, ey) = if sh.tool == Tool::Arrow { (x1 - ang.cos() * head * 0.7, y1 - ang.sin() * head * 0.7) } else { (x1, y1) };
+                let mut pb = PathBuilder::new();
+                pb.move_to(x0, y0);
+                pb.line_to(ex, ey);
+                if let Some(p) = pb.finish() {
+                    pm.stroke_path(&p, &paint, &stroke(sh.size), Transform::identity(), None);
+                }
+                if sh.tool == Tool::Arrow {
+                    let spread = 0.45;
+                    let mut pb = PathBuilder::new();
+                    pb.move_to(x1, y1);
+                    pb.line_to(x1 - head * (ang - spread).cos(), y1 - head * (ang - spread).sin());
+                    pb.line_to(x1 - head * (ang + spread).cos(), y1 - head * (ang + spread).sin());
+                    pb.close();
+                    if let Some(p) = pb.finish() {
+                        pm.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+                        pm.stroke_path(&p, &paint, &stroke(sh.size * 0.6), Transform::identity(), None);
+                    }
+                }
+            }
+            Tool::Rect => {
+                if let Some(r) = tiny_skia::Rect::from_ltrb(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)) {
+                    let p = PathBuilder::from_rect(r);
+                    pm.stroke_path(&p, &paint, &Stroke { width: sh.size, line_join: LineJoin::Round, ..Default::default() }, Transform::identity(), None);
+                }
+            }
+            Tool::Blur => {
+                let sel = self.sel.unwrap_or_default();
+                let block = (9.0 * self.s).max(6.0) as i32;
+                let (l, t, r, b) = (x0.min(x1) as i32, y0.min(y1) as i32, x0.max(x1) as i32, y0.max(y1) as i32);
+                let mut by = t;
+                while by < b {
+                    let mut bx = l;
+                    while bx < r {
+                        let (bw, bh) = ((r - bx).min(block), (b - by).min(block));
+                        let (mut sr, mut sg, mut sb, mut n) = (0u32, 0u32, 0u32, 0u32);
+                        // Every other pixel is plenty for an average.
+                        for yy in (by..by + bh).step_by(2) {
+                            for xx in (bx..bx + bw).step_by(2) {
+                                let (gx, gy) = (xx + sel.left, yy + sel.top);
+                                if gx >= 0 && gy >= 0 && gx < self.w && gy < self.h {
+                                    let p = self.px[(gy * self.w + gx) as usize];
+                                    sr += p >> 16 & 0xFF;
+                                    sg += p >> 8 & 0xFF;
+                                    sb += p & 0xFF;
+                                    n += 1;
+                                }
+                            }
+                        }
+                        if n > 0
+                            && let Some(rect) = tiny_skia::Rect::from_xywh(bx as f32, by as f32, bw as f32, bh as f32)
+                        {
+                            let c = ((sr / n) as u8, (sg / n) as u8, (sb / n) as u8);
+                            pm.fill_rect(rect, &crate::overlay::paint(bgr(c, 0xFF)), Transform::identity(), None);
+                        }
+                        bx += block;
+                    }
+                    by += block;
+                }
+            }
+            Tool::Text => {
+                let px = text_px(sh.size);
+                let face = text_face(&sh.text);
+                let line_h = px as f32 * 1.3;
+                let mut wmax = 0.0f32;
+                for (i, line) in sh.text.split('\n').enumerate() {
+                    if line.is_empty() {
+                        continue;
+                    }
+                    let m = crate::overlay::text_mask_in(line, px, 600, face);
+                    // A dark edge keeps light text readable on light screens and back.
+                    let edge = if sh.color.0 as u32 + sh.color.1 as u32 + sh.color.2 as u32 > 384 { (0, 0, 0) } else { (255, 255, 255) };
+                    let y = (y0 + i as f32 * line_h) as i32;
+                    if sh.color != (0x14, 0x15, 0x18) && sh.color != (0xff, 0xff, 0xff) {
+                        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                            crate::overlay::blit_text_color(pm, &m, x0 as i32 + dx, y + dy, (edge.2, edge.1, edge.0));
+                        }
+                    }
+                    crate::overlay::blit_text_color(pm, &m, x0 as i32, y, (sh.color.2, sh.color.1, sh.color.0));
+                    wmax = wmax.max(m.0 as f32);
+                }
+                if typing {
+                    let lines = sh.text.split('\n').count().max(1);
+                    let last = sh.text.rsplit('\n').next().unwrap_or("");
+                    let lw = if last.is_empty() { 0.0 } else { crate::overlay::text_width(last, px, 600, face) as f32 };
+                    let cy = y0 + (lines - 1) as f32 * line_h;
+                    if let Some(r) = tiny_skia::Rect::from_xywh(x0 + lw + 2.0, cy + 2.0, 2.0 * self.s, px as f32 * 1.15) {
+                        pm.fill_rect(r, &crate::overlay::paint(bgr(sh.color, 0xFF)), Transform::identity(), None);
+                    }
+                    let bw = wmax.max(lw) + 14.0 * self.s;
+                    if let Some(r) = tiny_skia::Rect::from_xywh(x0 - 6.0 * self.s, y0 - 4.0 * self.s, bw, lines as f32 * line_h + 8.0 * self.s) {
+                        let p = PathBuilder::from_rect(r);
+                        let st = Stroke { width: 1.0 * self.s, dash: tiny_skia::StrokeDash::new(vec![4.0 * self.s, 3.0 * self.s], 0.0), ..Default::default() };
+                        pm.stroke_path(&p, &crate::overlay::paint(bgr((255, 255, 255), 0xB0)), &st, Transform::identity(), None);
+                    }
+                }
+            }
+            Tool::Select => {}
+        }
+    }
+
+    // ------------------------------------------------------------ the bar
+
+    fn render_bar(&mut self) {
+        self.bar = None;
+        self.buttons.clear();
+        let Some(sel) = self.sel else { return };
+        if self.ocr_only || matches!(self.drag, Drag::New(..)) {
+            return;
+        }
+        let s = self.s;
+        let items = bar_items();
+        let b = (34.0 * s).round();
+        let gap = (12.0 * s).round();
+        let pad = (6.0 * s).round();
+        let sp = (14.0 * s).round();
+        let wbar = pad * 2.0 + items.iter().map(|i| if i.is_some() { b } else { gap }).sum::<f32>();
+        let hbar = b + pad * 2.0;
+        let tip_h = (30.0 * s).round();
+        let (pw, ph) = (wbar + sp * 2.0, hbar + sp * 2.0 + tip_h);
+        let Some(mut pm) = Pixmap::new(pw as u32, ph as u32) else { return };
+        let look = self.look;
+        let sw = |c: (u8, u8, u8)| (c.2, c.1, c.0);
+        let (bx, by) = (sp, sp + tip_h);
+        crate::overlay::shadow(&mut pm, |g| crate::overlay::rounded(bx - g * 0.5, by - g * 0.5, wbar + g, hbar + g, 12.0 * s + g * 0.5), 3.0 * s, 14.0 * s, 0.7);
+        if let Some(p) = crate::overlay::rounded(bx, by, wbar, hbar, 12.0 * s) {
+            pm.fill_path(&p, &crate::overlay::paint(bgr(look.panel, 0xF6)), FillRule::Winding, Transform::identity(), None);
+            pm.stroke_path(&p, &crate::overlay::paint(bgr(look.line, 0xFF)), &Stroke { width: 1.0 * s, ..Default::default() }, Transform::identity(), None);
+        }
+        // Where the bar goes: under the area, else over it, else inside it.
+        let mut x = (sel.right as f32 - pw + sp).max(0.0).min(self.w as f32 - pw);
+        x = x.max(0.0);
+        let below = sel.bottom as f32 + 8.0 * s - sp - tip_h;
+        let above = sel.top as f32 - 8.0 * s - hbar - sp - tip_h;
+        let y = if below + ph < self.h as f32 { below } else if above >= -tip_h { above } else { sel.bottom as f32 - ph - 8.0 * s + sp };
+        self.bar_at = (x as i32, y as i32);
+        let mut cx = bx + pad;
+        let mut tip: Option<(f32, &str)> = None;
+        for it in items {
+            let Some((act, icon, label)) = it else {
+                if let Some(r) = tiny_skia::Rect::from_xywh(cx + gap / 2.0 - 0.5 * s, by + pad + 6.0 * s, 1.0 * s, b - 12.0 * s) {
+                    pm.fill_rect(r, &crate::overlay::paint(bgr(look.line, 0xFF)), Transform::identity(), None);
+                }
+                cx += gap;
+                continue;
+            };
+            let idx = self.buttons.len();
+            let rect = RECT { left: (x + cx) as i32, top: (y + by + pad) as i32, right: (x + cx + b) as i32, bottom: (y + by + pad + b) as i32 };
+            self.buttons.push((rect, act));
+            let on = match act {
+                Act::Tool(t) => t == self.tool,
+                Act::Color(c) => c == self.color,
+                _ => false,
+            };
+            let hot = self.hot == Some(idx);
+            if (on || hot)
+                && !matches!(act, Act::Color(_))
+                && let Some(p) = crate::overlay::rounded(cx + 2.0 * s, by + pad + 2.0 * s, b - 4.0 * s, b - 4.0 * s, 8.0 * s)
+            {
+                let c = if on { bgr(look.accent, 0x38) } else { bgr(look.panel3, 0xFF) };
+                pm.fill_path(&p, &crate::overlay::paint(c), FillRule::Winding, Transform::identity(), None);
+            }
+            match act {
+                Act::Color(c) => {
+                    let (mx, my) = (cx + b / 2.0, by + pad + b / 2.0);
+                    let r = if on { 9.0 * s } else if hot { 8.0 * s } else { 7.0 * s };
+                    if on {
+                        crate::overlay::ring(&mut pm, mx, my, r + 3.5 * s, 1.5 * s, bgr(look.text, 0xFF));
+                    }
+                    crate::overlay::circle(&mut pm, mx, my, r, bgr(COLORS[c], 0xFF));
+                    crate::overlay::ring(&mut pm, mx, my, r, 1.0 * s, bgr((0x80, 0x80, 0x80), 0x90));
+                }
+                _ => {
+                    let col = if on { look.accent } else if act == Act::Close && hot { (0xff, 0x5a, 0x6a) } else if hot { look.text } else { (0xc8, 0xca, 0xd0) };
+                    let isz = 18.0 * s;
+                    crate::overlay::icon(&mut pm, icon, cx + (b - isz) / 2.0, by + pad + (b - isz) / 2.0, isz, bgr(col, 0xFF));
+                }
+            }
+            if hot {
+                tip = Some((cx + b / 2.0, label));
+            }
+            cx += b;
+        }
+        // The tooltip over the hovered button.
+        if let Some((tx, label)) = tip {
+            let m = crate::overlay::text_mask_in(label, (12.0 * s) as i32, 600, "Segoe UI Variable Text");
+            let tw = m.0 as f32 + 18.0 * s;
+            let th = 24.0 * s;
+            let lx = (tx - tw / 2.0).clamp(0.0, pw - tw);
+            let ty = sp + tip_h - th - 4.0 * s;
+            if let Some(p) = crate::overlay::rounded(lx, ty, tw, th, 6.0 * s) {
+                pm.fill_path(&p, &crate::overlay::paint(bgr(look.panel3, 0xFA)), FillRule::Winding, Transform::identity(), None);
+            }
+            crate::overlay::blit_text_color(&mut pm, &m, (lx + 9.0 * s) as i32, (ty + (th - m.1 as f32) / 2.0) as i32, sw(look.text));
+        }
+        self.bar = Dib::from(&pm);
+    }
+
+    /// The little card that tells what to do, at the top, before an area is picked.
+    fn hint(&self) -> Option<Dib> {
+        let s = self.s;
+        let look = self.look;
+        let text = if self.ocr_only { "Select the text to copy  ·  Esc to close" } else { "Drag to select an area, or click a window  ·  Esc to close" };
+        let m = crate::overlay::text_mask_in(text, (13.0 * s) as i32, 600, "Segoe UI Variable Text");
+        let sp = 14.0 * s;
+        let icon = 18.0 * s;
+        let (w, h) = (m.0 as f32 + icon + 40.0 * s, 40.0 * s);
+        let mut pm = Pixmap::new((w + sp * 2.0) as u32, (h + sp * 2.0) as u32)?;
+        crate::overlay::shadow(&mut pm, |g| crate::overlay::rounded(sp - g * 0.5, sp - g * 0.5, w + g, h + g, 20.0 * s + g * 0.5), 3.0 * s, 14.0 * s, 0.7);
+        let p = crate::overlay::rounded(sp, sp, w, h, 20.0 * s)?;
+        pm.fill_path(&p, &crate::overlay::paint(bgr(look.panel, 0xF4)), FillRule::Winding, Transform::identity(), None);
+        crate::overlay::icon(&mut pm, if self.ocr_only { I_OCR } else { I_RECT }, sp + 14.0 * s, sp + (h - icon) / 2.0, icon, bgr(look.accent, 0xFF));
+        crate::overlay::blit_text_color(&mut pm, &m, (sp + icon + 24.0 * s) as i32, (sp + (h - m.1 as f32) / 2.0) as i32, (look.text.2, look.text.1, look.text.0));
+        Dib::from(&pm)
+    }
+
+    /// "1280 × 720" over the area's corner.
+    fn size_label(&self, sel: &RECT) -> Option<(Dib, i32, i32)> {
+        let s = self.s;
+        let text = format!("{} × {}", sel.right - sel.left, sel.bottom - sel.top);
+        let m = crate::overlay::text_mask_in(&text, (11.5 * s) as i32, 600, "Segoe UI Variable Text");
+        let (w, h) = (m.0 as f32 + 14.0 * s, 22.0 * s);
+        let mut pm = Pixmap::new(w as u32, h as u32)?;
+        let p = crate::overlay::rounded(0.0, 0.0, w, h, 6.0 * s)?;
+        pm.fill_path(&p, &crate::overlay::paint(Color::from_rgba8(0, 0, 0, 0xC0)), FillRule::Winding, Transform::identity(), None);
+        crate::overlay::blit_text_color(&mut pm, &m, (7.0 * s) as i32, ((h - m.1 as f32) / 2.0) as i32, (0xff, 0xff, 0xff));
+        let y = if sel.top as f32 - h - 6.0 * s >= 0.0 { sel.top - h as i32 - (6.0 * s) as i32 } else { sel.top + (6.0 * s) as i32 };
+        let x = if sel.top as f32 - h - 6.0 * s >= 0.0 { sel.left } else { sel.left + (6.0 * s) as i32 };
+        Some((Dib::from(&pm)?, x, y))
+    }
+
+    // ------------------------------------------------------------ painting
+
+    unsafe fn paint(&mut self, dc: HDC) {
+        unsafe {
+            if self.annot_dirty {
+                self.render_annot();
+            }
+            let back = self.back;
+            let _ = BitBlt(back, 0, 0, self.w, self.h, Some(self.dim), 0, 0, SRCCOPY);
+            let accent = COLORREF((self.look.accent.2 as u32) << 16 | (self.look.accent.1 as u32) << 8 | self.look.accent.0 as u32);
+            let area = self.sel.or(if self.drag == Drag::None { self.hover } else { None });
+            if let Some(r) = area {
+                let _ = BitBlt(back, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(self.snap), r.left, r.top, SRCCOPY);
+                if self.sel.is_some()
+                    && let Some(a) = &self.annot
+                {
+                    a.blend(back, r.left, r.top);
+                }
+                let pen = CreatePen(PS_SOLID, (1.5 * self.s).round() as i32, accent);
+                let old_pen = SelectObject(back, pen.into());
+                let old_brush = SelectObject(back, GetStockObject(NULL_BRUSH));
+                // At a screen edge the frame goes inside, so all four sides show.
+                let pw = (1.5 * self.s).round() as i32;
+                let half = pw / 2 + 1;
+                let _ = Rectangle(back, (r.left - 1).max(half - 1), (r.top - 1).max(half - 1), (r.right + 1).min(self.w - half + 1), (r.bottom + 1).min(self.h - half + 1));
+                SelectObject(back, old_brush);
+                SelectObject(back, old_pen);
+                let _ = DeleteObject(pen.into());
+                if self.sel.is_some() && self.tool == Tool::Select && !self.ocr_only {
+                    let d = (4.0 * self.s).round() as i32;
+                    let white = CreateSolidBrush(COLORREF(0x00FF_FFFF));
+                    let edge = CreateSolidBrush(accent);
+                    for (hx, hy) in self.handles(&r) {
+                        let _ = FillRect(back, &RECT { left: hx - d - 1, top: hy - d - 1, right: hx + d + 1, bottom: hy + d + 1 }, edge);
+                        let _ = FillRect(back, &RECT { left: hx - d + 1, top: hy - d + 1, right: hx + d - 1, bottom: hy + d - 1 }, white);
+                    }
+                    let _ = DeleteObject(white.into());
+                    let _ = DeleteObject(edge.into());
+                }
+                if self.sel.is_some()
+                    && let Some((d, x, y)) = self.size_label(&r)
+                {
+                    d.blend(back, x, y);
+                }
+            }
+            if self.sel.is_none() && !matches!(self.drag, Drag::New(..))
+                && let Some(h) = self.hint()
+            {
+                h.blend(back, (self.w - h.w) / 2, (24.0 * self.s) as i32);
+            }
+            if self.sel.is_some() && !matches!(self.drag, Drag::New(..) | Drag::Draw | Drag::Move(..) | Drag::Resize(..)) {
+                self.render_bar();
+                if let Some(b) = &self.bar {
+                    b.blend(back, self.bar_at.0, self.bar_at.1);
+                }
+            } else {
+                self.buttons.clear();
+            }
+            let _ = BitBlt(dc, 0, 0, self.w, self.h, Some(back), 0, 0, SRCCOPY);
+        }
+    }
+
+    // ------------------------------------------------------------ input
+
+    fn button_at(&self, x: i32, y: i32) -> Option<usize> {
+        self.buttons.iter().position(|(r, _)| inside(r, x, y))
+    }
+
+    fn act(&mut self, a: Act) {
+        self.commit_text();
+        match a {
+            Act::Tool(t) => self.tool = t,
+            Act::Color(c) => {
+                self.color = c;
+                if self.typing
+                    && let Some(sh) = self.shapes.last_mut()
+                {
+                    sh.color = COLORS[c];
+                    self.annot_dirty = true;
+                }
+            }
+            Act::Undo => {
+                self.shapes.pop();
+                self.annot_dirty = true;
+            }
+            Act::Ocr => self.finish(Finish::Text),
+            Act::Save => self.finish(Finish::Save),
+            Act::Copy => self.finish(Finish::Copy),
+            Act::Close => self.close(),
+        }
+        self.redraw();
+    }
+
+    fn commit_text(&mut self) {
+        if self.typing {
+            self.typing = false;
+            if self.shapes.last().is_some_and(|s| s.text.trim().is_empty()) {
+                self.shapes.pop();
+            }
+            self.annot_dirty = true;
+        }
+    }
+
+    fn close(&self) {
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+
+    fn down(&mut self, x: i32, y: i32) {
+        if let Some(i) = self.button_at(x, y) {
+            let a = self.buttons[i].1;
+            self.act(a);
+            return;
+        }
+        let was_typing = self.typing;
+        self.commit_text();
+        let Some(sel) = self.sel else {
+            self.drag = Drag::New(x, y);
+            self.redraw();
+            return;
+        };
+        if self.tool == Tool::Select || self.ocr_only {
+            self.drag = if let Some(h) = self.handle_at(x, y) {
+                Drag::Resize(h, sel)
+            } else if inside(&sel, x, y) {
+                Drag::Move(x, y, sel)
+            } else {
+                self.shapes.clear();
+                self.annot_dirty = true;
+                self.sel = None;
+                Drag::New(x, y)
+            };
+            self.redraw();
+            return;
+        }
+        if !inside(&sel, x, y) {
+            // Nothing drawn yet: a drag outside picks another area (or a click, another window).
+            if self.shapes.is_empty() {
+                self.sel = None;
+                self.hover = self.windows.iter().find(|r| inside(r, x, y)).copied();
+                self.drag = Drag::New(x, y);
+                self.redraw();
+            }
+            return;
+        }
+        let (fx, fy) = (x as f32, y as f32);
+        let sh = Shape { tool: self.tool, color: COLORS[self.color], size: self.size, pts: vec![(fx, fy)], text: String::new() };
+        if self.tool == Tool::Text {
+            // A click after typing only finishes that text.
+            if !was_typing {
+                self.shapes.push(sh);
+                self.typing = true;
+            }
+        } else {
+            self.shapes.push(sh);
+            self.drag = Drag::Draw;
+        }
+        self.annot_dirty = true;
+        self.redraw();
+    }
+
+    fn moved(&mut self, x: i32, y: i32) {
+        self.mouse = (x, y);
+        match self.drag {
+            Drag::None => {
+                if self.sel.is_none() {
+                    let h = self.windows.iter().find(|r| inside(r, x, y)).copied();
+                    if h != self.hover {
+                        self.hover = h;
+                        self.redraw();
+                    }
+                } else {
+                    let hot = self.button_at(x, y);
+                    if hot != self.hot {
+                        self.hot = hot;
+                        self.redraw();
+                    }
+                    let cur = if hot.is_some() {
+                        IDC_HAND
+                    } else if self.tool == Tool::Select || self.ocr_only {
+                        match self.handle_at(x, y) {
+                            Some(0 | 4) => IDC_SIZENWSE,
+                            Some(2 | 6) => IDC_SIZENESW,
+                            Some(1 | 5) => IDC_SIZENS,
+                            Some(_) => IDC_SIZEWE,
+                            None if self.sel.is_some_and(|r| inside(&r, x, y)) => IDC_SIZEALL,
+                            None => IDC_CROSS,
+                        }
+                    } else if self.tool == Tool::Text {
+                        IDC_IBEAM
+                    } else {
+                        IDC_CROSS
+                    };
+                    unsafe {
+                        if let Ok(c) = LoadCursorW(None, cur) {
+                            SetCursor(Some(c));
+                        }
+                    }
+                }
+            }
+            Drag::New(x0, y0) => {
+                let r = norm((x0, y0), (x, y));
+                self.sel = if r.right - r.left > 2 || r.bottom - r.top > 2 { Some(r) } else { None };
+                self.redraw();
+            }
+            Drag::Move(gx, gy, from) => {
+                let (w, h) = (from.right - from.left, from.bottom - from.top);
+                let nx = (from.left + x - gx).clamp(0, self.w - w);
+                let ny = (from.top + y - gy).clamp(0, self.h - h);
+                let (dx, dy) = ((nx - self.sel.map_or(nx, |s| s.left)) as f32, (ny - self.sel.map_or(ny, |s| s.top)) as f32);
+                // The drawings go with it.
+                for sh in &mut self.shapes {
+                    for p in &mut sh.pts {
+                        p.0 += dx;
+                        p.1 += dy;
+                    }
+                }
+                self.sel = Some(RECT { left: nx, top: ny, right: nx + w, bottom: ny + h });
+                self.annot_dirty = true;
+                self.redraw();
+            }
+            Drag::Resize(hd, from) => {
+                let mut r = from;
+                let (x, y) = (x.clamp(0, self.w), y.clamp(0, self.h));
+                if matches!(hd, 0 | 6 | 7) {
+                    r.left = x;
+                }
+                if matches!(hd, 2 | 3 | 4) {
+                    r.right = x;
+                }
+                if matches!(hd, 0 | 1 | 2) {
+                    r.top = y;
+                }
+                if matches!(hd, 4 | 5 | 6) {
+                    r.bottom = y;
+                }
+                let r = norm((r.left, r.top), (r.right, r.bottom));
+                if r.right - r.left >= 4 && r.bottom - r.top >= 4 {
+                    self.sel = Some(r);
+                    self.annot_dirty = true;
+                    self.redraw();
+                }
+            }
+            Drag::Draw => {
+                let tool = self.tool;
+                if let Some(sh) = self.shapes.last_mut() {
+                    let sel = self.sel.unwrap_or_default();
+                    let (mut fx, mut fy) = (x.clamp(sel.left, sel.right) as f32, y.clamp(sel.top, sel.bottom) as f32);
+                    match tool {
+                        Tool::Pen | Tool::Marker => {
+                            let last = *sh.pts.last().unwrap();
+                            if (fx - last.0).hypot(fy - last.1) >= 2.0 {
+                                sh.pts.push((fx, fy));
+                            }
+                        }
+                        _ => {
+                            let (x0, y0) = sh.pts[0];
+                            if shift() {
+                                if tool == Tool::Rect || tool == Tool::Blur {
+                                    let d = (fx - x0).abs().max((fy - y0).abs());
+                                    fx = x0 + d * (fx - x0).signum();
+                                    fy = y0 + d * (fy - y0).signum();
+                                } else {
+                                    // Lines snap to every 45°.
+                                    let ang = (fy - y0).atan2(fx - x0);
+                                    let snap = (ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+                                    let len = (fx - x0).hypot(fy - y0);
+                                    fx = x0 + len * snap.cos();
+                                    fy = y0 + len * snap.sin();
+                                }
+                            }
+                            sh.pts.truncate(1);
+                            sh.pts.push((fx, fy));
+                        }
+                    }
+                    self.annot_dirty = true;
+                    self.redraw();
+                }
+            }
+        }
+    }
+
+    fn up(&mut self, x: i32, y: i32) {
+        let drag = std::mem::replace(&mut self.drag, Drag::None);
+        match drag {
+            Drag::New(x0, y0) => {
+                if (x - x0).abs() < 4 && (y - y0).abs() < 4 {
+                    // A click: the window under it.
+                    self.sel = self.hover.or_else(|| self.windows.iter().find(|r| inside(r, x, y)).copied());
+                }
+                if self.ocr_only && self.sel.is_some() {
+                    self.finish(Finish::Text);
+                    return;
+                }
+                if self.sel.is_some() && self.tool == Tool::Select && !self.ocr_only {
+                    // Ready to draw straight away.
+                    self.tool = Tool::Arrow;
+                }
+            }
+            Drag::Draw => {
+                if let Some(sh) = self.shapes.last()
+                    && !matches!(sh.tool, Tool::Pen | Tool::Marker)
+                    && sh.pts.len() < 2
+                {
+                    self.shapes.pop();
+                }
+                self.annot_dirty = true;
+            }
+            _ => {}
+        }
+        self.redraw();
+    }
+
+    /// The monitor at a point, in window pixels.
+    fn monitor_at(&self, x: i32, y: i32) -> RECT {
+        let (vx, vy) = (unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) }, unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) });
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe {
+            let m = MonitorFromPoint(POINT { x: x + vx, y: y + vy }, MONITOR_DEFAULTTONEAREST);
+            let _ = GetMonitorInfoW(m, &mut mi);
+        }
+        let r = mi.rcMonitor;
+        RECT { left: (r.left - vx).max(0), top: (r.top - vy).max(0), right: (r.right - vx).min(self.w), bottom: (r.bottom - vy).min(self.h) }
+    }
+
+    fn key(&mut self, vk: VIRTUAL_KEY) {
+        let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) < 0 };
+        if self.typing {
+            match vk {
+                VK_ESCAPE => self.commit_text(),
+                VK_RETURN if !shift() => self.commit_text(),
+                _ => return,
+            }
+            self.redraw();
+            return;
+        }
+        match vk {
+            VK_ESCAPE => self.close(),
+            VK_RETURN => self.finish(Finish::Copy),
+            // Ctrl + A: the whole screen the pointer is on.
+            _ if ctrl && vk.0 == 0x41 => {
+                self.sel = Some(self.monitor_at(self.mouse.0, self.mouse.1));
+                self.drag = Drag::None;
+                self.annot_dirty = true;
+                if self.ocr_only {
+                    self.finish(Finish::Text);
+                    return;
+                }
+                if self.tool == Tool::Select {
+                    self.tool = Tool::Arrow;
+                }
+                self.redraw();
+            }
+            _ if self.sel.is_none() || self.ocr_only => {}
+            _ if ctrl => match vk.0 {
+                0x43 => self.finish(Finish::Copy),
+                0x53 => self.finish(Finish::Save),
+                0x5A => self.act(Act::Undo),
+                _ => {}
+            },
+            _ => {
+                let a = match vk.0 {
+                    0x56 => Some(Act::Tool(Tool::Select)),
+                    0x50 => Some(Act::Tool(Tool::Pen)),
+                    0x4C => Some(Act::Tool(Tool::Line)),
+                    0x41 => Some(Act::Tool(Tool::Arrow)),
+                    0x52 => Some(Act::Tool(Tool::Rect)),
+                    0x48 => Some(Act::Tool(Tool::Marker)),
+                    0x54 => Some(Act::Tool(Tool::Text)),
+                    0x42 => Some(Act::Tool(Tool::Blur)),
+                    0x4F => Some(Act::Ocr),
+                    0x31..=0x36 => Some(Act::Color((vk.0 - 0x31) as usize)),
+                    _ => None,
+                };
+                if let Some(a) = a {
+                    self.act(a);
+                }
+            }
+        }
+    }
+
+    fn char(&mut self, c: u16) {
+        if !self.typing {
+            return;
+        }
+        let Some(sh) = self.shapes.last_mut() else { return };
+        match c {
+            8 => {
+                sh.text.pop();
+            }
+            13 => sh.text.push('\n'),
+            c if c >= 32 => {
+                if let Some(ch) = char::from_u32(c as u32) {
+                    sh.text.push(ch);
+                }
+            }
+            _ => return,
+        }
+        self.annot_dirty = true;
+        self.redraw();
+    }
+
+    fn wheel(&mut self, up: bool) {
+        if self.sel.is_none() {
+            return;
+        }
+        let s = self.s;
+        self.size = if up { (self.size + 1.0 * s).min(24.0 * s) } else { (self.size - 1.0 * s).max(1.0 * s) };
+        if self.typing
+            && let Some(sh) = self.shapes.last_mut()
+        {
+            sh.size = self.size;
+        }
+        self.annot_dirty = true;
+        self.redraw();
+    }
+
+    // ------------------------------------------------------------ results
+
+    /// The area with what was drawn on it, as RGBA.
+    fn picture(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+        self.commit_text();
+        self.render_annot();
+        let r = self.sel?;
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        let over = self.annot.as_ref().map(|a| unsafe { std::slice::from_raw_parts(a.bits as *const u8, (a.w * a.h * 4) as usize) });
+        let mut out = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            let src = &self.px[((r.top + y) * self.w + r.left) as usize..][..w as usize];
+            for x in 0..w as usize {
+                let p = src[x];
+                let (mut cr, mut cg, mut cb) = ((p >> 16 & 0xFF) as u32, (p >> 8 & 0xFF) as u32, (p & 0xFF) as u32);
+                if let Some(o) = over {
+                    let k = (y as usize * w as usize + x) * 4;
+                    let a = o[k + 3] as u32;
+                    if a > 0 {
+                        // Premultiplied BGRA over the screen.
+                        cb = (o[k] as u32 + cb * (255 - a) / 255).min(255);
+                        cg = (o[k + 1] as u32 + cg * (255 - a) / 255).min(255);
+                        cr = (o[k + 2] as u32 + cr * (255 - a) / 255).min(255);
+                    }
+                }
+                let k = (y as usize * w as usize + x) * 4;
+                out[k] = cr as u8;
+                out[k + 1] = cg as u8;
+                out[k + 2] = cb as u8;
+                out[k + 3] = 255;
+            }
+        }
+        Some((w as u32, h as u32, out))
+    }
+
+    fn finish(&mut self, how: Finish) {
+        if self.sel.is_none() {
+            return;
+        }
+        let Some((w, h, rgba)) = self.picture() else { return };
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+        let notify = |title: &str, text: String, warn: bool| {
+            crate::overlay::notice(crate::overlay::Notice { title: crate::i18n::tr(title), text, color: None, warn });
+        };
+        match how {
+            Finish::Copy => {
+                copy_image(w, h, &rgba);
+                notify(crate::i18n::mark("Screenshot copied"), format!("{w} × {h}"), false);
+            }
+            Finish::Save => {
+                if let Some(path) = save_dialog() {
+                    match std::fs::write(&path, crate::sysinfo::encode_png(w, h, &rgba)) {
+                        Ok(()) => notify(crate::i18n::mark("Screenshot saved"), path.display().to_string(), false),
+                        Err(e) => notify(crate::i18n::mark("Couldn't save the screenshot"), e.to_string(), true),
+                    }
+                } else {
+                    // Cancelled: back to it.
+                    unsafe {
+                        let _ = ShowWindow(self.hwnd, SW_SHOW);
+                        let _ = SetForegroundWindow(self.hwnd);
+                    }
+                    return;
+                }
+            }
+            Finish::Text => match ocr(w, h, &rgba) {
+                Ok(text) if !text.trim().is_empty() => {
+                    crate::picker::copy_text(&text);
+                    let first: String = text.lines().next().unwrap_or("").chars().take(60).collect();
+                    let n = text.lines().count();
+                    let title = if let Some(t) = crate::i18n::ar_count(n, ["", "تم نسخ النص", "تم نسخ سطرين", "تم نسخ {} أسطر", "تم نسخ {} سطرًا"]) {
+                        t
+                    } else if n == 1 {
+                        crate::i18n::tr("Text copied")
+                    } else {
+                        crate::trf!("{} lines copied", n)
+                    };
+                    crate::overlay::notice(crate::overlay::Notice { title, text: first, color: None, warn: false });
+                }
+                Ok(_) => notify(crate::i18n::mark("No text found"), crate::i18n::tr("Try a bigger area, or text that's clearer."), true),
+                Err(e) => notify(crate::i18n::mark("Couldn't read the text"), e, true),
+            },
+        }
+        self.close();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Finish {
+    Copy,
+    Save,
+    Text,
+}
+
+// ---------------------------------------------------------------- clipboard, file, OCR
+
+pub(crate) fn copy_image(w: u32, h: u32, rgba: &[u8]) {
+    use windows::Win32::System::DataExchange::*;
+    use windows::Win32::System::Memory::*;
+    // A bottom-up 32-bit DIB, which every app reads, plus a PNG for those that keep it.
+    let head = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w as i32, biHeight: h as i32, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, biSizeImage: w * h * 4, ..Default::default() };
+    let mut dib = Vec::with_capacity(size_of::<BITMAPINFOHEADER>() + (w * h * 4) as usize);
+    dib.extend_from_slice(unsafe { std::slice::from_raw_parts(&head as *const _ as *const u8, size_of::<BITMAPINFOHEADER>()) });
+    for y in (0..h).rev() {
+        for x in 0..w {
+            let k = ((y * w + x) * 4) as usize;
+            dib.extend_from_slice(&[rgba[k + 2], rgba[k + 1], rgba[k], 255]);
+        }
+    }
+    let png = crate::sysinfo::encode_png(w, h, rgba);
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return;
+        }
+        let _ = EmptyClipboard();
+        let put = |format: u32, bytes: &[u8]| {
+            if let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) {
+                let p = GlobalLock(g) as *mut u8;
+                if !p.is_null() {
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                    let _ = GlobalUnlock(g);
+                    let _ = SetClipboardData(format, Some(HANDLE(g.0)));
+                }
+            }
+        };
+        put(8, &dib); // CF_DIB
+        let png_format = RegisterClipboardFormatW(w!("PNG"));
+        if png_format != 0 {
+            put(png_format, &png);
+        }
+        let _ = CloseClipboard();
+    }
+}
+
+fn save_dialog() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Controls::Dialogs::*;
+    let now = chrono_like_now();
+    let name = format!("Screenshot {now}.png");
+    let mut file: Vec<u16> = name.encode_utf16().collect();
+    file.resize(1024, 0);
+    let dir = pictures();
+    let dir_w: Vec<u16> = dir.encode_utf16().chain(Some(0)).collect();
+    let filter: Vec<u16> = "PNG image\0*.png\0\0".encode_utf16().collect();
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: windows::core::PWSTR(file.as_mut_ptr()),
+        nMaxFile: file.len() as u32,
+        lpstrInitialDir: PCWSTR(dir_w.as_ptr()),
+        lpstrDefExt: w!("png"),
+        Flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+        ..Default::default()
+    };
+    if !unsafe { GetSaveFileNameW(&mut ofn) }.as_bool() {
+        return None;
+    }
+    let n = file.iter().position(|c| *c == 0).unwrap_or(file.len());
+    Some(String::from_utf16_lossy(&file[..n]).into())
+}
+
+/// The Pictures folder (Screenshots in it, if there is one).
+fn pictures() -> String {
+    use windows::Win32::UI::Shell::{FOLDERID_Pictures, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    let base = unsafe { SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None) }.ok().and_then(|p| unsafe { p.to_string() }.ok()).unwrap_or_default();
+    let shots = std::path::Path::new(&base).join("Screenshots");
+    if shots.is_dir() { shots.display().to_string() } else { base }
+}
+
+/// "2026-12-05 143012", local time.
+fn chrono_like_now() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:04}-{:02}-{:02} {:02}{:02}{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
+
+/// The text in a picture, with Windows' own OCR. Tries the languages of the
+/// PC in turn until one finds text.
+fn ocr(w: u32, h: u32, rgba: &[u8]) -> Result<String, String> {
+    // Small text reads better bigger.
+    let k = if h < 120 { 3 } else if h < 400 { 2 } else { 1 };
+    let max = 4000 / k.max(1);
+    let k = if w > max { 1 } else { k };
+    let (bw, bh) = (w * k, h * k);
+    let mut bgra = vec![0u8; (bw * bh * 4) as usize];
+    for y in 0..bh {
+        for x in 0..bw {
+            let s = (((y / k) * w + x / k) * 4) as usize;
+            let d = ((y * bw + x) * 4) as usize;
+            bgra[d] = rgba[s + 2];
+            bgra[d + 1] = rgba[s + 1];
+            bgra[d + 2] = rgba[s];
+            bgra[d + 3] = 255;
+        }
+    }
+    // WinRT wants a thread of its own (multithreaded COM).
+    std::thread::spawn(move || -> Result<String, String> {
+        use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+        use windows::Media::Ocr::OcrEngine;
+        use windows::Storage::Streams::DataWriter;
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let run = || -> windows::core::Result<String> {
+            let writer = DataWriter::new()?;
+            writer.WriteBytes(&bgra)?;
+            let buf = writer.DetachBuffer()?;
+            let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, bw as i32, bh as i32, BitmapAlphaMode::Premultiplied)?;
+            // Every language on the PC reads it; each line is then taken from
+            // the language it's written in (Arabic lines from the Arabic one…).
+            let mut engines = Vec::new();
+            if let Ok(langs) = OcrEngine::AvailableRecognizerLanguages() {
+                for l in langs {
+                    if let Ok(e) = OcrEngine::TryCreateFromLanguage(&l) {
+                        engines.push((l.LanguageTag()?.to_string(), e));
+                    }
+                }
+            }
+            if engines.is_empty()
+                && let Ok(e) = OcrEngine::TryCreateFromUserProfileLanguages()
+            {
+                engines.push((String::new(), e));
+            }
+            // (top, bottom, left, text) per line, per language.
+            let mut reads: Vec<(String, Vec<(f32, f32, f32, String)>)> = Vec::new();
+            for (tag, e) in engines {
+                let result = e.RecognizeAsync(&bmp)?.join()?;
+                let mut lines = Vec::new();
+                for line in result.Lines()? {
+                    let (mut t, mut b, mut l) = (f32::MAX, f32::MIN, f32::MAX);
+                    let mut words = Vec::new();
+                    for word in line.Words()? {
+                        let r = word.BoundingRect()?;
+                        t = t.min(r.Y);
+                        b = b.max(r.Y + r.Height);
+                        l = l.min(r.X);
+                        words.push((r.X, word.Text()?.to_string()));
+                    }
+                    // Words come left to right as seen; Arabic reads right to left.
+                    let all: String = words.iter().map(|w| w.1.as_str()).collect();
+                    let ar = all.chars().filter(|c| ('\u{0600}'..='\u{06FF}').contains(c)).count();
+                    let text = if ar * 2 > all.chars().filter(|c| c.is_alphanumeric()).count() {
+                        words.sort_by(|a, b| b.0.total_cmp(&a.0));
+                        words.into_iter().map(|w| w.1).collect::<Vec<_>>().join(" ")
+                    } else {
+                        line.Text()?.to_string()
+                    };
+                    lines.push((t, b, l, text));
+                }
+                reads.push((tag, lines));
+            }
+            Ok(merge(reads))
+        };
+        run().map_err(|e| e.message().to_string())
+    })
+    .join()
+    .map_err(|_| "OCR stopped".to_string())?
+}
+
+/// One text from what each language read: a line written in a language
+/// (mostly its letters) comes from that language's reading; the rest from
+/// the reading that found the most letters. Lines go top to bottom.
+fn merge(reads: Vec<(String, Vec<(f32, f32, f32, String)>)>) -> String {
+    let arabic = |s: &str| s.chars().filter(|c| ('\u{0600}'..='\u{06FF}').contains(c)).count();
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).count();
+    let mut picked: Vec<(f32, f32, f32, String)> = Vec::new();
+    // Arabic lines, from the Arabic reading.
+    for (tag, lines) in &reads {
+        if tag.starts_with("ar") {
+            for l in lines {
+                if arabic(&l.3) * 2 > letters(&l.3) {
+                    picked.push(l.clone());
+                }
+            }
+        }
+    }
+    // The others, from the non-Arabic reading with the most letters.
+    let other = reads
+        .iter()
+        .filter(|(tag, _)| !tag.starts_with("ar") || reads.len() == 1)
+        .max_by_key(|(_, lines)| lines.iter().map(|l| letters(&l.3)).sum::<usize>());
+    if let Some((_, lines)) = other {
+        for l in lines {
+            let mid = (l.0 + l.1) / 2.0;
+            let taken = picked.iter().any(|p| mid >= p.0 && mid <= p.1);
+            if !taken && letters(&l.3) > 0 && (arabic(&l.3) * 2 <= letters(&l.3) || picked.is_empty()) {
+                picked.push(l.clone());
+            }
+        }
+    }
+    picked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)));
+    picked.into_iter().map(|l| l.3).collect::<Vec<_>>().join("\r\n")
+}
+
+// ---------------------------------------------------------------- window
+
+extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let pt = || ((lp.0 & 0xFFFF) as i16 as i32, (lp.0 >> 16 & 0xFFFF) as i16 as i32);
+    unsafe {
+        match msg {
+            WM_ERASEBKGND => return LRESULT(1),
+            WM_PAINT => {
+                let mut ps = PAINTSTRUCT::default();
+                let dc = BeginPaint(hwnd, &mut ps);
+                with(|s| s.paint(dc));
+                let _ = EndPaint(hwnd, &ps);
+                return LRESULT(0);
+            }
+            WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT => {
+                let has_sel = with(|s| s.sel.is_some()).unwrap_or(false);
+                if !has_sel && let Ok(c) = LoadCursorW(None, IDC_CROSS) {
+                    SetCursor(Some(c));
+                }
+                if !has_sel {
+                    return LRESULT(1);
+                }
+                // With an area, the cursor is set as the mouse moves.
+                return LRESULT(1);
+            }
+            WM_MOUSEMOVE => {
+                let (x, y) = pt();
+                with(|s| s.moved(x, y));
+                return LRESULT(0);
+            }
+            WM_LBUTTONDOWN => {
+                let _ = SetCapture(hwnd);
+                let (x, y) = pt();
+                with(|s| s.down(x, y));
+                return LRESULT(0);
+            }
+            WM_LBUTTONUP => {
+                let _ = ReleaseCapture();
+                let (x, y) = pt();
+                with(|s| s.up(x, y));
+                return LRESULT(0);
+            }
+            WM_RBUTTONDOWN => {
+                let _ = DestroyWindow(hwnd);
+                return LRESULT(0);
+            }
+            WM_MOUSEWHEEL => {
+                let up = (wp.0 >> 16) as i16 > 0;
+                with(|s| s.wheel(up));
+                return LRESULT(0);
+            }
+            WM_SYSKEYDOWN | WM_SYSKEYUP | WM_SYSCHAR => return LRESULT(0),
+            WM_SYSCOMMAND if (wp.0 & 0xFFF0) as u32 == SC_KEYMENU => return LRESULT(0),
+            WM_KEYDOWN => {
+                with(|s| s.key(VIRTUAL_KEY(wp.0 as u16)));
+                return LRESULT(0);
+            }
+            WM_CHAR => {
+                with(|s| s.char(wp.0 as u16));
+                return LRESULT(0);
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                return LRESULT(0);
+            }
+            _ => {}
+        }
+        DefWindowProcW(hwnd, msg, wp, lp)
+    }
+}
+
+/// Visible top-level windows, front first, in window pixels (to pick with a click).
+unsafe fn top_windows(vx: i32, vy: i32, w: i32, h: i32) -> Vec<RECT> {
+    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> windows::core::BOOL {
+        unsafe {
+            let out = &mut *(lp.0 as *mut Vec<RECT>);
+            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+                return TRUE;
+            }
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            if ex & WS_EX_TOOLWINDOW.0 != 0 || ex & WS_EX_TRANSPARENT.0 != 0 {
+                return TRUE;
+            }
+            // Cloaked windows (other desktops, hidden UWP) aren't there.
+            let mut cloaked = 0u32;
+            let _ = windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
+            if cloaked != 0 {
+                return TRUE;
+            }
+            // The visible frame, without the invisible resize border.
+            let mut r = RECT::default();
+            if windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+                let _ = GetWindowRect(hwnd, &mut r);
+            }
+            if r.right - r.left > 40 && r.bottom - r.top > 40 {
+                out.push(r);
+            }
+            TRUE
+        }
+    }
+    let mut out: Vec<RECT> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut _ as isize));
+    }
+    out.into_iter()
+        .map(|r| RECT { left: (r.left - vx).max(0), top: (r.top - vy).max(0), right: (r.right - vx).min(w), bottom: (r.bottom - vy).min(h) })
+        .filter(|r| r.right > r.left && r.bottom > r.top)
+        .collect()
+}
+
+/// The window in front, in window pixels, if it's an app's window.
+unsafe fn front_window(vx: i32, vy: i32, w: i32, h: i32) -> Option<RECT> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return None;
+        }
+        let mut r = RECT::default();
+        if windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            let _ = GetWindowRect(hwnd, &mut r);
+        }
+        let r = RECT { left: (r.left - vx).max(0), top: (r.top - vy).max(0), right: (r.right - vx).min(w), bottom: (r.bottom - vy).min(h) };
+        (r.right - r.left > 40 && r.bottom - r.top > 40).then_some(r)
+    }
+}
+
+unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
+    unsafe {
+        let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        let h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        let windows = top_windows(vx, vy, w, h);
+        // The window in front is taken to start with (not the desktop or the taskbar).
+        let front = if ocr_only { None } else { front_window(vx, vy, w, h) };
+        let screen = GetDC(None);
+        let snap = CreateCompatibleDC(Some(screen));
+        let snap_bmp = CreateCompatibleBitmap(screen, w, h);
+        SelectObject(snap, snap_bmp.into());
+        let _ = BitBlt(snap, 0, 0, w, h, Some(screen), vx, vy, SRCCOPY | CAPTUREBLT);
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+            ..Default::default()
+        };
+        let mut px = vec![0u32; (w * h) as usize];
+        let tmp = CreateCompatibleBitmap(screen, 1, 1);
+        let old = SelectObject(snap, tmp.into());
+        GetDIBits(screen, snap_bmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS);
+        SelectObject(snap, old);
+        let _ = DeleteObject(tmp.into());
+        // The dimmed still around the area: the still with black at 55% over it.
+        let dim = CreateCompatibleDC(Some(screen));
+        let dim_bmp = CreateCompatibleBitmap(screen, w, h);
+        SelectObject(dim, dim_bmp.into());
+        let _ = BitBlt(dim, 0, 0, w, h, Some(snap), 0, 0, SRCCOPY);
+        if let Some(black) = Dib::new(1, 1) {
+            std::slice::from_raw_parts_mut(black.bits, 4).copy_from_slice(&[0, 0, 0, 255]);
+            let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 140, AlphaFormat: 0 };
+            let _ = AlphaBlend(dim, 0, 0, w, h, black.dc, 0, 0, 1, 1, f);
+        }
+        let back = CreateCompatibleDC(Some(screen));
+        let back_bmp = CreateCompatibleBitmap(screen, w, h);
+        SelectObject(back, back_bmp.into());
+        ReleaseDC(None, screen);
+
+        let inst = GetModuleHandleW(None)?;
+        let class = w!("EasyKeysScreenshot");
+        let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_CROSS)?, ..Default::default() };
+        RegisterClassW(&wc);
+        let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class, PCWSTR::null(), WS_POPUP, vx, vy, w, h, None, None, Some(inst.into()), None)?;
+        let s = GetDpiForWindow(hwnd) as f32 / 96.0;
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let (mx, my) = (pt.x - vx, pt.y - vy);
+        let hover = windows.iter().find(|r| inside(r, mx, my)).copied();
+        S.with(|p| {
+            *p.borrow_mut() = Some(Snip {
+                hwnd,
+                ocr_only,
+                w,
+                h,
+                s,
+                snap,
+                snap_bmp,
+                dim,
+                dim_bmp,
+                back,
+                back_bmp,
+                px,
+                windows,
+                hover,
+                sel: front,
+                drag: Drag::None,
+                // A window already taken: ready to draw on it.
+                tool: if front.is_some() { Tool::Arrow } else { Tool::Select },
+                color: 0,
+                size: (3.0 * s).round(),
+                shapes: Vec::new(),
+                typing: false,
+                annot: None,
+                annot_dirty: false,
+                bar: None,
+                bar_at: (0, 0),
+                buttons: Vec::new(),
+                hot: None,
+                mouse: (mx, my),
+                look: crate::overlay::look(),
+            })
+        });
+
+        // Lets this window take the focus from the app in front.
+        let nothing = [
+            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), ..Default::default() } } },
+            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: KEYEVENTF_KEYUP, ..Default::default() } } },
+        ];
+        SendInput(&nothing, size_of::<INPUT>() as i32);
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(Some(hwnd));
+
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+
+        if let Some(p) = S.with(|p| p.borrow_mut().take()) {
+            for (dc, bmp) in [(p.snap, p.snap_bmp), (p.dim, p.dim_bmp), (p.back, p.back_bmp)] {
+                let _ = DeleteDC(dc);
+                let _ = DeleteObject(bmp.into());
+            }
+        }
+        let _ = UnregisterClassW(class, Some(inst.into()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore]
+    fn ocr_reads_text() {
+        let mut pm = tiny_skia::Pixmap::new(520, 140).unwrap();
+        pm.fill(tiny_skia::Color::WHITE);
+        let m = crate::overlay::text_mask_in("Hello Easy Keys 2026", 34, 600, "Segoe UI");
+        crate::overlay::blit_text_color(&mut pm, &m, 20, 20, (0, 0, 0));
+        let m = crate::overlay::text_mask_in("مرحبا بكم في البرنامج", 40, 400, crate::overlay::arabic_face());
+        crate::overlay::blit_text_color(&mut pm, &m, 20, 80, (0, 0, 0));
+        let text = super::ocr(pm.width(), pm.height(), pm.data()).unwrap();
+        println!("OCR: {text:?}");
+        assert!(text.contains("Easy") && text.contains("بكم"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod render_tests {
+    use super::*;
+
+    fn png(name: &str, d: &Dib, bg: (u8, u8, u8)) {
+        let px = unsafe { std::slice::from_raw_parts(d.bits, (d.w * d.h * 4) as usize) };
+        let mut out = Vec::with_capacity(px.len());
+        for p in px.chunks_exact(4) {
+            let a = p[3] as u32;
+            let mix = |s: u8, b: u8| (s as u32 + b as u32 * (255 - a) / 255).min(255) as u8;
+            out.extend_from_slice(&[mix(p[2], bg.0), mix(p[1], bg.1), mix(p[0], bg.2), 255]);
+        }
+        let dir = std::path::PathBuf::from(std::env::var("EASYKEYS_RENDER_DIR").unwrap_or_else(|_| ".".into()));
+        std::fs::write(dir.join(name), crate::sysinfo::encode_png(d.w as u32, d.h as u32, &out)).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn render_snip() {
+        let (w, h) = (900, 600);
+        let px: Vec<u32> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); ((x * 255 / w) << 16 | (y * 255 / h) << 8 | 0x90) as u32 }).collect();
+        let s = 1.5;
+        let mut sn = Snip {
+            hwnd: HWND::default(), ocr_only: false, w, h, s,
+            snap: HDC::default(), snap_bmp: HBITMAP::default(), dim: HDC::default(), dim_bmp: HBITMAP::default(), back: HDC::default(), back_bmp: HBITMAP::default(),
+            px, windows: vec![], hover: None, sel: Some(RECT { left: 20, top: 20, right: 880, bottom: 420 }), drag: Drag::None, tool: Tool::Arrow, color: 0, size: 4.5,
+            shapes: vec![], typing: false, annot: None, annot_dirty: false, bar: None, bar_at: (0, 0), buttons: vec![], hot: Some(3), mouse: (0, 0),
+            look: crate::overlay::Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) },
+        };
+        let sh = |tool, c: usize, pts: Vec<(f32, f32)>, text: &str| Shape { tool, color: COLORS[c], size: 4.5, pts, text: text.into() };
+        sn.shapes = vec![
+            sh(Tool::Rect, 0, vec![(60.0, 60.0), (300.0, 200.0)], ""),
+            sh(Tool::Arrow, 1, vec![(420.0, 300.0), (310.0, 210.0)], ""),
+            sh(Tool::Pen, 2, vec![(500.0, 80.0), (520.0, 120.0), (560.0, 100.0), (600.0, 150.0), (640.0, 110.0)], ""),
+            sh(Tool::Marker, 1, vec![(480.0, 250.0), (800.0, 250.0)], ""),
+            sh(Tool::Blur, 0, vec![(600.0, 300.0), (840.0, 400.0)], ""),
+            sh(Tool::Text, 3, vec![(80.0, 300.0)], "Look here\nاضغط هنا"),
+        ];
+        sn.typing = true;
+        sn.render_annot();
+        png("snip-annot.png", sn.annot.as_ref().unwrap(), (0x50, 0x60, 0x90));
+        sn.typing = false;
+        sn.render_bar();
+        png("snip-bar.png", sn.bar.as_ref().unwrap(), (0x50, 0x60, 0x90));
+        png("snip-hint.png", &sn.hint().unwrap(), (0x30, 0x30, 0x40));
+    }
+}

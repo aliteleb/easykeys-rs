@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 /// Insert pauses and resumes EasyKeys, as in the C# version.
 pub const PAUSE_VK: u16 = 0x2D;
@@ -35,6 +36,24 @@ struct Bindings {
     single: HashMap<Key, Action>,
     /// Several keys held together; the keys themselves still pass through.
     combos: Vec<Combo>,
+    /// A key tapped twice quickly (by its plain name: Ctrl, not left Ctrl).
+    /// The taps themselves still pass through.
+    doubles: HashMap<Key, Action>,
+}
+
+/// The longest a tap may be held, and the longest gap between the two taps.
+const TAP_MS: u128 = 300;
+const GAP_MS: u128 = 350;
+
+/// Left and right Ctrl, Shift, Alt and Win count as one key for double taps.
+pub fn plain_key(k: &Key) -> Key {
+    match k {
+        Key::Kb(160 | 161) => Key::Kb(16),
+        Key::Kb(162 | 163) => Key::Kb(17),
+        Key::Kb(164 | 165) => Key::Kb(18),
+        Key::Kb(92) => Key::Kb(91),
+        other => other.clone(),
+    }
 }
 
 struct State {
@@ -50,6 +69,10 @@ struct State {
     /// Combo remap targets currently held down.
     held_targets: HashSet<Key>,
     profile: String,
+    /// A double-tap key pressed on its own, and when.
+    tap_down: Option<(Key, Instant)>,
+    /// The first tap of a possible double tap, and when it ended.
+    last_tap: Option<(Key, Instant)>,
 }
 
 pub struct Engine {
@@ -62,18 +85,23 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 /// Set while a screen shows the mouse, so button presses are reported to it.
 pub static WATCH_MOUSE: AtomicBool = AtomicBool::new(false);
 
+/// Set while the Shortcut guide or a profile is shown: keys are reported to
+/// the page, which lights the shortcuts they make.
+pub static WATCH_KEYS: AtomicBool = AtomicBool::new(false);
+
+fn app_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
 /// Set while a profile or macro is open for editing. Bindings then don't fire
 /// while Easy Keys itself is in front, so they can't upset what's being edited.
 pub static EDITING: AtomicBool = AtomicBool::new(false);
 
 fn editing_in_front() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
-    if !EDITING.load(Ordering::Relaxed) {
-        return false;
-    }
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
-    pid == std::process::id()
+    EDITING.load(Ordering::Relaxed) && app_in_front()
 }
 
 pub fn engine() -> &'static Engine {
@@ -97,6 +125,8 @@ pub fn engine() -> &'static Engine {
                 held_actions: HashMap::new(),
                 held_targets: HashSet::new(),
                 profile: String::new(),
+                tap_down: None,
+                last_tap: None,
             }),
             remap_tx: tx,
         }
@@ -183,6 +213,10 @@ impl Engine {
         {
             emit(Event::MouseButton { name: name.clone(), down });
         }
+        // Releases always, so nothing stays lit after switching away.
+        if WATCH_KEYS.load(Ordering::Relaxed) && (!down || app_in_front()) {
+            emit(Event::Pressed { key: key.clone(), down });
+        }
         {
             let mut st = self.state.lock().unwrap();
             if st.capture {
@@ -229,6 +263,40 @@ impl Engine {
 
         let mut verdict = Verdict::Pass;
         let st = &mut *st;
+        if !st.bindings.doubles.is_empty() {
+            let now = Instant::now();
+            let plain = plain_key(&key);
+            if down && !repeat {
+                // Only a key pressed on its own can start a tap.
+                if st.bindings.doubles.contains_key(&plain) && st.pressed.len() == 1 {
+                    st.tap_down = Some((plain, now));
+                } else {
+                    st.tap_down = None;
+                    st.last_tap = None;
+                }
+            } else if !down {
+                match st.tap_down.take() {
+                    Some((k, t)) if k == plain && now.duration_since(t).as_millis() <= TAP_MS => {
+                        let second = st.last_tap.take().is_some_and(|(lk, lt)| lk == plain && now.duration_since(lt).as_millis() <= GAP_MS);
+                        if second {
+                            match st.bindings.doubles.get(&plain).cloned() {
+                                Some(Action::Key(t)) => {
+                                    let _ = self.remap_tx.send((t.clone(), true));
+                                    let _ = self.remap_tx.send((t, false));
+                                }
+                                Some(Action::Macro(r)) => {
+                                    std::thread::spawn(move || r.tap());
+                                }
+                                None => {}
+                            }
+                        } else {
+                            st.last_tap = Some((plain, now));
+                        }
+                    }
+                    _ => st.last_tap = None,
+                }
+            }
+        }
         // The action for this key: the current binding when it goes down, and
         // whatever it started with while it's held and when it comes up.
         let action = if wheel {
@@ -338,14 +406,16 @@ fn release_combos(st: &mut State, tx: &Sender<(Key, bool)>) {
 }
 
 fn add_binding(b: &mut Bindings, model: &Model, c: &Config) {
-    let (from, action) = match c {
-        Config::KeysToKey { from, to } => (from, Action::Key(to.clone())),
-        Config::KeysToMacro { from, macro_name } => match model.macro_named(macro_name) {
-            Some(m) => (from, Action::Macro(Runner::start(m.clone()))),
+    let (from, action, double) = match c {
+        Config::KeysToKey { from, to, double } => (from, Action::Key(to.clone()), *double),
+        Config::KeysToMacro { from, macro_name, double } => match model.macro_named(macro_name) {
+            Some(m) => (from, Action::Macro(Runner::start(m.clone())), *double),
             None => return,
         },
     };
-    if from.len() == 1 {
+    if double {
+        b.doubles.insert(plain_key(&from[0]), action);
+    } else if from.len() == 1 {
         b.single.insert(from[0].clone(), action);
     } else {
         // A later profile's combo with the same keys replaces the earlier one.
