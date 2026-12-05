@@ -54,18 +54,24 @@ pub struct Link {
     report_id: u8,
     gate: Mutex<()>,
     pending: Mutex<Option<Pending>>,
+    /// The receiver said a device (re)connected: switched on, or woke up.
+    pub woke: std::sync::atomic::AtomicBool,
 }
 
 impl Link {
     pub fn new(key: String, pid: u16, out: Arc<Device>) -> Link {
         let report_id = if out.info.output_len == 7 { 0x10 } else { 0x11 };
-        Link { key, pid, out, report_id, gate: Mutex::new(()), pending: Mutex::new(None) }
+        Link { key, pid, out, report_id, gate: Mutex::new(()), pending: Mutex::new(None), woke: std::sync::atomic::AtomicBool::new(false) }
     }
 
     /// Every report read on this transport passes through here.
     pub fn on_report(&self, data: &[u8]) {
         if data.len() < 7 || (data[0] != 0x10 && data[0] != 0x11) {
             return;
+        }
+        // Device connection (0x41) with the link up (bit 6 clear).
+        if data[0] == 0x10 && data[2] == 0x41 && data[4] & 0x40 == 0 {
+            self.woke.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         let mut p = self.pending.lock().unwrap();
         let Some(want) = p.as_ref() else { return };

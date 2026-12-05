@@ -294,19 +294,37 @@ pub fn start() {
         restore_saved(&m);
         apply_diversions(&m.leases);
         let stop = m.stop.clone();
+        let links = m.links.clone();
         *MANAGER.lock().unwrap() = Some(m);
         // Keep the devices in our mode; reload when they change.
         std::thread::spawn(move || {
             let mut round = 0u32;
             while !stop.load(Ordering::Relaxed) {
                 round += 1;
+                // Every 3 s, or at once when the receiver says a mouse
+                // connected (switched on, or woke from sleep).
+                let mut woke = false;
                 for _ in 0..30 {
                     std::thread::sleep(Duration::from_millis(100));
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
+                    if links.iter().any(|l| l.woke.swap(false, Ordering::Relaxed)) {
+                        woke = true;
+                        break;
+                    }
                 }
+                if woke {
+                    // It answers once it has settled.
+                    std::thread::sleep(Duration::from_millis(600));
+                }
+                // While learning, only keep the buttons coming here.
                 if LEARN.lock().unwrap().is_some() {
+                    if let Some(leases) = MANAGER.lock().unwrap().as_ref().map(|m| m.leases.clone()) {
+                        for l in leases.lock().unwrap().iter_mut() {
+                            l.maintain();
+                        }
+                    }
                     continue;
                 }
                 let changed = {
@@ -321,9 +339,10 @@ pub fn start() {
                     return;
                 }
                 let leases = MANAGER.lock().unwrap().as_ref().map(|m| m.leases.clone());
-                // A mouse asleep when this started didn't answer: try it again
-                // now and then (only one with learned buttons).
-                if round % 10 == 0 {
+                // A mouse off or asleep when this started didn't answer: try
+                // again when it connects, often in the first minute, then now
+                // and then (only one with learned buttons).
+                if woke || round <= 20 || round % 10 == 0 {
                     retry_missing();
                 }
                 if let Some(leases) = leases {
