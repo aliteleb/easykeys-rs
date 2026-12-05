@@ -5,14 +5,14 @@ use super::{Api, Icons, SettingRow, Theme, Ui, spawn, truthy, with};
 use serde_json::{Value, json};
 
 /// The looks the app can take, by their saved names (index = Theme.style).
-const THEMES: [&str; 2] = ["Hub", "Neon"];
+pub(crate) const THEMES: [&str; 2] = ["Hub", "Neon"];
 
 const POSITIONS: [&str; 8] = ["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"];
 
 type Item = (&'static str, &'static str, &'static str, &'static str);
 
 const GENERAL: [Item; 2] = [
-    ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts Easy Keys in the tray when you sign in.")),
+    ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts InputForge in the tray when you sign in.")),
     ("RunAsadministrator", "admin", crate::i18n::mark("Run as administrator"), crate::i18n::mark("Needed for keys to work while an app that runs as administrator is in front.")),
 ];
 const MIC: [Item; 2] = [
@@ -26,7 +26,7 @@ const MIC_IND: [Item; 3] = [
     ("ShowMicToast", "bell", crate::i18n::mark("Mute notification"), crate::i18n::mark("A short notice when the microphone is muted or unmuted.")),
 ];
 const INDICATORS: [Item; 3] = [
-    ("ShowAppStatus", "shield", crate::i18n::mark("Paused indicator"), crate::i18n::mark("A badge on screen while Easy Keys is paused.")),
+    ("ShowAppStatus", "shield", crate::i18n::mark("Paused indicator"), crate::i18n::mark("A badge on screen while InputForge is paused.")),
     ("DragIndicators", "move", crate::i18n::mark("Move badges with the mouse"), crate::i18n::mark("Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them.")),
     ("ShowAppBorders", "monitor", crate::i18n::mark("Window border for profiles"), crate::i18n::mark("Outlines the app in front when it has its own profile.")),
 ];
@@ -71,7 +71,7 @@ pub fn wire(api: &Api) {
             let _ = u;
             spawn(
                 || {
-                    let path = crate::sysinfo::save_file(&crate::i18n::tr("Easy Keys backup (*.json)"), "*.json", "json", "Easy Keys backup.json")?;
+                    let path = crate::sysinfo::save_file(&crate::i18n::tr("InputForge backup (*.json)"), "*.json", "json", "InputForge backup.json")?;
                     Some(crate::api::handle("exportData", &json!({ "path": path })))
                 },
                 |u, r| match r {
@@ -87,7 +87,7 @@ pub fn wire(api: &Api) {
             let _ = u;
             spawn(
                 || {
-                    let path = crate::sysinfo::browse_file(&crate::i18n::tr("Easy Keys backup (*.json)"), "*.json")?;
+                    let path = crate::sysinfo::browse_file(&crate::i18n::tr("InputForge backup (*.json)"), "*.json")?;
                     let r = crate::api::handle("importData", &json!({ "path": path }));
                     Some((path, r))
                 },
@@ -199,14 +199,14 @@ pub fn check_now(u: &mut Ui, asked: bool) {
             u.st().set_upd_version(rel.version.clone().into());
             u.st().set_upd_text(rel.notes.clone().into());
             if first || asked {
-                u.toast(&crate::trf!("Easy Keys {} is out. Install it from Settings.", rel.version), 0);
+                u.toast(&crate::trf!("InputForge {} is out. Install it from Settings.", rel.version), 0);
             }
             u.release = Some(rel);
         }
         Ok(None) => {
             u.st().set_upd_state(2);
             if asked {
-                u.toast(&crate::i18n::tr("Easy Keys is up to date"), 1);
+                u.toast(&crate::i18n::tr("InputForge is up to date"), 1);
             }
         }
         Err(e) => {

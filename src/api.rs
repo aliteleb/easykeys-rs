@@ -349,9 +349,9 @@ fn export_data(msg: &Value) -> Reply {
 fn import_data(msg: &Value) -> Reply {
     let path = msg["path"].as_str().ok_or_else(|| crate::i18n::tr("No file given."))?;
     let text = std::fs::read_to_string(path).map_err(|e| crate::trf!("Reading failed: {}", e))?;
-    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| crate::i18n::tr("This isn't an Easy Keys export."))?;
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| crate::i18n::tr("This isn't an InputForge export."))?;
     if v["EasyKeysExport"].is_null() {
-        return Err(crate::i18n::tr("This isn't an Easy Keys export."));
+        return Err(crate::i18n::tr("This isn't an InputForge export."));
     }
     let list = |k: &str| -> Vec<Value> { v[k].as_array().cloned().unwrap_or_default() };
     let (profiles, macros, maps) = (list("Profiles"), list("Macros"), list("HardwareMaps"));

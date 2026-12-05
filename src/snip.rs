@@ -1,8 +1,10 @@
 //! Screenshot (the "Screenshot" tool) and Text Extractor (the "Copy Text"
 //! tool): a still of the screen to select an area on.
 //!
-//! Screenshot: drag to select (or click a window), then draw on it with the
-//! bar under it: pen, line, arrow, box, marker, text and blur, in six colors
+//! Screenshot (like Lightshot): the screen dims, "Select area" follows the
+//! pointer, and you drag the area yourself. Then the bar under it: the whole
+//! screen or the app that was in front instead, then pen, line, arrow, box,
+//! marker, text and blur to draw on it, in six colors
 //! (the wheel sets the size; Shift keeps lines straight and boxes square).
 //! Enter / Ctrl+C copies, Ctrl+S saves, O copies the text in it, Ctrl+Z
 //! undoes, Esc or right-click closes.
@@ -133,6 +135,10 @@ impl Drop for Dib {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Act {
+    /// The whole screen the area is on.
+    Full,
+    /// The app that was in front when it opened.
+    App,
     Tool(Tool),
     Color(usize),
     Undo,
@@ -154,33 +160,41 @@ const I_UNDO: &str = "M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,1
 const I_OCR: &str = "M2,2H7V4H4V7H2V2M17,2H22V7H20V4H17V2M2,17H4V20H7V22H2V17M20,17H22V22H17V20H20V17M7,7H17V9H13V17H11V9H7V7Z";
 const I_SAVE: &str = "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z";
 const I_COPY: &str = "M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z";
+const I_FULL: &str = "M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z";
+const I_APP: &str = "M21,2H3C1.9,2 1,2.9 1,4V20C1,21.1 1.9,22 3,22H21C22.1,22 23,21.1 23,20V4C23,2.9 22.1,2 21,2M21,20H3V6H21V20Z";
 const I_CLOSE: &str = "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z";
 
 /// The bar's buttons: what they do, their icon and their tooltip. `None` is a gap.
-fn bar_items() -> Vec<Option<(Act, &'static str, &'static str)>> {
-    vec![
-        Some((Act::Tool(Tool::Select), I_SELECT, "Move & resize  V")),
-        Some((Act::Tool(Tool::Pen), I_PEN, "Pen  P")),
-        Some((Act::Tool(Tool::Line), I_LINE, "Line  L")),
-        Some((Act::Tool(Tool::Arrow), I_ARROW, "Arrow  A")),
-        Some((Act::Tool(Tool::Rect), I_RECT, "Box  R")),
-        Some((Act::Tool(Tool::Marker), I_MARKER, "Marker  H")),
-        Some((Act::Tool(Tool::Text), I_TEXT, "Text  T")),
-        Some((Act::Tool(Tool::Blur), I_BLUR, "Blur  B")),
+fn bar_items(app: bool) -> Vec<Option<(Act, &'static str, &'static str)>> {
+    let mut v = vec![Some((Act::Full, I_FULL, crate::i18n::mark("Whole screen  Ctrl+A")))];
+    if app {
+        v.push(Some((Act::App, I_APP, crate::i18n::mark("The app in front  W"))));
+    }
+    v.push(None);
+    v.extend([
+        Some((Act::Tool(Tool::Select), I_SELECT, crate::i18n::mark("Move & resize  V"))),
+        Some((Act::Tool(Tool::Pen), I_PEN, crate::i18n::mark("Pen  P"))),
+        Some((Act::Tool(Tool::Line), I_LINE, crate::i18n::mark("Line  L"))),
+        Some((Act::Tool(Tool::Arrow), I_ARROW, crate::i18n::mark("Arrow  A"))),
+        Some((Act::Tool(Tool::Rect), I_RECT, crate::i18n::mark("Box  R"))),
+        Some((Act::Tool(Tool::Marker), I_MARKER, crate::i18n::mark("Marker  H"))),
+        Some((Act::Tool(Tool::Text), I_TEXT, crate::i18n::mark("Text  T"))),
+        Some((Act::Tool(Tool::Blur), I_BLUR, crate::i18n::mark("Blur  B"))),
         None,
-        Some((Act::Color(0), "", "Red  1")),
-        Some((Act::Color(1), "", "Yellow  2")),
-        Some((Act::Color(2), "", "Green  3")),
-        Some((Act::Color(3), "", "Blue  4")),
-        Some((Act::Color(4), "", "White  5")),
-        Some((Act::Color(5), "", "Black  6")),
+        Some((Act::Color(0), "", crate::i18n::mark("Red  1"))),
+        Some((Act::Color(1), "", crate::i18n::mark("Yellow  2"))),
+        Some((Act::Color(2), "", crate::i18n::mark("Green  3"))),
+        Some((Act::Color(3), "", crate::i18n::mark("Blue  4"))),
+        Some((Act::Color(4), "", crate::i18n::mark("White  5"))),
+        Some((Act::Color(5), "", crate::i18n::mark("Black  6"))),
         None,
-        Some((Act::Undo, I_UNDO, "Undo  Ctrl+Z")),
-        Some((Act::Ocr, I_OCR, "Copy the text  O")),
-        Some((Act::Save, I_SAVE, "Save  Ctrl+S")),
-        Some((Act::Copy, I_COPY, "Copy  Enter")),
-        Some((Act::Close, I_CLOSE, "Close  Esc")),
-    ]
+        Some((Act::Undo, I_UNDO, crate::i18n::mark("Undo  Ctrl+Z"))),
+        Some((Act::Ocr, I_OCR, crate::i18n::mark("Copy the text  O"))),
+        Some((Act::Save, I_SAVE, crate::i18n::mark("Save  Ctrl+S"))),
+        Some((Act::Copy, I_COPY, crate::i18n::mark("Copy  Enter"))),
+        Some((Act::Close, I_CLOSE, crate::i18n::mark("Close  Esc"))),
+    ]);
+    v
 }
 
 // ---------------------------------------------------------------- the window
@@ -211,9 +225,8 @@ struct Snip {
     back_bmp: HBITMAP,
     /// The still, as 0x00RRGGBB per pixel.
     px: Vec<u32>,
-    /// Top-level windows, front first (window pixels), to pick with a click.
-    windows: Vec<RECT>,
-    hover: Option<RECT>,
+    /// The app in front when it opened (window pixels).
+    front: Option<RECT>,
     sel: Option<RECT>,
     drag: Drag,
     tool: Tool,
@@ -441,7 +454,7 @@ impl Snip {
             return;
         }
         let s = self.s;
-        let items = bar_items();
+        let items = bar_items(self.front.is_some());
         let b = (34.0 * s).round();
         let gap = (12.0 * s).round();
         let pad = (6.0 * s).round();
@@ -515,7 +528,8 @@ impl Snip {
         }
         // The tooltip over the hovered button.
         if let Some((tx, label)) = tip {
-            let m = crate::overlay::text_mask_in(label, (12.0 * s) as i32, 600, "Segoe UI Variable Text");
+            let label = crate::i18n::tr(label);
+            let m = crate::overlay::text_mask_in(&label, (12.0 * s) as i32, 600, text_face(&label));
             let tw = m.0 as f32 + 18.0 * s;
             let th = 24.0 * s;
             let lx = (tx - tw / 2.0).clamp(0.0, pw - tw);
@@ -528,21 +542,18 @@ impl Snip {
         self.bar = Dib::from(&pm);
     }
 
-    /// The little card that tells what to do, at the top, before an area is picked.
+    /// "Select area" beside the pointer, before an area is picked.
     fn hint(&self) -> Option<Dib> {
         let s = self.s;
         let look = self.look;
-        let text = if self.ocr_only { "Select the text to copy  ·  Esc to close" } else { "Drag to select an area, or click a window  ·  Esc to close" };
-        let m = crate::overlay::text_mask_in(text, (13.0 * s) as i32, 600, "Segoe UI Variable Text");
-        let sp = 14.0 * s;
-        let icon = 18.0 * s;
-        let (w, h) = (m.0 as f32 + icon + 40.0 * s, 40.0 * s);
-        let mut pm = Pixmap::new((w + sp * 2.0) as u32, (h + sp * 2.0) as u32)?;
-        crate::overlay::shadow(&mut pm, |g| crate::overlay::rounded(sp - g * 0.5, sp - g * 0.5, w + g, h + g, 20.0 * s + g * 0.5), 3.0 * s, 14.0 * s, 0.7);
-        let p = crate::overlay::rounded(sp, sp, w, h, 20.0 * s)?;
-        pm.fill_path(&p, &crate::overlay::paint(bgr(look.panel, 0xF4)), FillRule::Winding, Transform::identity(), None);
-        crate::overlay::icon(&mut pm, if self.ocr_only { I_OCR } else { I_RECT }, sp + 14.0 * s, sp + (h - icon) / 2.0, icon, bgr(look.accent, 0xFF));
-        crate::overlay::blit_text_color(&mut pm, &m, (sp + icon + 24.0 * s) as i32, (sp + (h - m.1 as f32) / 2.0) as i32, (look.text.2, look.text.1, look.text.0));
+        let text = crate::i18n::tr(if self.ocr_only { crate::i18n::mark("Select the text") } else { crate::i18n::mark("Select area") });
+        let m = crate::overlay::text_mask_in(&text, (12.5 * s) as i32, 600, text_face(&text));
+        let (w, h) = (m.0 as f32 + 18.0 * s, 26.0 * s);
+        let mut pm = Pixmap::new(w as u32, h as u32)?;
+        let p = crate::overlay::rounded(0.0, 0.0, w, h, 6.0 * s)?;
+        pm.fill_path(&p, &crate::overlay::paint(bgr(look.panel, 0xEE)), FillRule::Winding, Transform::identity(), None);
+        pm.stroke_path(&p, &crate::overlay::paint(bgr(look.accent, 0xC0)), &Stroke { width: 1.0 * s, ..Default::default() }, Transform::identity(), None);
+        crate::overlay::blit_text_color(&mut pm, &m, (9.0 * s) as i32, ((h - m.1 as f32) / 2.0) as i32, (look.text.2, look.text.1, look.text.0));
         Dib::from(&pm)
     }
 
@@ -571,8 +582,7 @@ impl Snip {
             let back = self.back;
             let _ = BitBlt(back, 0, 0, self.w, self.h, Some(self.dim), 0, 0, SRCCOPY);
             let accent = COLORREF((self.look.accent.2 as u32) << 16 | (self.look.accent.1 as u32) << 8 | self.look.accent.0 as u32);
-            let area = self.sel.or(if self.drag == Drag::None { self.hover } else { None });
-            if let Some(r) = area {
+            if let Some(r) = self.sel {
                 let _ = BitBlt(back, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(self.snap), r.left, r.top, SRCCOPY);
                 if self.sel.is_some()
                     && let Some(a) = &self.annot
@@ -609,7 +619,12 @@ impl Snip {
             if self.sel.is_none() && !matches!(self.drag, Drag::New(..))
                 && let Some(h) = self.hint()
             {
-                h.blend(back, (self.w - h.w) / 2, (24.0 * self.s) as i32);
+                // Below-right of the pointer; flipped near the screen's edges.
+                let (mx, my) = self.mouse;
+                let off = (18.0 * self.s) as i32;
+                let x = if mx + off + h.w > self.w { mx - off - h.w } else { mx + off };
+                let y = if my + off + h.h > self.h { my - off - h.h } else { my + off };
+                h.blend(back, x, y);
             }
             if self.sel.is_some() && !matches!(self.drag, Drag::New(..) | Drag::Draw | Drag::Move(..) | Drag::Resize(..)) {
                 self.render_bar();
@@ -632,6 +647,21 @@ impl Snip {
     fn act(&mut self, a: Act) {
         self.commit_text();
         match a {
+            Act::Full | Act::App => {
+                let to = if a == Act::App {
+                    self.front
+                } else {
+                    let c = self.sel.map(|r| ((r.left + r.right) / 2, (r.top + r.bottom) / 2)).unwrap_or(self.mouse);
+                    Some(self.monitor_at(c.0, c.1))
+                };
+                if let Some(r) = to {
+                    self.sel = Some(r);
+                    self.annot_dirty = true;
+                    if self.tool == Tool::Select && !self.ocr_only {
+                        self.tool = Tool::Arrow;
+                    }
+                }
+            }
             Act::Tool(t) => self.tool = t,
             Act::Color(c) => {
                 self.color = c;
@@ -698,10 +728,9 @@ impl Snip {
             return;
         }
         if !inside(&sel, x, y) {
-            // Nothing drawn yet: a drag outside picks another area (or a click, another window).
+            // Nothing drawn yet: a drag outside picks another area.
             if self.shapes.is_empty() {
                 self.sel = None;
-                self.hover = self.windows.iter().find(|r| inside(r, x, y)).copied();
                 self.drag = Drag::New(x, y);
                 self.redraw();
             }
@@ -728,11 +757,8 @@ impl Snip {
         match self.drag {
             Drag::None => {
                 if self.sel.is_none() {
-                    let h = self.windows.iter().find(|r| inside(r, x, y)).copied();
-                    if h != self.hover {
-                        self.hover = h;
-                        self.redraw();
-                    }
+                    // "Select area" follows the pointer.
+                    self.redraw();
                 } else {
                     let hot = self.button_at(x, y);
                     if hot != self.hot {
@@ -849,8 +875,8 @@ impl Snip {
         match drag {
             Drag::New(x0, y0) => {
                 if (x - x0).abs() < 4 && (y - y0).abs() < 4 {
-                    // A click: the window under it.
-                    self.sel = self.hover.or_else(|| self.windows.iter().find(|r| inside(r, x, y)).copied());
+                    // A click picks nothing: the area is dragged.
+                    self.sel = None;
                 }
                 if self.ocr_only && self.sel.is_some() {
                     self.finish(Finish::Text);
@@ -903,17 +929,20 @@ impl Snip {
             VK_RETURN => self.finish(Finish::Copy),
             // Ctrl + A: the whole screen the pointer is on.
             _ if ctrl && vk.0 == 0x41 => {
-                self.sel = Some(self.monitor_at(self.mouse.0, self.mouse.1));
+                self.sel = None;
                 self.drag = Drag::None;
-                self.annot_dirty = true;
+                self.act(Act::Full);
                 if self.ocr_only {
                     self.finish(Finish::Text);
-                    return;
                 }
-                if self.tool == Tool::Select {
-                    self.tool = Tool::Arrow;
+            }
+            // W: the app that was in front.
+            _ if vk.0 == 0x57 && !self.typing && self.front.is_some() && (self.sel.is_none() || !ctrl) => {
+                self.drag = Drag::None;
+                self.act(Act::App);
+                if self.ocr_only {
+                    self.finish(Finish::Text);
                 }
-                self.redraw();
             }
             _ if self.sel.is_none() || self.ocr_only => {}
             _ if ctrl => match vk.0 {
@@ -1343,45 +1372,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
     }
 }
 
-/// Visible top-level windows, front first, in window pixels (to pick with a click).
-unsafe fn top_windows(vx: i32, vy: i32, w: i32, h: i32) -> Vec<RECT> {
-    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> windows::core::BOOL {
-        unsafe {
-            let out = &mut *(lp.0 as *mut Vec<RECT>);
-            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
-                return TRUE;
-            }
-            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-            if ex & WS_EX_TOOLWINDOW.0 != 0 || ex & WS_EX_TRANSPARENT.0 != 0 {
-                return TRUE;
-            }
-            // Cloaked windows (other desktops, hidden UWP) aren't there.
-            let mut cloaked = 0u32;
-            let _ = windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
-            if cloaked != 0 {
-                return TRUE;
-            }
-            // The visible frame, without the invisible resize border.
-            let mut r = RECT::default();
-            if windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_err() {
-                let _ = GetWindowRect(hwnd, &mut r);
-            }
-            if r.right - r.left > 40 && r.bottom - r.top > 40 {
-                out.push(r);
-            }
-            TRUE
-        }
-    }
-    let mut out: Vec<RECT> = Vec::new();
-    unsafe {
-        let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut _ as isize));
-    }
-    out.into_iter()
-        .map(|r| RECT { left: (r.left - vx).max(0), top: (r.top - vy).max(0), right: (r.right - vx).min(w), bottom: (r.bottom - vy).min(h) })
-        .filter(|r| r.right > r.left && r.bottom > r.top)
-        .collect()
-}
-
 /// The window in front, in window pixels, if it's an app's window.
 unsafe fn front_window(vx: i32, vy: i32, w: i32, h: i32) -> Option<RECT> {
     unsafe {
@@ -1410,9 +1400,8 @@ unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
         let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
         let w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
         let h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-        let windows = top_windows(vx, vy, w, h);
-        // The window in front is taken to start with (not the desktop or the taskbar).
-        let front = if ocr_only { None } else { front_window(vx, vy, w, h) };
+        // The app in front (not the desktop or the taskbar), for its button.
+        let front = front_window(vx, vy, w, h);
         let screen = GetDC(None);
         let snap = CreateCompatibleDC(Some(screen));
         let snap_bmp = CreateCompatibleBitmap(screen, w, h);
@@ -1444,7 +1433,7 @@ unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
         ReleaseDC(None, screen);
 
         let inst = GetModuleHandleW(None)?;
-        let class = w!("EasyKeysScreenshot");
+        let class = w!("InputForgeScreenshot");
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_CROSS)?, ..Default::default() };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class, PCWSTR::null(), WS_POPUP, vx, vy, w, h, None, None, Some(inst.into()), None)?;
@@ -1452,7 +1441,6 @@ unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
         let (mx, my) = (pt.x - vx, pt.y - vy);
-        let hover = windows.iter().find(|r| inside(r, mx, my)).copied();
         S.with(|p| {
             *p.borrow_mut() = Some(Snip {
                 hwnd,
@@ -1467,12 +1455,11 @@ unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
                 back,
                 back_bmp,
                 px,
-                windows,
-                hover,
-                sel: front,
+                front,
+                // Nothing taken yet: the area is dragged first.
+                sel: None,
                 drag: Drag::None,
-                // A window already taken: ready to draw on it.
-                tool: if front.is_some() { Tool::Arrow } else { Tool::Select },
+                tool: Tool::Select,
                 color: 0,
                 size: (3.0 * s).round(),
                 shapes: Vec::new(),
@@ -1522,7 +1509,7 @@ mod tests {
     fn ocr_reads_text() {
         let mut pm = tiny_skia::Pixmap::new(520, 140).unwrap();
         pm.fill(tiny_skia::Color::WHITE);
-        let m = crate::overlay::text_mask_in("Hello Easy Keys 2026", 34, 600, "Segoe UI");
+        let m = crate::overlay::text_mask_in("Hello InputForge 2026", 34, 600, "Segoe UI");
         crate::overlay::blit_text_color(&mut pm, &m, 20, 20, (0, 0, 0));
         let m = crate::overlay::text_mask_in("مرحبا بكم في البرنامج", 40, 400, crate::overlay::arabic_face());
         crate::overlay::blit_text_color(&mut pm, &m, 20, 80, (0, 0, 0));
@@ -1544,7 +1531,7 @@ mod render_tests {
             let mix = |s: u8, b: u8| (s as u32 + b as u32 * (255 - a) / 255).min(255) as u8;
             out.extend_from_slice(&[mix(p[2], bg.0), mix(p[1], bg.1), mix(p[0], bg.2), 255]);
         }
-        let dir = std::path::PathBuf::from(std::env::var("EASYKEYS_RENDER_DIR").unwrap_or_else(|_| ".".into()));
+        let dir = std::path::PathBuf::from(std::env::var("INPUTFORGE_RENDER_DIR").unwrap_or_else(|_| ".".into()));
         std::fs::write(dir.join(name), crate::sysinfo::encode_png(d.w as u32, d.h as u32, &out)).unwrap();
     }
 
@@ -1557,7 +1544,7 @@ mod render_tests {
         let mut sn = Snip {
             hwnd: HWND::default(), ocr_only: false, w, h, s,
             snap: HDC::default(), snap_bmp: HBITMAP::default(), dim: HDC::default(), dim_bmp: HBITMAP::default(), back: HDC::default(), back_bmp: HBITMAP::default(),
-            px, windows: vec![], hover: None, sel: Some(RECT { left: 20, top: 20, right: 880, bottom: 420 }), drag: Drag::None, tool: Tool::Arrow, color: 0, size: 4.5,
+            px, front: Some(RECT { left: 0, top: 0, right: 400, bottom: 300 }), sel: Some(RECT { left: 20, top: 20, right: 880, bottom: 420 }), drag: Drag::None, tool: Tool::Arrow, color: 0, size: 4.5,
             shapes: vec![], typing: false, annot: None, annot_dirty: false, bar: None, bar_at: (0, 0), buttons: vec![], hot: Some(3), mouse: (0, 0),
             look: crate::overlay::Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) },
         };

@@ -1,8 +1,8 @@
-# Easy Keys
+# InputForge
 
 Remap keys and mouse buttons, run macros, and switch profiles automatically by the app in front — on Windows.
 
-Easy Keys is a small, fast tray app written in Rust with a [Slint](https://slint.dev) interface. It is a rewrite of the original C# Easy Keys and reads and writes the same `data.db`, so your profiles, bindings and macros carry over.
+InputForge is a small, fast tray app written in Rust with a [Slint](https://slint.dev) interface. It is a rewrite of the original C# InputForge and reads and writes the same `data.db`, so your profiles, bindings and macros carry over.
 
 - **Profiles per app** — a profile turns on by itself when its program (or window title) comes to the front.
 - **Remap anything** — a key or mouse button (or several held together) becomes another key, a mouse button, or a macro.
@@ -41,11 +41,11 @@ Easy Keys is a small, fast tray app written in Rust with a [Slint](https://slint
 
 ## Install
 
-1. Download **`Easy Keys Setup.exe`** from the [latest release](../../releases/latest).
+1. Download **`InputForge Setup.exe`** from the [latest release](../../releases/latest).
 2. Run it and press **Install**.
-   - It installs for your Windows user only, in `%LOCALAPPDATA%\Programs\Easy Keys` (no administrator rights needed). **Change** picks another folder; it has to be one you can write to, because Easy Keys keeps its settings next to itself.
-   - It adds Easy Keys to the Start menu and, if you leave the box ticked, to the desktop.
-3. Press **Open Easy Keys**. It lives in the tray next to the clock.
+   - It installs for your Windows user only, in `%LOCALAPPDATA%\Programs\InputForge` (no administrator rights needed). **Change** picks another folder; it has to be one you can write to, because InputForge keeps its settings next to itself.
+   - It adds InputForge to the Start menu and, if you leave the box ticked, to the desktop.
+3. Press **Open InputForge**. It lives in the tray next to the clock.
 
 Running a newer setup over an installed copy offers **Update**; the same version offers **Reinstall**. Your profiles and macros always stay.
 
@@ -53,7 +53,7 @@ Running a newer setup over an installed copy offers **Update**; the same version
 
 ## Getting started
 
-1. Open Easy Keys from the tray icon.
+1. Open InputForge from the tray icon.
 2. **Home** shows the active profile. Out of the box there are two built-in profiles:
    - **System** — bindings that work everywhere, in every app.
    - **Desktop** — what's active when no app-specific profile matches.
@@ -62,7 +62,7 @@ Running a newer setup over an installed copy offers **Update**; the same version
 
 ## Profiles
 
-A profile is a set of bindings. Easy Keys watches the window in front and switches to the profile that matches it:
+A profile is a set of bindings. InputForge watches the window in front and switches to the profile that matches it:
 
 | Detection | Matches |
 |---|---|
@@ -70,7 +70,7 @@ A profile is a set of bindings. Easy Keys watches the window in front and switch
 | **Window title** | the window title |
 
 - **System** bindings always apply, under whichever profile is active.
-- When nothing matches, **Desktop** is used. Desktop is also used while Easy Keys' own window is in front, so you can try your bindings while editing them.
+- When nothing matches, **Desktop** is used. Desktop is also used while InputForge's own window is in front, so you can try your bindings while editing them.
 - You can **pin** a profile by hand from Home; it stays active until you unpin it.
 - **Window border for profiles** (Settings) outlines the app in front when it has its own profile.
 
@@ -78,7 +78,7 @@ A profile is a set of bindings. Easy Keys watches the window in front and switch
 
 A binding maps an input to an action.
 
-- **Input** — one key or mouse button, or several held together (a combo such as `Left Ctrl + Mouse 4`). Mouse buttons include left, right, middle, side buttons 4 and 5, wheel up / down / left / right, and any extra buttons Easy Keys has learned (see [Mouse buttons and hardware](#mouse-buttons-and-hardware)).
+- **Input** — one key or mouse button, or several held together (a combo such as `Left Ctrl + Mouse 4`). Mouse buttons include left, right, middle, side buttons 4 and 5, wheel up / down / left / right, and any extra buttons InputForge has learned (see [Mouse buttons and hardware](#mouse-buttons-and-hardware)).
 - **Action** — another key or mouse button, a macro of yours, or a built-in command.
 
 While a key is held it keeps the action it started with, even if the profile changes underneath it, so nothing gets stuck.
@@ -153,9 +153,9 @@ Built-in commands can't be edited or deleted; they're kept up to date with each 
 
 ## Mouse buttons and hardware
 
-Windows only reports five mouse buttons. Many mice have more, and some send keyboard keys instead. Easy Keys reads them from the device itself.
+Windows only reports five mouse buttons. Many mice have more, and some send keyboard keys instead. InputForge reads them from the device itself.
 
-The **Mouse** page lists your mice. **Learn a button** listens to every mouse at once; press the extra button and Easy Keys works out how it arrives:
+The **Mouse** page lists your mice. **Learn a button** listens to every mouse at once; press the extra button and InputForge works out how it arrives:
 
 | How | Mice |
 |---|---|
@@ -184,32 +184,32 @@ Bind **Mute mic** to any key or button to mute and unmute every microphone at on
 
 | Setting | What it does |
 |---|---|
-| Start with Windows | starts Easy Keys in the tray when you sign in (a scheduled task) |
+| Start with Windows | starts InputForge in the tray when you sign in (a scheduled task) |
 | Run as administrator | needed for bindings to work while an app that runs as administrator is in front |
 | Lock the microphone state | see [Microphone](#microphone) |
 | Mic light on the motherboard | MSI Mystic Light sync |
 | Microphone indicator / Screen border / Mute notification | see [Microphone](#microphone) |
-| Paused indicator | a badge on screen while Easy Keys is paused |
+| Paused indicator | a badge on screen while InputForge is paused |
 | Move badges with the mouse | drag the on-screen badges (off by default) |
 | Window border for profiles | outlines the app in front when it has its own profile |
 | Theme | Hub or Neon |
 
 ## Pausing
 
-Press **Insert** (or use the tray menu) to pause Easy Keys: every key and button goes back to normal until you press it again. Anything Easy Keys was holding down is released when it pauses.
+Press **Insert** (or use the tray menu) to pause InputForge: every key and button goes back to normal until you press it again. Anything InputForge was holding down is released when it pauses.
 
 ## Where your data lives
 
-Everything is in **`data.db`**, next to `easykeys.exe` (in `%LOCALAPPDATA%\Programs\Easy Keys` for a normal install). It's the same encrypted format as the C# version, so you can copy a `data.db` between the two.
+Everything is in **`data.db`**, next to `inputforge.exe` (in `%LOCALAPPDATA%\Programs\InputForge` for a normal install). It's the same encrypted format as the C# version, so you can copy a `data.db` between the two.
 
-- To move your setup to another PC, copy `data.db` into the new install folder while Easy Keys is closed.
-- A `data.db` that can't be read is set aside as `data.db.invalid.<time>` and Easy Keys starts fresh; nothing is overwritten silently.
+- To move your setup to another PC, copy `data.db` into the new install folder while InputForge is closed.
+- A `data.db` that can't be read is set aside as `data.db.invalid.<time>` and InputForge starts fresh; nothing is overwritten silently.
 - Fields this version doesn't know about are kept when it saves.
-- `easykeys.log` in the same folder records warnings, for troubleshooting.
+- `inputforge.log` in the same folder records warnings, for troubleshooting.
 
 ## Uninstall
 
-**Windows Settings → Apps → Installed apps → Easy Keys → Uninstall.** Easy Keys closes, turns off starting with Windows, and removes its shortcuts and files. Tick **Also delete my profiles, macros and settings** to remove `data.db` too; otherwise it stays for next time.
+**Windows Settings → Apps → Installed apps → InputForge → Uninstall.** InputForge closes, turns off starting with Windows, and removes its shortcuts and files. Tick **Also delete my profiles, macros and settings** to remove `data.db` too; otherwise it stays for next time.
 
 ## Troubleshooting
 
@@ -217,7 +217,7 @@ Everything is in **`data.db`**, next to `easykeys.exe` (in `%LOCALAPPDATA%\Progr
 |---|---|
 | Bindings don't work in one app | that app probably runs as administrator: turn on **Run as administrator** |
 | An extra mouse button isn't found | close the mouse's own software (Logitech G HUB, Options+) while learning, then try **Listen again** |
-| Everything stopped responding | check whether Easy Keys is paused (Insert, or the tray icon) |
+| Everything stopped responding | check whether InputForge is paused (Insert, or the tray icon) |
 | The wrong profile is active | check the profile's detection (app path or window title), or unpin a pinned profile on Home |
 | Setup says the folder isn't writable | pick a folder in your user profile; Program Files can't be written without administrator rights |
 
@@ -229,14 +229,14 @@ Requirements: Windows 10/11, [Rust](https://rustup.rs) (stable, MSVC toolchain),
 # Development: fast rebuilds (about 15–30 s after the first build), runs the new build
 .\scripts\dev.ps1
 
-# Release: optimized build and dist\Easy Keys Setup.exe
+# Release: optimized build and dist\InputForge Setup.exe
 .\scripts\package.ps1
 
 # Tests
 cargo test
 ```
 
-- **Dev profile** — our code unoptimized and incremental, libraries optimized once, `rust-lld` as the linker (`.cargo/config.toml`). `dev.ps1` builds while Easy Keys keeps running, then closes the running copy (and an installed one) and starts `target\debug\easykeys.dev.exe`, which keeps its own `data.db` in `target\debug` (copied from the installed one the first time).
+- **Dev profile** — our code unoptimized and incremental, libraries optimized once, `rust-lld` as the linker (`.cargo/config.toml`). `dev.ps1` builds while InputForge keeps running, then closes the running copy (and an installed one) and starts `target\debug\inputforge.dev.exe`, which keeps its own `data.db` in `target\debug` (copied from the installed one the first time).
 - **Release profile** — thin LTO, one codegen unit, stripped, `panic = "abort"`.
 - **The setup** is the app itself: an exe whose name contains "setup" (or run with `--setup`) shows the install window; the installed exe run with `--remove` shows the uninstall window.
 

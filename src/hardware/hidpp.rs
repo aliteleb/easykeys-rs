@@ -115,10 +115,10 @@ pub struct Lease {
     /// Feature index of the button spy, when the mouse has one that works.
     pub spy: Option<u8>,
     /// Feature index of the controls (0x1B04), and the controls that can be
-    /// diverted to Easy Keys (not left or right click).
+    /// diverted to InputForge (not left or right click).
     pub reprog: Option<u8>,
     pub controls: Vec<u16>,
-    /// Controls diverted now: their presses come to Easy Keys instead of
+    /// Controls diverted now: their presses come to InputForge instead of
     /// doing their normal job.
     pub diverted: Vec<u16>,
     pub dpi: Option<u8>,
@@ -166,7 +166,7 @@ impl Lease {
             crate::log::info(&format!(
                 "Logitech {:04X}: button capture ready{}",
                 link.pid,
-                if lease.host { ", DPI buttons handled by Easy Keys" } else { "; native DPI changes could not be disabled" }
+                if lease.host { ", DPI buttons handled by InputForge" } else { "; native DPI changes could not be disabled" }
             ));
             return Some(lease);
         }

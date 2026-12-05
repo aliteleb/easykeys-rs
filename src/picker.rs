@@ -623,7 +623,7 @@ unsafe fn run() -> windows::core::Result<()> {
         ReleaseDC(None, screen);
 
         let inst = GetModuleHandleW(None)?;
-        let class = w!("EasyKeysColorPicker");
+        let class = w!("InputForgeColorPicker");
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_CROSS)?, ..Default::default() };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class, PCWSTR::null(), WS_POPUP, vx, vy, w, h, None, None, Some(inst.into()), None)?;
@@ -692,7 +692,7 @@ unsafe fn run() -> windows::core::Result<()> {
 mod tests {
     use super::format;
 
-    /// `cargo test render_picker -- --ignored`: the card as a PNG in EASYKEYS_RENDER_DIR.
+    /// `cargo test render_picker -- --ignored`: the card as a PNG in INPUTFORGE_RENDER_DIR.
     #[test]
     #[ignore]
     fn render_picker() {
@@ -707,7 +707,7 @@ mod tests {
             look: crate::overlay::Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) },
         };
         let pm = p.render().unwrap();
-        let dir = std::path::PathBuf::from(std::env::var("EASYKEYS_RENDER_DIR").unwrap_or_else(|_| ".".into()));
+        let dir = std::path::PathBuf::from(std::env::var("INPUTFORGE_RENDER_DIR").unwrap_or_else(|_| ".".into()));
         let mut bg = tiny_skia::Pixmap::new(pm.width(), pm.height()).unwrap();
         bg.fill(tiny_skia::Color::from_rgba8(0xd0, 0xd4, 0xdc, 255));
         bg.draw_pixmap(0, 0, pm.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);

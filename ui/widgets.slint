@@ -181,18 +181,22 @@ export component KeyCap inherits Rectangle {
     in property <Chip> chip;
     /// Held down right now: it lights up and pops.
     in property <bool> lit;
+    /// A keyboard key shows a keyboard too, where it stands alone (what a
+    /// binding sends), so it isn't taken for a gamepad or other button.
+    in property <bool> marked;
     height: 28px;
     transform-scale: lit ? 1.1 : 1;
     animate transform-scale { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     border-radius: 7px * Theme.round;
     background: chip.kind == 0 ? @linear-gradient(180deg, #2a5bb0 0%, #1c4089 100%)
+        : chip.kind == 4 ? @linear-gradient(180deg, #1f5a3a 0%, #15402a 100%)
         : chip.kind == 3 ? @linear-gradient(180deg, #144040 0%, #0f2d2e 100%)
         : @linear-gradient(180deg, #3a2a70 0%, #2a1f52 100%);
     border-width: 1px;
-    border-color: chip.kind == 0 ? #3a6fc4 : chip.kind == 3 ? #22686a : #54449a;
+    border-color: chip.kind == 0 ? #3a6fc4 : chip.kind == 4 ? #2f8a57 : chip.kind == 3 ? #22686a : #54449a;
     drop-shadow-offset-y: lit ? 0px : 2px;
     drop-shadow-blur: lit ? 16px : 0px;
-    drop-shadow-color: lit ? Theme.accent.with-alpha(0.85) : chip.kind == 0 ? #0f2246 : chip.kind == 3 ? #071a1b : #170f30;
+    drop-shadow-color: lit ? Theme.accent.with-alpha(0.85) : chip.kind == 0 ? #0f2246 : chip.kind == 4 ? #0a2416 : chip.kind == 3 ? #071a1b : #170f30;
     animate drop-shadow-blur, drop-shadow-color, drop-shadow-offset-y { duration: 180ms; easing: ease-out; }
     Rectangle {
         border-radius: parent.border-radius;
@@ -207,10 +211,10 @@ export component KeyCap inherits Rectangle {
         padding-right: 10px;
         spacing: 5px;
         alignment: center;
-        if chip.kind != 0: Icon {
-            d: chip.kind == 1 ? Icons.mouse : chip.kind == 2 ? Icons.wheel : Icons.chip;
+        if chip.kind != 0 || root.marked: Icon {
+            d: chip.kind == 0 ? Icons.keyboard : chip.kind == 4 ? Icons.gamepad : chip.kind == 1 ? Icons.mouse : chip.kind == 2 ? Icons.wheel : Icons.chip;
             size: 14px;
-            color: chip.kind == 3 ? Theme.teal : #d2c4ff;
+            color: chip.kind == 0 ? #bcd4ff : chip.kind == 4 ? #8ff0b4 : chip.kind == 3 ? Theme.teal : #d2c4ff;
         }
         Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             text: chip.text;

@@ -67,7 +67,59 @@ fn mouse_name(key: &str) -> Option<&'static str> {
     })
 }
 
+/// A gamepad button's name (Xbox names), full or short.
+pub fn pad_name(key: &str, short: bool) -> String {
+    // A PlayStation controller connected: its own names.
+    if crate::gamepad::live().playstation
+        && let Some((full, small)) = ps_name(key)
+    {
+        return crate::i18n::tr(if short { small } else { full });
+    }
+    let (full, small) = match key {
+        "Back" => (crate::i18n::mark("View"), crate::i18n::mark("View")),
+        "Start" => (crate::i18n::mark("Menu"), crate::i18n::mark("Menu")),
+        "Guide" => (crate::i18n::mark("Xbox button"), crate::i18n::mark("Xbox")),
+        "LS" => (crate::i18n::mark("Left stick click"), crate::i18n::mark("LS")),
+        "RS" => (crate::i18n::mark("Right stick click"), crate::i18n::mark("RS")),
+        "Up" => (crate::i18n::mark("D-pad Up"), crate::i18n::mark("D-pad ↑")),
+        "Down" => (crate::i18n::mark("D-pad Down"), crate::i18n::mark("D-pad ↓")),
+        "Left" => (crate::i18n::mark("D-pad Left"), crate::i18n::mark("D-pad ←")),
+        "Right" => (crate::i18n::mark("D-pad Right"), crate::i18n::mark("D-pad →")),
+        "LT" => (crate::i18n::mark("Left trigger (LT)"), crate::i18n::mark("LT")),
+        "RT" => (crate::i18n::mark("Right trigger (RT)"), crate::i18n::mark("RT")),
+        "LB" => (crate::i18n::mark("Left bumper (LB)"), crate::i18n::mark("LB")),
+        "RB" => (crate::i18n::mark("Right bumper (RB)"), crate::i18n::mark("RB")),
+        "Touch" => (crate::i18n::mark("Touchpad click"), crate::i18n::mark("Touchpad")),
+        k => (k, k),
+    };
+    crate::i18n::tr(if short { small } else { full })
+}
+
+/// A PlayStation controller's names for the buttons that differ.
+fn ps_name(key: &str) -> Option<(&'static str, &'static str)> {
+    use crate::i18n::mark;
+    Some(match key {
+        "A" => (mark("Cross ×"), "×"),
+        "B" => (mark("Circle ○"), "○"),
+        "X" => (mark("Square □"), "□"),
+        "Y" => (mark("Triangle △"), "△"),
+        "LB" => ("L1", "L1"),
+        "RB" => ("R1", "R1"),
+        "LT" => ("L2", "L2"),
+        "RT" => ("R2", "R2"),
+        "LS" => (mark("Left stick click (L3)"), "L3"),
+        "RS" => (mark("Right stick click (R3)"), "R3"),
+        "Back" => (mark("Share / Create"), mark("Share")),
+        "Start" => ("Options", "Options"),
+        "Guide" => (mark("PS button"), "PS"),
+        _ => return None,
+    })
+}
+
 pub fn label(device: &str, key: &str, short: bool) -> String {
+    if device == "Gamepad" {
+        return pad_name(key, short);
+    }
     if device == "Keyboard" {
         let vk: u16 = key.parse().unwrap_or(0);
         if short && let Some(s) = short_name(vk) {
@@ -81,6 +133,8 @@ pub fn label(device: &str, key: &str, short: bool) -> String {
 pub fn chip(device: &str, key: &str) -> Chip {
     let kind = if device == "Keyboard" {
         0
+    } else if device == "Gamepad" {
+        4
     } else if key.starts_with("Wheel") {
         2
     } else if is_std_mouse(key) {
@@ -89,6 +143,11 @@ pub fn chip(device: &str, key: &str) -> Chip {
         3
     };
     Chip { text: label(device, key, true).into(), kind }
+}
+
+/// Gamepad buttons, for pickers (in bindings, not macros).
+pub fn pad_group() -> (&'static str, Vec<(&'static str, String)>) {
+    (crate::i18n::mark("GAMEPAD"), crate::gamepad::BUTTONS.iter().filter(|(n, _)| *n != "Touch" || crate::gamepad::live().playstation).map(|(n, _)| ("Gamepad", n.to_string())).collect())
 }
 
 /// Key groups for pickers: (title, [(device, key)]); show titles with `tr`.

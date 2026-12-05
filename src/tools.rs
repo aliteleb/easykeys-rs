@@ -10,7 +10,7 @@ use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTE
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The tools, as (step name, built-in command name).
-pub const TOOLS: [(&str, &str); 8] = [
+pub const TOOLS: [(&str, &str); 9] = [
     ("Guide", "Shortcut Guide"),
     ("TopMost", "Always On Top"),
     ("Awake", "Keep Awake"),
@@ -19,6 +19,7 @@ pub const TOOLS: [(&str, &str); 8] = [
     ("Snip", "Screenshot"),
     ("Ocr", "Copy Text From Screen"),
     ("Clips", "Clipboard History"),
+    ("ClipPrev", "Paste Previous Clip"),
 ];
 
 pub fn run(name: &str, arg: &str) {
@@ -32,7 +33,8 @@ pub fn run(name: &str, arg: &str) {
         "PastePlain" => paste_plain(),
         "Snip" => crate::snip::open(false),
         "Ocr" => crate::snip::open(true),
-        "Clips" => crate::clips_ui::open(),
+        "Clips" => crate::ui::clips::open(),
+        "ClipPrev" => paste_previous(),
         "Guide" => crate::overlay::guide(arg != "Hide", None),
         _ => crate::log::warn(&format!("unknown tool {name}")),
     }
@@ -105,6 +107,13 @@ pub fn set_awake(on: bool) {
 // ---------------------------------------------------------------- paste plain
 
 /// Leaves only the text on the clipboard, then pastes it.
+/// Pastes what was copied before the last copy (the second newest in the history).
+fn paste_previous() {
+    let Some(c) = crate::clips::newest().into_iter().nth(1) else { return };
+    let target = unsafe { GetForegroundWindow() }.0 as isize;
+    std::thread::spawn(move || crate::clips::paste(&c, false, HWND(target as _)));
+}
+
 fn paste_plain() {
     let text = unsafe {
         if OpenClipboard(None).is_err() {

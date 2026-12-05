@@ -8,15 +8,16 @@ export component Target inherits HorizontalLayout {
     in property <BindingRow> b;
     alignment: start;
     spacing: 6px;
-    if b.kind == 0: KeyCap { chip: b.target-chip; lit: b.done; }
-    if b.kind != 0: Rectangle {
+    if b.kind == 0: KeyCap { chip: b.target-chip; lit: b.done; marked: true; }
+    if b.kind != 0: chip-r := Rectangle {
         height: 28px;
         border-radius: 8px * Theme.round;
-        background: b.done ? (b.kind == 2 ? #ff58ff44 : #7a5cff55) : b.kind == 2 ? #ff58ff1a : #7a5cff22;
-        border-width: b.done ? 1.5px : 0px;
-        border-color: b.kind == 2 ? Theme.pink : Theme.violet;
+        property <color> tint: b.kind == 3 ? Theme.teal : b.kind == 2 ? Theme.pink : Theme.violet;
+        background: tint.with-alpha(b.done ? 0.3 : 0.12);
+        border-width: b.done ? 1.5px : 1px;
+        border-color: tint.with-alpha(b.done ? 1 : 0.3);
         drop-shadow-blur: b.done ? 18px : 0px;
-        drop-shadow-color: b.kind == 2 ? Theme.pink.with-alpha(0.8) : Theme.violet.with-alpha(0.8);
+        drop-shadow-color: tint.with-alpha(0.8);
         transform-scale: b.done ? 1.08 : 1;
         animate background, drop-shadow-blur { duration: 200ms; }
         animate transform-scale { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
@@ -24,43 +25,105 @@ export component Target inherits HorizontalLayout {
             padding-left: 9px;
             padding-right: 11px;
             spacing: 6px;
-            Icon { d: b.kind == 2 ? Icons.command : Icons.macro; size: 15px; color: b.kind == 2 ? Theme.pink : Theme.violet; }
+            Icon { d: b.kind == 3 ? Icons.tools : b.kind == 2 ? Icons.command : Icons.macro; size: 15px; color: chip-r.tint; }
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: b.target; color: Theme.text; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
         }
     }
     if b.missing: Tag { text: @tr("missing"); kind: 4; }
 }
 
-/// The mouse picture. Buttons: 0 left, 1 right, 2 middle, 3 forward (X2), 4 back (X1).
+/// The mouse picture, seen from above. Buttons: 0 left, 1 right, 2 middle, 3 forward (X2), 4 back (X1).
+/// The page is mirrored in Arabic, so the picture mirrors itself back: side buttons stay on the left.
 component MouseArt inherits Rectangle {
-    property <float> k: self.width / 420px;
-    height: self.width * 0.62;
+    property <float> k: self.width / 320px;
+    height: self.width * 236 / 320;
     property <[string]> keys: ["LButton", "RButton", "MButton", "XButton2", "XButton1"];
+    property <string> body: "M160,10 C190,10 211,16 216,40 C221,68 215,98 213,122 C211,150 222,172 218,194 C213,218 190,226 160,226 C130,226 107,218 102,194 C98,172 109,150 107,122 C105,98 99,68 104,40 C109,16 130,10 160,10 Z";
+    /// Where a box `w` wide, `x` from the left as seen, starts here.
+    pure function fx(x: float, w: float) -> float { Theme.rtl ? 320 - x - w : x }
+
+    // The shadow under it.
+    Rectangle {
+        x: 118 * root.k * 1px;
+        y: 70 * root.k * 1px;
+        width: 84 * root.k * 1px;
+        height: 120 * root.k * 1px;
+        border-radius: 40 * root.k * 1px;
+        background: #000000;
+        drop-shadow-blur: 44 * root.k * 1px;
+        drop-shadow-offset-y: 16 * root.k * 1px;
+        drop-shadow-color: #000000c0;
+    }
+    // The shell.
     Path {
         width: 100%;
         height: 100%;
-        viewbox-x: -50;
-        viewbox-y: 10;
-        viewbox-width: 420;
-        viewbox-height: 260;
-        commands: "M110,40 Q160,18 210,40 L218,150 Q222,255 160,268 Q98,255 102,150 Z";
-        fill: @linear-gradient(180deg, #262734 0%, #18191f 100%);
-        stroke: #34353f;
+        viewbox-width: 320;
+        viewbox-height: 236;
+        transform-scale-x: Theme.flip;
+        commands: root.body;
+        fill: @linear-gradient(180deg, #2a2c33 0%, #3a3d46 42%, #25272c 74%, #141518 100%);
+        stroke: @linear-gradient(180deg, #a9aebb 0%, #555963 40%, #2a2c32 100%);
         stroke-width: 1.5px;
     }
+    // Light on the palm.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 320;
+        viewbox-height: 236;
+        commands: "M118,128 C132,122 188,122 202,128 C208,150 206,168 196,182 C176,172 144,172 124,182 C114,168 112,150 118,128 Z";
+        fill: @linear-gradient(180deg, #ffffff14 0%, #ffffff05 60%, #ffffff00 100%);
+        stroke-width: 0px;
+    }
+    // Rubber grips on both flanks.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 320;
+        viewbox-height: 236;
+        commands: "M108,126 C107,150 100,172 104,193 C107,206 114,213 124,218 C114,196 112,160 116,128 Z M212,126 C213,150 220,172 216,193 C213,206 206,213 196,218 C206,196 208,160 204,128 Z";
+        fill: @linear-gradient(180deg, #00000030 0%, #00000078 100%);
+        stroke-width: 0px;
+    }
+    // The light strip at the back.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 320;
+        viewbox-height: 236;
+        commands: "M138,206 Q160,214 182,206";
+        stroke: Theme.accent.with-alpha(0.75);
+        stroke-width: 2px;
+        stroke-line-cap: round;
+    }
+    // The small button behind the wheel.
+    Rectangle {
+        x: 152 * root.k * 1px;
+        y: 127 * root.k * 1px;
+        width: 16 * root.k * 1px;
+        height: 8 * root.k * 1px;
+        border-radius: self.height / 2;
+        background: @linear-gradient(180deg, #17181b 0%, #33363d 100%);
+        border-width: 1px;
+        border-color: #ffffff22;
+    }
+
     for btn[i] in [
-        { d: "M110,42 Q132,31 157,28 L157,118 L104,118 Z", x: 104, y: 28, w: 53, h: 90 },
-        { d: "M163,28 Q188,31 210,42 L216,118 L163,118 Z", x: 163, y: 28, w: 53, h: 90 },
-        { d: "M152,58 Q152,50 160,50 Q168,50 168,58 L168,86 Q168,94 160,94 Q152,94 152,86 Z", x: 150, y: 48, w: 20, h: 48 },
-        { d: "M94,137 Q94,132 99,132 L102,132 Q107,132 107,137 L107,159 Q107,164 102,164 L99,164 Q94,164 94,159 Z", x: 90, y: 130, w: 20, h: 36 },
-        { d: "M94,175 Q94,170 99,170 L102,170 Q107,170 107,175 L107,197 Q107,202 102,202 L99,202 Q94,202 94,197 Z", x: 90, y: 168, w: 20, h: 36 }]: Rectangle {
+        { d: "M157,14 C133,14 113,19 108,41 C104,66 107,94 110,116 C126,123 143,122 157,117 Z", x: 104, y: 12, w: 54, h: 110, dx: 126, dy: 103 },
+        { d: "M163,14 C187,14 207,19 212,41 C216,66 213,94 210,116 C194,123 177,122 163,117 Z", x: 162, y: 12, w: 54, h: 110, dx: 194, dy: 103 },
+        { d: "M153,49 Q153,42 160,42 Q167,42 167,49 L167,81 Q167,88 160,88 Q153,88 153,81 Z", x: 143, y: 32, w: 34, h: 66, dx: 160, dy: 97 },
+        { d: "M103,117 Q98,117 98,122 L97,143 Q97,148 102,148 L106,148 Q111,148 111,143 L112,122 Q112,117 107,117 Z", x: 80, y: 113, w: 44, h: 37, dx: 104.5, dy: 132.5 },
+        { d: "M102,152 Q97,152 97,157 L95,178 Q95,183 100,183 L104,183 Q109,183 109,178 L111,157 Q111,152 106,152 Z", x: 80, y: 150, w: 44, h: 37, dx: 103, dy: 167.5 }]: Rectangle {
         property <bool> held: State.pe-mouse-down[i];
+        property <bool> bound: State.pe-mouse-bound[i];
         // Hovered here, or its line in the list below.
         property <bool> hot: ta.has-hover || State.pe-hover-key == root.keys[i] || State.drag-btn == root.keys[i];
         // A command dragged over it.
         property <bool> over: State.drag-on && State.drag-cmd != ""
             && State.drag-x >= ta.absolute-position.x && State.drag-x <= ta.absolute-position.x + ta.width
             && State.drag-y >= ta.absolute-position.y && State.drag-y <= ta.absolute-position.y + ta.height;
+        property <bool> lit: held || over;
         changed over => {
             if (self.over) {
                 State.drag-btn = root.keys[i];
@@ -68,22 +131,90 @@ component MouseArt inherits Rectangle {
                 State.drag-btn = "";
             }
         }
+        // The glow behind it.
+        Rectangle {
+            x: ta.x + ta.width * 0.3;
+            y: ta.y + ta.height * 0.25;
+            width: ta.width * 0.4;
+            height: ta.height * 0.5;
+            border-radius: self.width / 2;
+            background: lit || hot ? Theme.accent.with-alpha(0.3) : transparent;
+            drop-shadow-blur: (lit ? 34 : hot ? 24 : 0) * root.k * 1px;
+            drop-shadow-color: lit ? Theme.accent.with-alpha(0.95) : hot ? Theme.accent.with-alpha(0.6) : transparent;
+            animate drop-shadow-blur, drop-shadow-color, background { duration: 120ms; }
+        }
+        // The slot the wheel sits in.
+        if i == 2: Rectangle {
+            x: 149 * root.k * 1px;
+            y: 37 * root.k * 1px;
+            width: 22 * root.k * 1px;
+            height: 56 * root.k * 1px;
+            border-radius: self.width / 2;
+            background: @linear-gradient(180deg, #050506 0%, #121316 100%);
+            border-width: 1px;
+            border-color: hot || lit ? Theme.accent.with-alpha(0.8) : #ffffff1c;
+            animate border-color { duration: 120ms; }
+        }
         Path {
+            y: ta.pressed ? 1px : 0px;
             width: root.width;
             height: root.height;
-            viewbox-x: -50;
-            viewbox-y: 10;
-            viewbox-width: 420;
-            viewbox-height: 260;
+            viewbox-width: 320;
+            viewbox-height: 236;
+            transform-scale-x: Theme.flip;
             commands: btn.d;
-            fill: held ? Theme.accent : hot ? Theme.accent.with-alpha(0.45) : State.pe-mouse-bound[i] ? Theme.accent.with-alpha(0.28) : #2c2d3a;
-            stroke: held ? #ffffff : hot ? Theme.accent.brighter(0.3) : State.pe-mouse-bound[i] ? Theme.accent : #45465a;
-            stroke-width: held || hot ? 2px : 1.5px;
+            fill: lit ? @linear-gradient(180deg, Theme.accent.brighter(0.45) 0%, Theme.accent 55%, Theme.accent.darker(0.3) 100%)
+                : i == 2 ? (hot ? @linear-gradient(90deg, #25272c 0%, #8c91a0 50%, #25272c 100%) : @linear-gradient(90deg, #17181b 0%, #666a76 50%, #17181b 100%))
+                : ta.pressed ? @linear-gradient(180deg, #4d515b 0%, #2c2e35 100%)
+                : hot ? @linear-gradient(180deg, #7b8090 0%, #454853 100%)
+                : @linear-gradient(180deg, #5b5f6b 0%, #3a3d46 60%, #30333a 100%);
+            stroke: lit ? #ffffff : hot ? Theme.accent.brighter(0.4) : bound ? Theme.accent
+                : @linear-gradient(180deg, #b4b9c6 0%, #555963 45%, #24262b 100%);
+            stroke-width: lit || hot || bound ? 1.8px : 1.2px;
             animate fill, stroke { duration: 110ms; }
         }
+        // A tint on the ones that already do something.
+        if bound && !lit: Path {
+            y: ta.pressed ? 1px : 0px;
+            width: root.width;
+            height: root.height;
+            viewbox-width: 320;
+            viewbox-height: 236;
+            transform-scale-x: Theme.flip;
+            commands: btn.d;
+            fill: @linear-gradient(180deg, Theme.accent.with-alpha(0.10) 0%, Theme.accent.with-alpha(0.30) 100%);
+            stroke-width: 0px;
+        }
+        // The wheel's ribs.
+        if i == 2: Rectangle {
+            x: 153 * root.k * 1px;
+            y: (42 * root.k * 1px) + (ta.pressed ? 1px : 0px);
+            width: 14 * root.k * 1px;
+            height: 46 * root.k * 1px;
+            for j in 7: Rectangle {
+                x: 2 * root.k * 1px;
+                y: (6.5 + j * 5.5) * root.k * 1px - self.height / 2;
+                width: parent.width - 4 * root.k * 1px;
+                height: max(1px, 1.6 * root.k * 1px);
+                border-radius: self.height / 2;
+                background: lit ? #ffffffb0 : bound ? Theme.accent.with-alpha(0.9) : #00000090;
+            }
+        }
+        // The mark of one that is set.
+        if bound: Rectangle {
+            property <float> r: i >= 2 ? 2.2 : 3;
+            x: (root.fx(btn.dx - r, r * 2)) * root.k * 1px;
+            y: (btn.dy - r) * root.k * 1px + (ta.pressed ? 1px : 0px);
+            width: r * 2 * root.k * 1px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: lit ? #ffffff : Theme.accent.brighter(0.3);
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.accent;
+        }
         ta := TouchArea {
-            x: (btn.x + 50) * root.k * 1px;
-            y: (btn.y - 10) * root.k * 1px;
+            x: root.fx(btn.x, btn.w) * root.k * 1px;
+            y: btn.y * root.k * 1px;
             width: btn.w * root.k * 1px;
             height: btn.h * root.k * 1px;
             mouse-cursor: pointer;
@@ -559,18 +690,19 @@ export component BindingDialog inherits Dialog {
                     spacing: 12px;
                     Keys { keys: State.bd-keys; }
                     if State.bd-target != "": VerticalLayout { alignment: center; Icon { d: Icons.arrow-right; color: Theme.accent; size: 20px; } }
-                    if State.bd-target != "" && State.bd-target-kind == 0: KeyCap { chip: State.bd-target-chip; }
-                    if State.bd-target != "" && State.bd-target-kind != 0: Rectangle {
+                    if State.bd-target != "" && State.bd-target-kind == 0: KeyCap { chip: State.bd-target-chip; marked: true; }
+                    if State.bd-target != "" && State.bd-target-kind != 0: tgt-r := Rectangle {
                         height: 28px;
                         border-radius: 8px * Theme.round;
-                        background: State.bd-target-kind == 2 ? #ff58ff1a : #7a5cff22;
+                        property <color> tint: State.bd-target-kind == 3 ? Theme.teal : State.bd-target-kind == 2 ? Theme.pink : Theme.violet;
+                        background: tint.with-alpha(0.12);
                         border-width: 1px;
-                        border-color: State.bd-target-kind == 2 ? #ff7cf055 : #7a5cff66;
+                        border-color: tint.with-alpha(0.4);
                         HorizontalLayout {
                             padding-left: 9px;
                             padding-right: 11px;
                             spacing: 6px;
-                            Icon { d: State.bd-target-kind == 2 ? Icons.command : Icons.macro; size: 15px; color: State.bd-target-kind == 2 ? Theme.pink : Theme.violet; }
+                            Icon { d: State.bd-target-kind == 3 ? Icons.tools : State.bd-target-kind == 2 ? Icons.command : Icons.macro; size: 15px; color: tgt-r.tint; }
                             Text { transform-scale-x: Theme.flip; text: State.bd-target; color: Theme.text; font-weight: 600; font-size: 13px; vertical-alignment: center; }
                         }
                     }

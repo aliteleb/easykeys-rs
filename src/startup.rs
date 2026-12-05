@@ -1,4 +1,4 @@
-//! Starting with Windows (the "Easy Keys" scheduled task, like the C# app)
+//! Starting with Windows (the "InputForge" scheduled task, like the C# app)
 //! and running as administrator.
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -8,7 +8,9 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR};
 
-const TASK: &str = "Easy Keys";
+const TASK: &str = "InputForge";
+/// The task under the app's name before it was InputForge.
+const OLD_TASK: &str = "Easy Keys";
 
 pub fn is_elevated() -> bool {
     unsafe {
@@ -73,9 +75,23 @@ fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+/// The app's logon task from before it was InputForge goes; ours takes its place.
+pub fn replace_old(start_with_windows: bool, as_admin: bool) {
+    if schtasks(&["/query", "/tn", OLD_TASK]).is_err() {
+        return;
+    }
+    if sync(start_with_windows, as_admin).is_err() && as_admin {
+        let _ = sync(start_with_windows, false);
+    }
+    crate::log::info("startup task moved to InputForge's name");
+}
+
 /// Creates or removes the logon task to match the settings.
 pub fn sync(start_with_windows: bool, as_admin: bool) -> Result<(), String> {
     remove_legacy_shortcut();
+    if schtasks(&["/query", "/tn", OLD_TASK]).is_ok() {
+        let _ = schtasks(&["/delete", "/tn", OLD_TASK, "/f"]);
+    }
     if !start_with_windows {
         if schtasks(&["/query", "/tn", TASK]).is_ok() {
             schtasks(&["/delete", "/tn", TASK, "/f"]).map_err(|e| format!("Couldn't remove the startup task: {e}"))?;
@@ -89,7 +105,7 @@ pub fn sync(start_with_windows: bool, as_admin: bool) -> Result<(), String> {
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Start Easy Keys in the background when signing in.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Start InputForge in the background when signing in.</Description></RegistrationInfo>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>{level}</RunLevel></Principal></Principals>
   <Settings>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -105,7 +121,7 @@ pub fn sync(start_with_windows: bool, as_admin: bool) -> Result<(), String> {
         dir = xml_escape(&dir),
     );
     // schtasks wants the file in UTF-16 with a BOM, matching the declaration.
-    let path = std::env::temp_dir().join("easykeys-task.xml");
+    let path = std::env::temp_dir().join("inputforge-task.xml");
     let mut bytes = vec![0xFF, 0xFE];
     for u in xml.encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
@@ -115,7 +131,7 @@ pub fn sync(start_with_windows: bool, as_admin: bool) -> Result<(), String> {
     let _ = std::fs::remove_file(&path);
     r.map(|_| ()).map_err(|e| {
         if as_admin && !is_elevated() {
-            "Starting as administrator needs Easy Keys to be running as administrator first.".to_string()
+            "Starting as administrator needs InputForge to be running as administrator first.".to_string()
         } else {
             format!("Couldn't create the startup task: {e}")
         }

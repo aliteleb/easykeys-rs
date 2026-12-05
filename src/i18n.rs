@@ -1,6 +1,6 @@
 //! The interface language. Texts in the .slint files use `@tr("…")`; texts
 //! made in Rust use `tr("…")` / `trf!("… {} …", x)`. Both read the same
-//! translation file, lang/<code>/LC_MESSAGES/easykeys.po (built in).
+//! translation file, lang/<code>/LC_MESSAGES/inputforge.po (built in).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +13,7 @@ pub const LANGUAGES: [(&str, &str); 2] = [("English", "en"), ("Arabic", "ar")];
 
 fn arabic() -> &'static HashMap<String, String> {
     static MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
-    MAP.get_or_init(|| parse_po(include_str!("../lang/ar/LC_MESSAGES/easykeys.po")))
+    MAP.get_or_init(|| parse_po(include_str!("../lang/ar/LC_MESSAGES/inputforge.po")))
 }
 
 /// Reads msgid / msgstr pairs (no contexts or plurals).

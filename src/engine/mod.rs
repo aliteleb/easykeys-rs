@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-/// Insert pauses and resumes EasyKeys, as in the C# version.
+/// Insert pauses and resumes InputForge, as in the C# version.
 pub const PAUSE_VK: u16 = 0x2D;
 
 #[derive(Clone)]
@@ -97,7 +97,7 @@ fn app_in_front() -> bool {
 }
 
 /// Set while a profile or macro is open for editing. Bindings then don't fire
-/// while Easy Keys itself is in front, so they can't upset what's being edited.
+/// while InputForge itself is in front, so they can't upset what's being edited.
 pub static EDITING: AtomicBool = AtomicBool::new(false);
 
 fn editing_in_front() -> bool {
@@ -378,7 +378,7 @@ impl Engine {
     }
 }
 
-/// Pausing: let go of everything EasyKeys is holding.
+/// Pausing: let go of everything InputForge is holding.
 fn release_all(st: &mut State, tx: &Sender<(Key, bool)>) {
     for (_, action) in st.held_actions.drain() {
         match action {

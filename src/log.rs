@@ -1,4 +1,4 @@
-//! A small log file next to data.db (easykeys.log), trimmed when it grows.
+//! A small log file next to data.db (inputforge.log), trimmed when it grows.
 //! Crashes are written there too, and leave a note (crash.txt) so the next
 //! start can say what happened.
 
@@ -9,7 +9,7 @@ use std::sync::Mutex;
 static LOCK: Mutex<()> = Mutex::new(());
 
 pub fn path() -> PathBuf {
-    crate::data::data_path().with_file_name("easykeys.log")
+    crate::data::data_path().with_file_name("inputforge.log")
 }
 
 fn crash_note() -> PathBuf {
@@ -53,11 +53,11 @@ fn crashed(what: &str) {
 pub fn catch_crashes() {
     std::panic::set_hook(Box::new(|info| {
         let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-        crashed(&format!("Easy Keys {} panicked on thread '{thread}': {info}\n{}", env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture()));
+        crashed(&format!("InputForge {} panicked on thread '{thread}': {info}\n{}", env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture()));
     }));
     unsafe extern "system" fn on_fault(e: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
         let (code, at) = unsafe { e.as_ref().and_then(|e| e.ExceptionRecord.as_ref()).map(|r| (r.ExceptionCode.0 as u32, r.ExceptionAddress as usize)).unwrap_or((0, 0)) };
-        crashed(&format!("Easy Keys {} stopped: exception {code:#010X} at {at:#X}", env!("CARGO_PKG_VERSION")));
+        crashed(&format!("InputForge {} stopped: exception {code:#010X} at {at:#X}", env!("CARGO_PKG_VERSION")));
         0 // EXCEPTION_CONTINUE_SEARCH: Windows ends the process as usual.
     }
     unsafe {
@@ -65,7 +65,7 @@ pub fn catch_crashes() {
     }
 }
 
-/// What went wrong last time, if Easy Keys crashed (asked once: the note is removed).
+/// What went wrong last time, if InputForge crashed (asked once: the note is removed).
 pub fn take_crash() -> Option<String> {
     let note = crash_note();
     let text = std::fs::read_to_string(&note).ok()?;

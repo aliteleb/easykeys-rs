@@ -10,11 +10,13 @@ import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
 import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
 import { HardwarePage, SettingsPage, ConfirmDialog } from "pages/other.slint";
 import { ToolsPage } from "pages/tools.slint";
+import { GamepadPage } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
 
 import { SetupWindow } from "setup.slint";
 
-export { State, Api, Icons, Theme, SetupWindow }
+import { ClipsWindow, ClipRow, ClipTab } from "clips.slint";
+export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab }
 
 /// A side menu button: the icon with its name under it.
 component NavItem inherits Rectangle {
@@ -81,13 +83,7 @@ component TitleBar inherits Rectangle {
                 alignment: center;
                 VerticalLayout {
                     alignment: center;
-                    Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: 8px * Theme.round;
-                        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
-                        Icon { d: Icons.keyboard; color: #ffffff; size: 17px; }
-                    }
+                    Image { source: @image-url("../assets/app/logo.png"); width: 30px; height: 30px; }
                 }
             }
         }
@@ -225,7 +221,7 @@ component FindList inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Easy Keys";
+    title: "InputForge";
     preferred-width: 1080px;
     preferred-height: 700px;
     min-width: 780px;
@@ -261,6 +257,7 @@ export component AppWindow inherits Window {
                 NavItem { text: @tr("Profiles"); icon: Icons.profiles; on: root-page == "profiles"; clicked => { Api.go("profiles", ""); } }
                 NavItem { text: @tr("Macros"); icon: Icons.macro; on: root-page == "macros"; clicked => { Api.go("macros", ""); } }
                 NavItem { text: @tr("Mouse"); icon: Icons.mouse; on: root-page == "hardware"; clicked => { Api.go("hardware", ""); } }
+                NavItem { text: @tr("Gamepad"); icon: Icons.gamepad; on: root-page == "gamepad"; clicked => { Api.go("gamepad", ""); } }
                 NavItem { text: @tr("Tools"); icon: Icons.tools; on: root-page == "tools"; clicked => { Api.go("tools", ""); } }
                 NavItem { text: @tr("Guide"); icon: Icons.keyboard; on: root-page == "guide"; clicked => { Api.go("guide", ""); } }
                 Rectangle { vertical-stretch: 1; }
@@ -310,6 +307,7 @@ export component AppWindow inherits Window {
             if State.page == "hardware": HardwarePage { }
             if State.page == "settings": SettingsPage { }
             if State.page == "tools": ToolsPage { }
+            if State.page == "gamepad": GamepadPage { }
             if State.page == "guide": GuidePage { }
         }
     }

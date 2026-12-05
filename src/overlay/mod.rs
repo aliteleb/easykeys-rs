@@ -77,7 +77,7 @@ pub fn toast(muted: bool) {
     send(Cmd::Toast(muted));
 }
 
-/// A notice in the corner of the screen, in Easy Keys' own look.
+/// A notice in the corner of the screen, in InputForge's own look.
 #[derive(Clone, Default)]
 pub struct Notice {
     pub title: String,
@@ -235,17 +235,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 fn register() {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default().into();
-        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("EasyKeysOverlay"), ..Default::default() };
+        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("InputForgeOverlay"), ..Default::default() };
         RegisterClassW(&wc);
         let border = WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: inst,
-            lpszClassName: w!("EasyKeysBorder"),
+            lpszClassName: w!("InputForgeBorder"),
             hbrBackground: CreateSolidBrush(COLORREF(0x55 << 16 | 0xFF << 8 | 0x55)),
             ..Default::default()
         };
         RegisterClassW(&border);
-        let dim = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("EasyKeysDim"), hbrBackground: CreateSolidBrush(COLORREF(0)), ..Default::default() };
+        let dim = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("InputForgeDim"), hbrBackground: CreateSolidBrush(COLORREF(0)), ..Default::default() };
         RegisterClassW(&dim);
     }
 }
@@ -285,7 +285,7 @@ struct Layer {
 
 impl Layer {
     fn new() -> Layer {
-        Layer { hwnd: create(w!("EasyKeysOverlay")), shown: false, offset: (0, 0) }
+        Layer { hwnd: create(w!("InputForgeOverlay")), shown: false, offset: (0, 0) }
     }
 
     /// Changes only how see-through it is (and where it is), keeping the picture.
@@ -941,7 +941,7 @@ impl Border {
         for r in &now {
             let (w, h) = (r.right - r.left, r.bottom - r.top);
             for (x, y, ew, eh) in [(r.left, r.top, w, 1), (r.left, r.bottom - 1, w, 1), (r.left, r.top, 1, h), (r.right - 1, r.top, 1, h)] {
-                let hwnd = create(w!("EasyKeysBorder"));
+                let hwnd = create(w!("InputForgeBorder"));
                 unsafe {
                     let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, ew, eh, SWP_NOACTIVATE);
                 }
@@ -1150,11 +1150,11 @@ mod tests {
     use super::*;
 
     /// Writes the indicators as PNGs (over a mid-grey backdrop) for a look.
-    /// `cargo test render_overlays -- --ignored`, output in EASYKEYS_RENDER_DIR.
+    /// `cargo test render_overlays -- --ignored`, output in INPUTFORGE_RENDER_DIR.
     #[test]
     #[ignore]
     fn render_overlays() {
-        let dir = std::path::PathBuf::from(std::env::var("EASYKEYS_RENDER_DIR").unwrap_or_else(|_| ".".into()));
+        let dir = std::path::PathBuf::from(std::env::var("INPUTFORGE_RENDER_DIR").unwrap_or_else(|_| ".".into()));
         let save = |name: &str, pm: &Pixmap| {
             let mut bg = Pixmap::new(pm.width(), pm.height()).unwrap();
             bg.fill(Color::from_rgba8(0x3a, 0x45, 0x55, 255));
@@ -1178,14 +1178,14 @@ mod tests {
         save("toast-on.png", t.pm.as_ref().unwrap());
         let n = Notice { title: "Color copied".into(), text: "#163A56".into(), color: Some((0x16, 0x3a, 0x56)), warn: false };
         save("notice-color.png", &Notices::render(&n, 2.0, HUB).unwrap());
-        let n = Notice { title: "Game.exe runs as administrator".into(), text: "Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys.".into(), color: None, warn: true };
+        let n = Notice { title: "Game.exe runs as administrator".into(), text: "Windows keeps InputForge out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in InputForge.".into(), color: None, warn: true };
         save("notice-warn.png", &Notices::render(&n, 2.0, HUB).unwrap());
         let row = |k: &[&str], t: &str| extra::Row { keys: k.iter().map(|s| s.to_string()).collect(), target: t.into() };
         let secs = vec![
             ("chrome".to_string(), vec![row(&["Forward (X2)"], "Next Tab"), row(&["Back (X1)"], "Previous Tab"), row(&["Right click", "Middle click"], "Chrome Incognito"), row(&["F1"], "Copy")]),
             ("System".to_string(), vec![row(&["Alt", "`"], "Pick Color"), row(&["Back (X1)"], "Mute Mic"), row(&["Ctrl", "Shift", "V"], "Paste Plain Text")]),
         ];
-        save("guide.png", &extra::render_guide(1.5, HUB, &secs, "Easy Keys · chrome").unwrap());
+        save("guide.png", &extra::render_guide(1.5, HUB, &secs, "InputForge · chrome").unwrap());
         // The glow around a window on top, put back together over a stand-in window.
         let (w, h) = (520, 300);
         let edges = extra::render_pin(w, h, 1.5, HUB.accent);

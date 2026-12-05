@@ -1183,7 +1183,8 @@ fn chip_w(r: &StepRow) -> f32 {
         2 if r.max.is_empty() => 52.0 + 48.0 + 8.0 + text_w("ms", 12.0),
         2 => 52.0 * 2.0 + 48.0 + 8.0 * 3.0 + text_w("–", 12.0) + text_w("ms", 12.0),
         7 => text_w(&r.text, 13.0) + 8.0 + text_w(&r.args, 12.0),
-        3 => text_w(if r.to { "to point" } else { "by" }, 11.0) + 14.0 + 8.0 + 48.0 * 2.0 + 4.0,
+        // The mode button, then X and Y (62px fields, 4px apart).
+        3 => text_w(&tr(if r.to { "to point" } else { "by" }), 11.0) + 14.0 + 8.0 + 62.0 * 2.0 + 4.0,
         _ if r.caps.row_count() > 0 => {
             let n = r.caps.row_count();
             r.caps.iter().map(|c| text_w(&c, 12.0) + 16.0).sum::<f32>() + (n - 1) as f32 * 17.0
@@ -1558,6 +1559,10 @@ fn save(u: &mut Ui) {
 
 /// An input while recording macro steps.
 pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
+    // Macros press keys and the mouse, not a controller.
+    if device == "Gamepad" {
+        return;
+    }
     if device == "Mouse" && (key.starts_with("XButton") || !keys::is_std_mouse(key)) {
         return;
     }
@@ -1611,7 +1616,7 @@ fn open_key_picker(u: &mut Ui) {
 }
 
 fn render_keys(u: &mut Ui) {
-    let (items, rows) = super::profiles::key_items(&u.m.kp_query, 4, None);
+    let (items, rows) = super::profiles::key_items(&u.m.kp_query, 4, None, false);
     u.lists.kp_items.set(items);
     u.st().set_kp_rows(rows);
 }

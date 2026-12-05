@@ -142,7 +142,7 @@ pub(super) struct Spot {
 
 impl Spot {
     pub(super) fn new() -> Spot {
-        Spot { hwnd: create(w!("EasyKeysOverlay")), canvas: None, run: None }
+        Spot { hwnd: create(w!("InputForgeOverlay")), canvas: None, run: None }
     }
 
     pub(super) fn begin(&mut self) {
@@ -484,7 +484,7 @@ impl Guide {
         let s = scale();
         let active = crate::engine::engine().active_profile();
         let profile = if active == "System" || active == "Desktop" { crate::i18n::tr(&active) } else { active };
-        let Some(pm) = render_guide(s, look(), &sections(), &format!("Easy Keys · {profile}")) else { return };
+        let Some(pm) = render_guide(s, look(), &sections(), &format!("InputForge · {profile}")) else { return };
         let m = monitor_of(cursor(), true);
         self.at = (m.left + (m.right - m.left - pm.width() as i32) / 2, m.top + (m.bottom - m.top - pm.height() as i32) / 2);
         self.pm = Some(pm);

@@ -1,4 +1,4 @@
-"""Checks lang/ar/LC_MESSAGES/easykeys.po against the texts marked for translation.
+"""Checks lang/ar/LC_MESSAGES/inputforge.po against the texts marked for translation.
 
 Finds @tr("...") in ui/**/*.slint and tr("...") / trf!("...") /
 i18n::mark("...") in src/**/*.rs,
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PO = ROOT / "lang" / "ar" / "LC_MESSAGES" / "easykeys.po"
+PO = ROOT / "lang" / "ar" / "LC_MESSAGES" / "inputforge.po"
 STR = r'"((?:[^"\\]|\\.)*)"'
 SLINT_RE = re.compile(r'@tr\(\s*' + STR)
 RUST_RE = re.compile(r'(?<![\w.])(?:(?:crate::)?i18n::)?(?:tr\(|trf!\(|i18n::mark\()\s*' + STR)

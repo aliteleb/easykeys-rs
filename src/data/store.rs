@@ -1,6 +1,9 @@
 //! The whole data.db document. Kept as a JSON `Value` (with key order preserved)
 //! so fields this version doesn't know about survive a save, and the C# version
 //! can still read the file.
+//!
+//! Saved as plain JSON (readable, and easy to fix by hand); an older
+//! encrypted one is read, and saved plain the next time.
 
 use super::crypto;
 use serde_json::{Map, Value, json};
@@ -15,8 +18,13 @@ impl Store {
     /// Loads `path`, or starts fresh when it's missing. A file that can't be read
     /// is copied aside as `data.db.invalid.<time>` before starting fresh.
     pub fn load(path: &Path) -> Store {
+        // An older encrypted one is saved again as plain JSON right away.
+        let encrypted = std::fs::read_to_string(path).is_ok_and(|t| {
+            let t = t.trim_start_matches('\u{feff}').trim_start();
+            !t.is_empty() && !t.starts_with('{') && crypto::decrypt(t).is_ok()
+        });
         let mut doc = match std::fs::read_to_string(path) {
-            Ok(text) if !text.trim().is_empty() => match crypto::decrypt(&text)
+            Ok(text) if !text.trim().is_empty() => match crypto::open_text(&text)
                 .and_then(|plain| serde_json::from_str::<Value>(&plain).map_err(|e| e.to_string()))
             {
                 Ok(v) if v.is_object() => v,
@@ -34,7 +42,7 @@ impl Store {
         };
         let changed = ensure_schema(&mut doc);
         let store = Store { path: path.to_path_buf(), doc };
-        if changed {
+        if changed || encrypted {
             store.save();
         }
         store
@@ -42,13 +50,12 @@ impl Store {
 
     pub fn save(&self) {
         let text = serde_json::to_string_pretty(&self.doc).unwrap_or_default();
-        let encrypted = crypto::encrypt(&text);
         // Write beside, then swap in, so a crash never leaves half a file.
         let tmp = self.path.with_extension("db.tmp");
-        let result = std::fs::write(&tmp, &encrypted).and_then(|_| std::fs::rename(&tmp, &self.path));
+        let result = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &self.path));
         if let Err(e) = result {
             crate::log::warn(&format!("saving {} failed: {e}", self.path.display()));
-            let _ = std::fs::write(&self.path, &encrypted);
+            let _ = std::fs::write(&self.path, &text);
         }
     }
 

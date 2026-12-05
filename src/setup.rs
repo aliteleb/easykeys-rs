@@ -1,10 +1,10 @@
-//! Installing, updating and removing Easy Keys, with its own window
+//! Installing, updating and removing InputForge, with its own window
 //! (ui/setup.slint), the way NectarLink does it: no wizard pages.
 //!
-//! "Easy Keys Setup.exe" is this same program. Opened under a name with
+//! "InputForge Setup.exe" is this same program. Opened under a name with
 //! "setup" in it (or with `--setup`) it installs itself: for the current
-//! user, in %LOCALAPPDATA%\Programs\Easy Keys by default, because Easy Keys
-//! keeps data.db next to itself and must be able to write it there. The
+//! user, in %LOCALAPPDATA%\Programs\InputForge by default. Its data is kept
+//! apart, in %LOCALAPPDATA%\InputForge, so every copy sees the same. The
 //! installed copy, run with `--remove` (Windows Settings > Apps), removes
 //! itself.
 
@@ -14,8 +14,8 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const EXE: &str = "easykeys.exe";
-const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\EasyKeys";
+const EXE: &str = "inputforge.exe";
+const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\InputForge";
 const NO_WINDOW: u32 = 0x0800_0000;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -65,7 +65,7 @@ fn reg_delete() {
 
 fn default_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Users\Public"));
-    base.join("Programs").join("Easy Keys")
+    base.join("Programs").join("InputForge")
 }
 
 fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
@@ -79,11 +79,11 @@ fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
 }
 
 fn start_menu_link() -> Option<PathBuf> {
-    known_folder(&windows::Win32::UI::Shell::FOLDERID_Programs).map(|d| d.join("Easy Keys.lnk"))
+    known_folder(&windows::Win32::UI::Shell::FOLDERID_Programs).map(|d| d.join("InputForge.lnk"))
 }
 
 fn desktop_link() -> Option<PathBuf> {
-    known_folder(&windows::Win32::UI::Shell::FOLDERID_Desktop).map(|d| d.join("Easy Keys.lnk"))
+    known_folder(&windows::Win32::UI::Shell::FOLDERID_Desktop).map(|d| d.join("InputForge.lnk"))
 }
 
 fn shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
@@ -103,7 +103,7 @@ fn shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
-/// Where Easy Keys is installed now, and which version.
+/// Where InputForge is installed now, and which version.
 fn installed() -> Option<(PathBuf, String)> {
     let dir = PathBuf::from(reg_get("InstallLocation")?);
     dir.join(EXE).exists().then(|| (dir, reg_get("DisplayVersion").unwrap_or_default()))
@@ -113,50 +113,54 @@ fn version_parts(v: &str) -> Vec<u32> {
     v.split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect()
 }
 
-/// Why a folder can't take Easy Keys, if it can't.
+/// Why a folder can't take InputForge, if it can't.
 fn refuse_dir(dir: &Path) -> Option<String> {
     if std::fs::create_dir_all(dir).is_err() {
-        return Some(crate::i18n::tr("Easy Keys can't create this folder. Pick another one."));
+        return Some(crate::i18n::tr("InputForge can't create this folder. Pick another one."));
     }
-    let probe = dir.join(".easykeys-write-test");
+    let probe = dir.join(".inputforge-write-test");
     match std::fs::write(&probe, b"ok") {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
             None
         }
-        Err(_) => Some(crate::i18n::tr("Easy Keys keeps its settings next to itself, so it needs a folder you can write to.")),
+        Err(_) => Some(crate::i18n::tr("InputForge keeps its settings next to itself, so it needs a folder you can write to.")),
     }
 }
 
 // ---------------------------------------------------------------- steps
 
-/// Closes a running Easy Keys (not this process). Asks for administrator
+/// Closes a running InputForge (not this process). Asks for administrator
 /// rights when it runs as administrator.
 fn close_running() -> Result<(), String> {
+    close_exe(EXE)
+}
+
+fn close_exe(exe: &str) -> Result<(), String> {
     let me = std::process::id().to_string();
     let running = || {
         Command::new("tasklist.exe")
-            .args(["/FI", "IMAGENAME eq easykeys.exe", "/FI", &format!("PID ne {me}"), "/FO", "CSV", "/NH"])
+            .args(["/FI", &format!("IMAGENAME eq {exe}"), "/FI", &format!("PID ne {me}"), "/FO", "CSV", "/NH"])
             .creation_flags(NO_WINDOW)
             .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains("easykeys.exe"))
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains(exe))
             .unwrap_or(false)
     };
     if !running() {
         return Ok(());
     }
     let filter = format!("PID ne {me}");
-    let _ = Command::new("taskkill.exe").args(["/F", "/IM", EXE, "/FI", &filter]).creation_flags(NO_WINDOW).output();
+    let _ = Command::new("taskkill.exe").args(["/F", "/IM", exe, "/FI", &filter]).creation_flags(NO_WINDOW).output();
     std::thread::sleep(std::time::Duration::from_millis(400));
     if running() {
         // It runs as administrator: closing it needs the same.
         let _ = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &format!("Start-Process taskkill -ArgumentList '/F','/IM','{EXE}','/FI','{filter}' -Verb RunAs -Wait -WindowStyle Hidden")])
+            .args(["-NoProfile", "-Command", &format!("Start-Process taskkill -ArgumentList '/F','/IM','{exe}','/FI','{filter}' -Verb RunAs -Wait -WindowStyle Hidden")])
             .creation_flags(NO_WINDOW)
             .output();
         std::thread::sleep(std::time::Duration::from_millis(400));
     }
-    if running() { Err(crate::i18n::tr("Easy Keys is still running. Close it from the tray icon, then try again.")) } else { Ok(()) }
+    if running() { Err(crate::i18n::tr("InputForge is still running. Close it from the tray icon, then try again.")) } else { Ok(()) }
 }
 
 fn copy_retry(from: &Path, to: &Path) -> Result<(), String> {
@@ -168,13 +172,13 @@ fn copy_retry(from: &Path, to: &Path) -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(150));
     }
-    Err(crate::trf!("Couldn't copy Easy Keys into place: {}", last))
+    Err(crate::trf!("Couldn't copy InputForge into place: {}", last))
 }
 
 fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), String> {
-    report(0.05, &crate::i18n::tr("Closing Easy Keys"));
+    report(0.05, &crate::i18n::tr("Closing InputForge"));
     close_running()?;
-    report(0.25, &crate::i18n::tr("Copying Easy Keys"));
+    report(0.25, &crate::i18n::tr("Copying InputForge"));
     if let Some(problem) = refuse_dir(dir) {
         return Err(problem);
     }
@@ -183,6 +187,7 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     if me != target {
         copy_retry(&me, &target)?;
     }
+    remove_old_name();
     report(0.6, &crate::i18n::tr("Adding it to the Start menu"));
     if let Some(l) = start_menu_link() {
         shortcut(&l, &target)?;
@@ -198,7 +203,7 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     let exe = target.to_string_lossy().to_string();
     let size_kb = std::fs::metadata(&target).map(|m| m.len() / 1024).unwrap_or(0);
     for (name, kind, value) in [
-        ("DisplayName", "REG_SZ", "Easy Keys".to_string()),
+        ("DisplayName", "REG_SZ", "InputForge".to_string()),
         ("DisplayVersion", "REG_SZ", VERSION.to_string()),
         ("Publisher", "REG_SZ", "Ali Teleb".to_string()),
         ("DisplayIcon", "REG_SZ", exe.clone()),
@@ -214,8 +219,29 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     Ok(())
 }
 
+/// InputForge was called Easy Keys: that install (its program, shortcuts and
+/// entry in Windows) goes. Its data moved to InputForge's folder already, or
+/// will on the first start; a data.db left beside the old program stays.
+fn remove_old_name() {
+    let _ = close_exe("easykeys.exe");
+    let old = crate::data::OLD_NAME;
+    for d in [&windows::Win32::UI::Shell::FOLDERID_Programs, &windows::Win32::UI::Shell::FOLDERID_Desktop] {
+        if let Some(l) = known_folder(d) {
+            let _ = std::fs::remove_file(l.join(format!("{old}.lnk")));
+        }
+    }
+    let _ = Command::new("reg.exe").args(["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\EasyKeys", "/f"]).creation_flags(NO_WINDOW).output();
+    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+        let dir = PathBuf::from(base).join("Programs").join(old);
+        let _ = std::fs::remove_file(dir.join("easykeys.exe"));
+        let _ = std::fs::remove_file(dir.join("easykeys.log"));
+        // Gone if nothing else is left in it.
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
 fn remove(dir: &Path, data: bool, report: &dyn Fn(f32, &str)) -> Result<(), String> {
-    report(0.1, &crate::i18n::tr("Closing Easy Keys"));
+    report(0.1, &crate::i18n::tr("Closing InputForge"));
     close_running()?;
     report(0.35, &crate::i18n::tr("Turning off start with Windows"));
     let _ = crate::startup::sync(false, false);
@@ -223,10 +249,10 @@ fn remove(dir: &Path, data: bool, report: &dyn Fn(f32, &str)) -> Result<(), Stri
     for l in [start_menu_link(), desktop_link()].into_iter().flatten() {
         let _ = std::fs::remove_file(l);
     }
-    report(0.8, &crate::i18n::tr("Removing Easy Keys from Windows"));
+    report(0.8, &crate::i18n::tr("Removing InputForge from Windows"));
     reg_delete();
     // This exe is in that folder: it goes once this window closes.
-    let what = if data { format!("rmdir /s /q \"{}\"", dir.display()) } else { format!("del /f /q \"{}\" \"{}\"", dir.join(EXE).display(), dir.join("easykeys.log").display()) };
+    let what = if data { format!("rmdir /s /q \"{}\"", dir.display()) } else { format!("del /f /q \"{}\" \"{}\"", dir.join(EXE).display(), dir.join("inputforge.log").display()) };
     let _ = Command::new("cmd.exe").args(["/c", &format!("ping 127.0.0.1 -n 3 >nul & {what}")]).creation_flags(NO_WINDOW | 0x0000_0008).spawn();
     report(1.0, &crate::i18n::tr("Done"));
     Ok(())
@@ -254,7 +280,7 @@ fn pick_folder(title: &str) -> Option<PathBuf> {
 }
 
 pub fn run(mode: Mode) {
-    // `--auto` (an update started from Easy Keys): install right away, then
+    // `--auto` (an update started from InputForge): install right away, then
     // start the new version.
     let auto = matches!(mode, Mode::Install) && std::env::args().any(|a| a == "--auto");
     let Ok(w) = SetupWindow::new() else { return };
@@ -306,8 +332,8 @@ pub fn run(mode: Mode) {
     let weak = w.as_weak();
     w.on_change_dir(move || {
         let Some(w) = weak.upgrade() else { return };
-        if let Some(p) = pick_folder(&crate::i18n::tr("Where should Easy Keys go?")) {
-            let p = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Easy Keys")) { p } else { p.join("Easy Keys") };
+        if let Some(p) = pick_folder(&crate::i18n::tr("Where should InputForge go?")) {
+            let p = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("InputForge")) { p } else { p.join("InputForge") };
             w.set_install_dir(p.to_string_lossy().to_string().into());
             match refuse_dir(&p) {
                 Some(why) => {

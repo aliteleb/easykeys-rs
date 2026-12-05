@@ -1,13 +1,18 @@
-//! Clipboard history (the "Clipboard History" tool): every text, picture
-//! and file list copied is kept, newest first, to paste again from a popup.
+//! Clipboard history (the "Clipboard History" tool): every text and picture
+//! copied is kept, newest first, to paste again (copied files are not).
 //!
-//! - Kept next to data.db in `clips\`: the list encrypted like data.db,
-//!   pictures as PNG files beside it.
+//! - Kept apart from the program and its data.db, in
+//!   %LOCALAPPDATA%\InputForge\Clipboard (INPUTFORGE_CLIPS to put it elsewhere):
+//!   the list as plain JSON (clips.json), pictures as PNG files beside it.
+//!   The older `clips\` folder next to data.db (encrypted list) moves there.
 //! - What apps mark as private (password managers set
 //!   ExcludeClipboardContentFromMonitorProcessing, or CanIncludeInClipboardHistory
 //!   to 0) is never kept.
 //! - Copying the same thing again moves it to the top. Pinned items stay on
-//!   top and are never dropped.
+//!   top; they and the ones put in a group are never dropped.
+//! - Old ones can be dropped after some days, and some apps never kept.
+
+pub mod ditto;
 
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,15 +50,34 @@ pub struct Clip {
     pub app: String,
     /// To spot the same picture copied again.
     pub hash: u64,
+    /// A few words of the user's own, to find it by.
+    pub note: String,
+    /// The group it was put in (0: none).
+    pub group: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub id: u64,
+    pub name: String,
 }
 
 struct Clips {
     list: Vec<Clip>,
+    groups: Vec<Group>,
     next: u64,
 }
 
+/// Text InputForge pastes that it made itself (several joined, or changed
+/// case): not kept again when it lands on the clipboard.
+static SKIP: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn skip_next(text: &str) {
+    *SKIP.lock().unwrap() = Some(text.to_string());
+}
+
 static CLIPS: OnceLock<Mutex<Clips>> = OnceLock::new();
-/// Set while Easy Keys itself writes the clipboard for a paste.
+/// Set while InputForge itself writes the clipboard for a paste.
 static PASTING: AtomicBool = AtomicBool::new(false);
 
 fn clips() -> &'static Mutex<Clips> {
@@ -61,9 +85,35 @@ fn clips() -> &'static Mutex<Clips> {
 }
 
 pub fn dir() -> std::path::PathBuf {
-    let d = crate::data::data_path().parent().map(|p| p.join("clips")).unwrap_or_else(|| "clips".into());
-    let _ = std::fs::create_dir_all(&d);
-    d
+    static DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let d = match std::env::var_os("INPUTFORGE_CLIPS") {
+            Some(p) => std::path::PathBuf::from(p),
+            None => crate::data::data_dir().join("Clipboard"),
+        };
+        // Where it was kept before: next to data.db.
+        let old = crate::data::data_path().with_file_name("clips");
+        if old.is_dir() && !d.join("clips.json").exists() && !d.join("clips.db").exists() {
+            if let Some(p) = d.parent() {
+                let _ = std::fs::create_dir_all(p);
+            }
+            let _ = std::fs::remove_dir(&d);
+            if std::fs::rename(&old, &d).is_err() {
+                // Another drive: copy, then drop the old one.
+                let _ = std::fs::create_dir_all(&d);
+                let mut ok = true;
+                for e in std::fs::read_dir(&old).into_iter().flatten().flatten() {
+                    ok &= std::fs::copy(e.path(), d.join(e.file_name())).is_ok();
+                }
+                if ok {
+                    let _ = std::fs::remove_dir_all(&old);
+                }
+            }
+        }
+        let _ = std::fs::create_dir_all(&d);
+        d
+    })
+    .clone()
 }
 
 fn now() -> i64 {
@@ -74,13 +124,26 @@ fn setting_bool(key: &str, default: bool) -> bool {
     crate::app::app().store.lock().unwrap().setting_bool(key, default)
 }
 
-/// How many are kept (pinned ones aside).
-pub const MAX_CHOICES: [usize; 5] = [50, 100, 200, 500, 1000];
+/// How long clips are kept, in days (0: for good); the choices in Tools.
+pub const KEEP_DAYS: [i64; 7] = [1, 7, 30, 90, 180, 365, 0];
+pub const KEEP_DEFAULT: i64 = 30;
 
-fn max_items() -> usize {
-    let i = crate::app::app().store.lock().unwrap().settings().get("ClipMax").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(2) as usize;
-    MAX_CHOICES[i.min(MAX_CHOICES.len() - 1)]
+fn setting_int(key: &str, default: u64) -> u64 {
+    crate::app::app().store.lock().unwrap().settings().get(key).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(default)
 }
+
+/// Kept for this many days (0: for good).
+pub fn keep_days() -> i64 {
+    setting_int("ClipKeepDays", KEEP_DEFAULT as u64) as i64
+}
+
+/// Programs whose copies are never kept ("keepass, bitwarden").
+fn skipped(app: &str) -> bool {
+    let list = crate::app::app().store.lock().unwrap().setting_str("ClipSkip");
+    let app = app.to_lowercase();
+    !app.is_empty() && list.split([',', ';', '\n']).map(|s| s.trim().trim_end_matches(".exe").to_lowercase()).any(|s| !s.is_empty() && s == app)
+}
+
 
 // ---------------------------------------------------------------- saving
 
@@ -95,12 +158,21 @@ fn unb64(v: &Value) -> Option<Vec<u8>> {
 }
 
 fn load() -> Clips {
-    let path = dir().join("clips.db");
+    // Plain JSON now; the older one was encrypted (clips.db).
+    let path = if dir().join("clips.json").exists() { dir().join("clips.json") } else { dir().join("clips.db") };
     let mut list = Vec::new();
+    let mut groups = Vec::new();
+    let mut read = false;
     if let Ok(text) = std::fs::read_to_string(&path)
-        && let Ok(plain) = crate::data::crypto::decrypt(&text)
-        && let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&plain)
+        && let Ok(plain) = crate::data::crypto::open_text(&text)
+        && let Ok(doc) = serde_json::from_str::<Value>(&plain)
     {
+        read = true;
+        // At first it was the list alone; now the list and the groups.
+        let items = if doc.is_array() { doc.as_array().cloned().unwrap_or_default() } else { doc["Clips"].as_array().cloned().unwrap_or_default() };
+        for g in doc["Groups"].as_array().into_iter().flatten() {
+            groups.push(Group { id: g["Id"].as_u64().unwrap_or(0), name: g["Name"].as_str().unwrap_or("").to_string() });
+        }
         for v in items {
             let kind = match v["Kind"].as_str() {
                 Some("Image") => Kind::Image,
@@ -119,28 +191,47 @@ fn load() -> Clips {
                 pinned: v["Pinned"].as_bool().unwrap_or(false),
                 app: v["App"].as_str().unwrap_or("").to_string(),
                 hash: v["Hash"].as_u64().unwrap_or(0),
+                note: v["Note"].as_str().unwrap_or("").to_string(),
+                group: v["Group"].as_u64().unwrap_or(0),
             });
         }
     }
-    let next = list.iter().map(|c| c.id).max().unwrap_or(0) + 1;
-    Clips { list, next }
+    // Copied files were kept at first; no longer.
+    list.retain(|c: &Clip| c.kind != Kind::Files);
+    let next = list.iter().map(|c| c.id).chain(groups.iter().map(|g| g.id)).max().unwrap_or(0) + 1;
+    let mut c = Clips { list, groups, next };
+    // Ones put in a group that's gone go back to the history.
+    let ids: Vec<u64> = c.groups.iter().map(|g| g.id).collect();
+    for x in &mut c.list {
+        if x.group != 0 && !ids.contains(&x.group) {
+            x.group = 0;
+        }
+    }
+    // The older encrypted list: saved again as plain JSON right away.
+    if read && path.extension().is_some_and(|e| e == "db") {
+        save(&c);
+    }
+    c
 }
 
-fn save(list: &[Clip]) {
-    let items: Vec<Value> = list
+fn save(c: &Clips) {
+    let items: Vec<Value> = c
+        .list
         .iter()
         .map(|c| {
             json!({
                 "Id": c.id, "Kind": format!("{:?}", c.kind), "Text": c.text, "Html": b64(&c.html), "Rtf": b64(&c.rtf),
                 "W": c.w, "H": c.h, "Time": c.time, "Pinned": c.pinned, "App": c.app, "Hash": c.hash,
+                "Note": c.note, "Group": c.group,
             })
         })
         .collect();
-    let path = dir().join("clips.db");
+    let groups: Vec<Value> = c.groups.iter().map(|g| json!({ "Id": g.id, "Name": g.name })).collect();
+    let path = dir().join("clips.json");
     let tmp = path.with_extension("tmp");
-    let data = crate::data::crypto::encrypt(&Value::Array(items).to_string());
-    if std::fs::write(&tmp, data).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
+    let data = json!({ "Clips": items, "Groups": groups }).to_string();
+    if std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
+        let _ = std::fs::remove_file(dir().join("clips.db"));
     }
 }
 
@@ -148,17 +239,36 @@ pub fn image_path(id: u64) -> std::path::PathBuf {
     dir().join(format!("{id}.png"))
 }
 
-/// Drops the oldest unpinned ones over the limit, and their pictures.
+/// Whether it stays whatever the limits say.
+/// A picture's small copy for the list (raw RGBA), made once.
+pub fn thumb_path(id: u64) -> std::path::PathBuf {
+    dir().join(format!("{id}.thumb"))
+}
+
+/// A clip's picture and its small copy, when it goes.
+fn drop_files(id: u64) {
+    let _ = std::fs::remove_file(image_path(id));
+    let _ = std::fs::remove_file(thumb_path(id));
+}
+
+fn kept_for_good(x: &Clip) -> bool {
+    x.pinned || x.group != 0
+}
+
+/// Drops the ones older than the days kept, and their pictures. (By age,
+/// not by count: a busy day doesn't push out last week's.)
 fn trim(c: &mut Clips) {
-    let max = max_items();
-    let mut kept = 0;
+    trim_to(c, keep_days());
+}
+
+fn trim_to(c: &mut Clips, days: i64) {
+    let oldest = if days > 0 { now() - days * 86400 } else { i64::MIN };
     let mut gone = Vec::new();
     c.list.retain(|x| {
-        if x.pinned {
+        if kept_for_good(x) {
             return true;
         }
-        kept += 1;
-        if kept > max {
+        if x.time < oldest {
             gone.push(x.id);
             false
         } else {
@@ -166,17 +276,21 @@ fn trim(c: &mut Clips) {
         }
     });
     for id in gone {
-        let _ = std::fs::remove_file(image_path(id));
+        drop_files(id);
     }
 }
 
 // ---------------------------------------------------------------- the list, for the popup and the page
 
 pub fn list() -> Vec<Clip> {
-    let c = clips().lock().unwrap();
-    // Pinned first, then newest first.
-    let mut v = c.list.clone();
-    v.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.time.cmp(&a.time)));
+    // Newest first (the pinned ones have their own tab).
+    newest()
+}
+
+/// The newest first, whatever is pinned (for "paste the one before").
+pub fn newest() -> Vec<Clip> {
+    let mut v = clips().lock().unwrap().list.clone();
+    v.sort_by(|a, b| b.time.cmp(&a.time));
     v
 }
 
@@ -184,30 +298,85 @@ pub fn count() -> usize {
     clips().lock().unwrap().list.len()
 }
 
-pub fn set_pinned(id: u64, on: bool) {
-    let mut c = clips().lock().unwrap();
-    if let Some(x) = c.list.iter_mut().find(|x| x.id == id) {
-        x.pinned = on;
-    }
-    save(&c.list);
+pub fn groups() -> Vec<Group> {
+    clips().lock().unwrap().groups.clone()
 }
 
-pub fn remove(id: u64) {
+fn change(f: impl FnOnce(&mut Clips)) {
     let mut c = clips().lock().unwrap();
-    c.list.retain(|x| x.id != id);
-    let _ = std::fs::remove_file(image_path(id));
-    save(&c.list);
+    f(&mut c);
+    save(&c);
 }
 
-/// Clears the history (pinned ones stay).
+pub fn set_pinned(ids: &[u64], on: bool) {
+    change(|c| c.list.iter_mut().filter(|x| ids.contains(&x.id)).for_each(|x| x.pinned = on));
+}
+
+pub fn remove(ids: &[u64]) {
+    change(|c| {
+        c.list.retain(|x| !ids.contains(&x.id));
+        for id in ids {
+            drop_files(*id);
+        }
+    });
+}
+
+/// New text for a clip (its formatting no longer matches, so it goes), and its note.
+pub fn edit(id: u64, text: Option<String>, note: String) {
+    change(|c| {
+        if let Some(x) = c.list.iter_mut().find(|x| x.id == id) {
+            if let Some(t) = text.filter(|t| x.kind == Kind::Text && *t != x.text && !t.trim().is_empty()) {
+                x.text = t;
+                x.html = None;
+                x.rtf = None;
+            }
+            x.note = note.trim().to_string();
+        }
+    });
+}
+
+/// A new group, with these clips in it. Returns its id.
+pub fn new_group(name: &str, ids: &[u64]) -> u64 {
+    let mut id = 0;
+    change(|c| {
+        id = c.next;
+        c.next += 1;
+        c.groups.push(Group { id, name: name.trim().to_string() });
+        c.list.iter_mut().filter(|x| ids.contains(&x.id)).for_each(|x| x.group = id);
+    });
+    id
+}
+
+pub fn rename_group(id: u64, name: &str) {
+    change(|c| c.groups.iter_mut().filter(|g| g.id == id).for_each(|g| g.name = name.trim().to_string()));
+}
+
+/// The group goes; what was in it goes back to the history.
+pub fn remove_group(id: u64) {
+    change(|c| {
+        c.groups.retain(|g| g.id != id);
+        c.list.iter_mut().filter(|x| x.group == id).for_each(|x| x.group = 0);
+        trim(c);
+    });
+}
+
+/// Puts clips in a group (0: out of any group).
+pub fn move_to(ids: &[u64], group: u64) {
+    change(|c| {
+        c.list.iter_mut().filter(|x| ids.contains(&x.id)).for_each(|x| x.group = group);
+        trim(c);
+    });
+}
+
+/// Clears the history (pinned ones, and those in groups, stay).
 pub fn clear() {
-    let mut c = clips().lock().unwrap();
-    let gone: Vec<u64> = c.list.iter().filter(|x| !x.pinned).map(|x| x.id).collect();
-    c.list.retain(|x| x.pinned);
-    for id in gone {
-        let _ = std::fs::remove_file(image_path(id));
-    }
-    save(&c.list);
+    change(|c| {
+        let gone: Vec<u64> = c.list.iter().filter(|x| !kept_for_good(x)).map(|x| x.id).collect();
+        c.list.retain(kept_for_good);
+        for id in gone {
+            drop_files(id);
+        }
+    });
 }
 
 fn add(mut clip: Clip) {
@@ -217,6 +386,12 @@ fn add(mut clip: Clip) {
         let old = c.list.remove(i);
         clip.id = old.id;
         clip.pinned = old.pinned;
+        clip.note = old.note;
+        clip.group = old.group;
+        // Pasted again from the history: it still came from where it first did.
+        if clip.app.is_empty() || is_us(&clip.app) {
+            clip.app = old.app;
+        }
         if clip.html.is_none() {
             clip.html = old.html;
         }
@@ -227,12 +402,14 @@ fn add(mut clip: Clip) {
         clip.id = c.next;
         c.next += 1;
     }
-    let id = clip.id;
     c.list.insert(0, clip);
     trim(&mut c);
-    save(&c.list);
-    drop(c);
-    let _ = id;
+    save(&c);
+}
+
+/// Whether a program name is InputForge itself.
+fn is_us(app: &str) -> bool {
+    std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).is_some_and(|me| me == app.to_lowercase())
 }
 
 // ---------------------------------------------------------------- reading the clipboard
@@ -256,7 +433,7 @@ unsafe fn bytes_of(fmt: u32) -> Option<Vec<u8>> {
     }
 }
 
-/// What is on the clipboard now, unless it's private or Easy Keys put it there.
+/// What is on the clipboard now, unless it's private or InputForge put it there.
 fn read() -> Option<Clip> {
     unsafe {
         // Another app may still have it open for a moment.
@@ -299,24 +476,13 @@ unsafe fn read_open() -> Option<Clip> {
                 app = std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             }
         }
-        let base = Clip { id: 0, kind: Kind::Text, text: String::new(), html: None, rtf: None, w: 0, h: 0, time: now(), pinned: false, app, hash: 0 };
-        // Files.
-        if IsClipboardFormatAvailable(15).is_ok()
-            && let Ok(h) = GetClipboardData(15)
-        {
-            use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
-            let drop = HDROP(h.0);
-            let n = DragQueryFileW(drop, u32::MAX, None);
-            let mut files = Vec::new();
-            for i in 0..n {
-                let len = DragQueryFileW(drop, i, None) as usize;
-                let mut buf = vec![0u16; len + 1];
-                DragQueryFileW(drop, i, Some(&mut buf));
-                files.push(String::from_utf16_lossy(&buf[..len]));
-            }
-            if !files.is_empty() {
-                return Some(Clip { kind: Kind::Files, text: files.join("\n"), ..base });
-            }
+        if skipped(&app) {
+            return None;
+        }
+        let base = Clip { id: 0, kind: Kind::Text, text: String::new(), html: None, rtf: None, w: 0, h: 0, time: now(), pinned: false, app, hash: 0, note: String::new(), group: 0 };
+        // Copied files aren't kept: only text and pictures.
+        if IsClipboardFormatAvailable(15).is_ok() {
+            return None;
         }
         // Text (with its formatting, when there is some).
         if IsClipboardFormatAvailable(13).is_ok()
@@ -327,6 +493,13 @@ unsafe fn read_open() -> Option<Clip> {
             if text.trim().is_empty() {
                 return None;
             }
+            // Made by InputForge for a paste: not kept again.
+            let mut skip = SKIP.lock().unwrap();
+            if skip.as_deref() == Some(text.as_str()) {
+                *skip = None;
+                return None;
+            }
+            drop(skip);
             let small = |v: Option<Vec<u8>>| v.filter(|b| b.len() < 2_000_000);
             let html = small(bytes_of(format(w!("HTML Format"))));
             let rtf = small(bytes_of(format(w!("Rich Text Format"))));
@@ -427,7 +600,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             } else {
                 add(c);
             }
-            crate::clips_ui::changed();
+            crate::ui::clips::changed();
         }
         return LRESULT(0);
     }
@@ -439,7 +612,7 @@ pub fn start() {
     std::thread::spawn(|| unsafe {
         let _ = clips();
         let Ok(inst) = GetModuleHandleW(None) else { return };
-        let class = w!("EasyKeysClipboard");
+        let class = w!("InputForgeClipboard");
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
         RegisterClassW(&wc);
         let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None) else { return };

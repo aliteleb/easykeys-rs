@@ -1,15 +1,17 @@
-//! The window (Slint) and the tray icon. Easy Keys lives in the tray; the
+//! The window (Slint) and the tray icon. InputForge lives in the tray; the
 //! window is shown and hidden. All UI state lives here, on the main thread;
 //! the Slint files only draw it and call back into `Api`.
 
 mod caption;
+mod gamepad;
 mod hardware;
 pub(crate) mod keys;
 mod macros;
 pub(crate) mod profiles;
 mod lit;
-mod settings;
+pub(crate) mod settings;
 mod tools;
+pub(crate) mod clips;
 
 slint::include_modules!();
 
@@ -155,7 +157,7 @@ pub(crate) struct Ui {
     found: Vec<(bool, String)>,
     /// A newer version found on GitHub.
     pub release: Option<crate::update::Release>,
-    /// Easy Keys crashed last time: said once the window shows.
+    /// InputForge crashed last time: said once the window shows.
     crash: Option<String>,
 }
 
@@ -172,6 +174,16 @@ thread_local! {
 
 fn take_shot() {
     let Some((page, arg, out, arabic)) = SHOT.with(|s| s.borrow().clone()) else { return };
+    if page == "clips" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        // The main window too, off screen: quitting without it ever shown hangs.
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        clips::shot(out, arabic);
+        return;
+    }
     with(move |u| {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         u.win.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -381,6 +393,7 @@ fn wire(win: &AppWindow) {
     profiles::wire(&api);
     macros::wire(&api);
     hardware::wire(&api);
+    gamepad::wire(&api);
     settings::wire(&api);
     tools::wire(&api);
 }
@@ -400,7 +413,7 @@ impl Ui {
         self.reload_doc();
         if let Some(c) = self.crash.take() {
             crate::log::info(&format!("told the user about the last crash: {c}"));
-            self.toast(&crate::i18n::tr("Easy Keys closed because of an error last time. Details are in the log (Settings › Open log)."), 2);
+            self.toast(&crate::i18n::tr("InputForge closed because of an error last time. Details are in the log (Settings › Open log)."), 2);
         }
         if self.mic.is_none() {
             spawn(crate::mic::is_muted, |u, m| {
@@ -444,7 +457,7 @@ impl Ui {
 
     fn build_tray(&mut self) {
         let menu = Menu::new();
-        let open = MenuItem::with_id("open", crate::i18n::tr("Open Easy Keys"), true, None);
+        let open = MenuItem::with_id("open", crate::i18n::tr("Open InputForge"), true, None);
         let pause = CheckMenuItem::with_id("pause", crate::i18n::tr("Pause (Insert)"), true, engine().is_paused(), None);
         let quit = MenuItem::with_id("quit", crate::i18n::tr("Exit"), true, None);
         let _ = menu.append_items(&[&open, &pause, &PredefinedMenuItem::separator(), &quit]);
@@ -469,6 +482,7 @@ impl Ui {
                 self.tray = None;
                 engine().set_paused(true);
                 crate::hardware::shutdown();
+                crate::gamepad::shutdown();
                 crate::hardware::rgb::set_enabled(false);
                 let _ = slint::quit_event_loop();
             }
@@ -529,10 +543,10 @@ impl Ui {
         }
         if self.icons_loading.insert(path.to_string()) {
             let p = path.to_string();
-            // Store apps keep their icon as a PNG in the package, not in the exe.
+            // Store and system apps keep their icon as a PNG in the package, not in the exe.
             spawn(
                 move || {
-                    let logo = if p.to_ascii_lowercase().contains(r"\windowsapps\") { crate::sysinfo::package_logo(&p) } else { None };
+                    let logo = crate::sysinfo::package_logo(&p);
                     let px = if logo.is_none() { crate::sysinfo::icon_rgba(&p) } else { None };
                     (p, logo, px)
                 },
@@ -639,6 +653,7 @@ impl Ui {
         match page {
             "macro" => macros::open_editor(self, arg),
             "hardware" => hardware::open(self),
+            "gamepad" => gamepad::open(self),
             _ => {}
         }
         self.st().set_page(page.into());
@@ -718,6 +733,7 @@ impl Ui {
             "macros" => macros::render_list(self),
             "macro" => macros::render_editor(self),
             "hardware" => hardware::render(self),
+            "gamepad" => gamepad::render(self),
             "settings" => settings::render(self),
             "tools" => tools::render(self),
             "guide" => tools::render_guide(self),
@@ -749,6 +765,7 @@ impl Ui {
             "profiles" | "profile" => (crate::i18n::tr("Profiles"), "profiles"),
             "macros" | "macro" => (crate::i18n::tr("Macros"), "macros"),
             "hardware" => (crate::i18n::tr("Mouse"), "hardware"),
+            "gamepad" => (crate::i18n::tr("Gamepad"), "gamepad"),
             "settings" => (crate::i18n::tr("Settings"), "settings"),
             "tools" => (crate::i18n::tr("Tools"), "tools"),
             "guide" => (crate::i18n::tr("Shortcut guide"), "guide"),
@@ -846,6 +863,7 @@ impl Ui {
                 let (device, k) = match key {
                     crate::data::Key::Kb(vk) => ("Keyboard".to_string(), vk.to_string()),
                     crate::data::Key::Mouse(n) => ("Mouse".to_string(), n),
+                    crate::data::Key::Pad(n) => ("Gamepad".to_string(), n),
                 };
                 if self.p.bd.as_ref().is_some_and(|b| b.recording) {
                     // Clicks on this window's own buttons aren't a binding.
@@ -862,6 +880,7 @@ impl Ui {
                 let (device, k) = match key {
                     crate::data::Key::Kb(vk) => ("Keyboard".to_string(), vk.to_string()),
                     crate::data::Key::Mouse(n) => ("Mouse".to_string(), n),
+                    crate::data::Key::Pad(n) => ("Gamepad".to_string(), n),
                 };
                 // Not while typing in a search box or with a dialog open (a release still counts).
                 let busy = self.st().get_modal() != "" || (device == "Keyboard" && self.st().get_typing());
@@ -897,7 +916,7 @@ impl Ui {
 /// the page), and Insert still pauses. True swallows the message.
 /// winit asks Windows for raw keyboard input. While a window of a process
 /// that does that is in front, Windows skips that process's own low-level
-/// keyboard hook, so Easy Keys couldn't block keys (Win+D minimized
+/// keyboard hook, so InputForge couldn't block keys (Win+D minimized
 /// everything while recording a binding). Slint doesn't use raw keys, so
 /// they're turned off.
 fn stop_raw_keyboard() {
@@ -1005,9 +1024,9 @@ pub fn profile_sub(p: &Value) -> String {
 
 fn tooltip() -> String {
     if engine().is_paused() {
-        crate::trf!("Easy Keys - [{}] (paused)", engine().active_profile())
+        crate::trf!("InputForge - [{}] (paused)", engine().active_profile())
     } else {
-        format!("Easy Keys - [{}]", engine().active_profile())
+        format!("InputForge - [{}]", engine().active_profile())
     }
 }
 

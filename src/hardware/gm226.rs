@@ -1,5 +1,5 @@
 //! XTRIKE ME GM-226 (30FA:1201): its two top buttons are switched off in the
-//! mouse and reported to Easy Keys instead; DPI stages and lighting modes.
+//! mouse and reported to InputForge instead; DPI stages and lighting modes.
 //! Control goes through 8-byte feature report 7 on the FF01 collection.
 
 use super::hid::{self, Device};
@@ -65,7 +65,7 @@ impl Gm226 {
             g.restore();
             return None;
         }
-        crate::log::info("GM-226: top buttons handled by Easy Keys");
+        crate::log::info("GM-226: top buttons handled by InputForge");
         Some(Gm226 { dev, original: buttons, dpi_ok: None })
     }
 

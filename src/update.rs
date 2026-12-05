@@ -1,6 +1,6 @@
 //! Updates from GitHub Releases: is there a newer version, and installing it
-//! (download "Easy Keys Setup.exe" and run it with `--auto`, which installs,
-//! then starts Easy Keys again).
+//! (download "InputForge Setup.exe" and run it with `--auto`, which installs,
+//! then starts InputForge again).
 
 use serde_json::Value;
 use windows::Win32::Networking::WinHttp::*;
@@ -47,7 +47,7 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
         ..Default::default()
     };
     unsafe { WinHttpCrackUrl(&w[..w.len() - 1], 0, &mut parts) }.map_err(|_| crate::trf!("bad address {}", url))?;
-    let agent = wide(&format!("EasyKeys/{}", env!("CARGO_PKG_VERSION")));
+    let agent = wide(&format!("InputForge/{}", env!("CARGO_PKG_VERSION")));
     unsafe {
         let session = Handle(WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
         if session.0.is_null() {
@@ -126,9 +126,9 @@ pub fn install(r: &Release) -> Result<(), String> {
     if data.len() < 100_000 || &data[..2] != b"MZ" {
         return Err(crate::i18n::tr("The download isn't a program. Try again later."));
     }
-    let dir = std::env::temp_dir().join("EasyKeysUpdate");
+    let dir = std::env::temp_dir().join("InputForgeUpdate");
     let _ = std::fs::create_dir_all(&dir);
-    let exe = dir.join("Easy Keys Setup.exe");
+    let exe = dir.join("InputForge Setup.exe");
     std::fs::write(&exe, &data).map_err(|e| crate::trf!("Saving the update failed: {}", e))?;
     crate::log::info(&format!("installing update {}", r.version));
     std::process::Command::new(&exe).arg("--auto").spawn().map_err(|e| crate::trf!("Starting the update failed: {}", e))?;

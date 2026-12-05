@@ -298,7 +298,7 @@ fn open_new(u: &mut Ui) {
             .into_iter()
             .filter(|w| {
                 let p = w["path"].as_str().unwrap_or("").to_lowercase();
-                !p.contains("\\systemapps\\") && !p.contains("\\systemsettings\\") && !p.contains("easykeys")
+                !p.contains("\\systemapps\\") && !p.contains("\\systemsettings\\") && !p.contains("inputforge")
             })
             .collect();
         render_new(u);
@@ -434,8 +434,17 @@ pub fn tool_icon(icons: &super::Icons<'_>, name: &str) -> SharedString {
         "Paste Plain Text" => icons.get_copy(),
         "Screenshot" => icons.get_screenshot(),
         "Copy Text From Screen" => icons.get_ocr(),
-        "Clipboard History" => icons.get_clipboard(),
+        "Clipboard History" | "Paste Previous Clip" => icons.get_clipboard(),
         _ => icons.get_mic_off(),
+    }
+}
+
+/// What a binding runs, for its chip's look: 1 a macro, 2 a built-in command, 3 a tool.
+fn target_kind(m: Option<&Value>) -> i32 {
+    match m {
+        Some(m) if is_tool(m) => 3,
+        Some(m) if is_command(m) => 2,
+        _ => 1,
     }
 }
 
@@ -509,7 +518,7 @@ pub fn render_cmds(u: &mut Ui) {
 }
 
 /// One binding as the lists show it: its keys, then what it does.
-/// Locks Easy Keys on profile `name` ("" unlocks). Locking asks first: it
+/// Locks InputForge on profile `name` ("" unlocks). Locking asks first: it
 /// stops following the app in front.
 pub(crate) fn lock(u: &mut Ui, name: &str) {
     if name.is_empty() {
@@ -519,7 +528,7 @@ pub(crate) fn lock(u: &mut Ui, name: &str) {
     }
     let name = name.to_string();
     let shown = if name == "System" || name == "Desktop" { crate::i18n::tr(&name) } else { name.clone() };
-    let text = crate::trf!("Lock {}? Easy Keys will keep using it in every app and won't switch profiles by itself until you unlock it.", shown);
+    let text = crate::trf!("Lock {}? InputForge will keep using it in every app and won't switch profiles by itself until you unlock it.", shown);
     u.ask(&text, &crate::i18n::tr("Lock"), move |u| {
         app().pin(Some(name));
         u.render();
@@ -545,7 +554,7 @@ pub(crate) fn binding_row(u: &Ui, c: &Value, idx: i32) -> BindingRow {
             keys: super::model(chips),
             target: mname.into(),
             target_chip: Chip::default(),
-            kind: if m.as_ref().is_some_and(is_command) { 2 } else { 1 },
+            kind: target_kind(m.as_ref()),
             missing: m.is_none(),
             idx,
             ..Default::default()
@@ -847,11 +856,16 @@ fn header(text: &str, row: i32) -> PickItem {
 }
 
 /// Key items laid out in `cols` columns under their group headers.
-pub fn key_items(query: &str, cols: i32, selected: Option<(&str, &str)>) -> (Vec<PickItem>, i32) {
+/// `pads`: gamepad buttons too (bindings; macros can't press them).
+pub fn key_items(query: &str, cols: i32, selected: Option<(&str, &str)>, pads: bool) -> (Vec<PickItem>, i32) {
     let q = query.trim().to_lowercase();
     let mut out = Vec::new();
     let mut row = 0;
-    for (title, list) in keys::groups() {
+    let mut groups = keys::groups();
+    if pads {
+        groups.insert(1, keys::pad_group());
+    }
+    for (title, list) in groups {
         let ks: Vec<_> = list.into_iter().filter(|(d, k)| q.is_empty() || keys::label(d, k, false).to_lowercase().contains(&q)).collect();
         if ks.is_empty() {
             continue;
@@ -898,7 +912,7 @@ pub fn render_binding(u: &mut Ui) {
                 Some(Target::Key(d, k)) => Some((d.as_str(), k.as_str())),
                 _ => None,
             };
-            let (list, r) = key_items(&b.query, 4, sel);
+            let (list, r) = key_items(&b.query, 4, sel, true);
             items = list;
             rows = r;
         }
@@ -959,7 +973,7 @@ pub fn render_binding(u: &mut Ui) {
     let can = !b.from.is_empty() && b.target.is_some() && !b.recording;
     let (kind, chip) = match &b.target {
         Some(Target::Key(d, k)) => (0, keys::chip(d, k)),
-        Some(Target::Macro(n)) => (if u.find_macro(n).as_ref().is_some_and(is_command) { 2 } else { 1 }, Chip::default()),
+        Some(Target::Macro(n)) => (target_kind(u.find_macro(n).as_ref()), Chip::default()),
         None => (0, Chip::default()),
     };
     let sel_row = items.iter().find(|i| i.selected).map(|i| i.row);

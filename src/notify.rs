@@ -13,13 +13,13 @@ fn copy(dst: &mut [u16], s: &str) {
 
 /// Shows a notification; `warn` picks the warning icon. Returns at once.
 pub fn show(title: &str, text: &str, warn: bool) {
-    // In Easy Keys' own look when it can.
+    // In InputForge's own look when it can.
     if crate::overlay::notice(crate::overlay::Notice { title: title.into(), text: text.into(), color: None, warn }) {
         return;
     }
     let (title, text) = (title.to_string(), text.to_string());
     std::thread::spawn(move || unsafe {
-        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("Easy Keys notice"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) else { return };
+        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("InputForge notice"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) else { return };
         let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok();
         let icon = LoadImageW(module.map(Into::into), PCWSTR(1 as _), IMAGE_ICON, 16, 16, LR_DEFAULTSIZE).ok();
         let mut nid = NOTIFYICONDATAW {
@@ -33,7 +33,7 @@ pub fn show(title: &str, text: &str, warn: bool) {
         if let Some(i) = icon {
             nid.hIcon = windows::Win32::UI::WindowsAndMessaging::HICON(i.0);
         }
-        copy(&mut nid.szTip, "Easy Keys");
+        copy(&mut nid.szTip, "InputForge");
         copy(&mut nid.szInfoTitle, &title);
         copy(&mut nid.szInfo, &text);
         if Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {

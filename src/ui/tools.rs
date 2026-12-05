@@ -40,7 +40,7 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History"].iter().map(|n| uses(u, n).into()).collect();
+    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip"].iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
     let s = u.st();
     s.set_pk_format(fmt as i32);
@@ -54,10 +54,45 @@ pub fn render(u: &mut Ui) {
     s.set_tool_pick_uses(pick.into());
     s.set_clip_on(st["ClipOn"].is_null() || truthy(&st["ClipOn"]));
     s.set_clip_images(st["ClipImages"].is_null() || truthy(&st["ClipImages"]));
-    s.set_clip_max(int(&st["ClipMax"], 2).clamp(0, 4) as i32);
     s.set_clip_count(crate::clips::count() as i32);
+    let days = crate::clips::keep_days();
+    s.set_clip_days(crate::clips::KEEP_DAYS.iter().position(|d| *d == days).unwrap_or(2) as i32);
+    s.set_clip_skip(st["ClipSkip"].as_str().unwrap_or("").into());
     s.set_topmost_border(st["TopMostBorder"].is_null() || truthy(&st["TopMostBorder"]));
     super::settings::render(u);
+}
+
+/// Brings in Ditto's history, off the UI thread (a big one takes a while).
+fn import_ditto() {
+    let Some(found) = crate::clips::ditto::find() else {
+        with(|u| u.toast(&crate::i18n::tr("Ditto's history wasn't found on this computer"), 2));
+        return;
+    };
+    with(|u| u.toast(&crate::i18n::tr("Bringing in Ditto's history…"), 0));
+    let keep = crate::clips::keep_days();
+    super::spawn(
+        move || crate::clips::ditto::import(&found, keep),
+        |u, r| {
+            match r {
+                Ok(d) => {
+                    if d.days != crate::clips::keep_days() {
+                        super::settings::set(u, "ClipKeepDays".into(), json!(d.days));
+                    }
+                    let mut msg = crate::trf!("Brought in {} from Ditto", d.added);
+                    if d.groups > 0 {
+                        msg = format!("{msg} · {}", crate::trf!("{} groups", d.groups));
+                    }
+                    if d.had > 0 {
+                        msg = format!("{msg} · {}", crate::trf!("{} were here already", d.had));
+                    }
+                    u.toast(&msg, 1);
+                }
+                Err(e) => u.toast(&format!("{}: {e}", crate::i18n::tr("Couldn't read Ditto's history")), 2),
+            }
+            render(u);
+            super::clips::changed();
+        },
+    );
 }
 
 pub fn wire(api: &Api) {
@@ -76,6 +111,7 @@ pub fn wire(api: &Api) {
                     render(u);
                 });
             }
+            "Import Ditto" => import_ditto(),
             other => {
                 if let Some((step, _)) = crate::tools::TOOLS.iter().find(|(_, n)| *n == other) {
                     crate::tools::run(step, "");
@@ -100,12 +136,16 @@ pub fn wire(api: &Api) {
             "guide-system" => ("GuideSystem", json!(v != 0)),
             "clip-on" => ("ClipOn", json!(v != 0)),
             "clip-images" => ("ClipImages", json!(v != 0)),
-            "clip-max" => ("ClipMax", json!(v)),
+            "clip-days" => ("ClipKeepDays", json!(crate::clips::KEEP_DAYS[(v.max(0) as usize).min(6)])),
             "topmost-border" => ("TopMostBorder", json!(v != 0)),
             "awake-display" => ("AwakeDisplay", json!(v != 0)),
             _ => ("PickerNotify", json!(v != 0)),
         };
         with(move |u| super::settings::set(u, key.into(), value));
+    });
+    api.on_clip_skip(|t| {
+        let t = t.to_string();
+        with(move |u| super::settings::set(u, "ClipSkip".into(), json!(t)));
     });
     api.on_pk_copy(|i| {
         with(move |u| {

@@ -1,0 +1,718 @@
+// The clipboard history window: everything copied, to paste again.
+// Opens where you type; Rust (src/ui/clips.rs) fills it and handles the keys.
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Btn, Icon, Seg } from "widgets.slint";
+import { LineEdit, TextEdit, ScrollView, ListView } from "std-widgets.slint";
+
+export struct ClipRow {
+    id: int,
+    /// 0 text, 1 picture, 2 files.
+    kind: int,
+    title: string,
+    detail: string,
+    note: string,
+    group: string,
+    thumb: image,
+    has-thumb: bool,
+    pinned: bool,
+    selected: bool,
+    /// Its place in the list (1, 2, 3…).
+    num: int,
+    /// Written right to left (Arabic).
+    rtl: bool,
+}
+
+/// A tab above the list: All, Pinned, or one of the groups.
+export struct ClipTab {
+    id: int,
+    name: string,
+    count: int,
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> count: -1;
+    in property <bool> on;
+    callback clicked;
+    callback right-clicked(length, length);
+    height: 30px;
+    horizontal-stretch: 0;
+    border-radius: 15px;
+    background: root.on ? Theme.accent.with-alpha(0.18) : cta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent.with-alpha(0.7) : Theme.line2;
+    animate background { duration: 120ms; }
+    cta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+        if root.icon != "": Icon { d: root.icon; size: 14px; color: root.on ? Theme.accent : Theme.text2; }
+        Text { transform-scale-x: Theme.flip; text: root.text; color: root.on ? #ffffff : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        if root.count >= 0: Text { transform-scale-x: Theme.flip; text: root.count; color: root.on ? Theme.accent : Theme.muted; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+    }
+}
+
+component Hint inherits HorizontalLayout {
+    in property <string> key;
+    in property <string> does;
+    spacing: 5px;
+    Rectangle {
+        height: 18px;
+        width: kt.preferred-width + 10px;
+        border-radius: 5px;
+        background: Theme.panel3;
+        border-width: 1px;
+        border-color: Theme.line2;
+        kt := Text { transform-scale-x: Theme.flip; text: root.key; color: Theme.text2; font-size: 10px; font-weight: 700; }
+    }
+    Text { transform-scale-x: Theme.flip; text: root.does; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+}
+
+/// One line of the right-click menu.
+component MenuRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> danger;
+    in property <bool> sub;
+    /// Its submenu is open.
+    in property <bool> on;
+    callback clicked;
+    callback entered;
+    height: 32px;
+    border-radius: 7px * Theme.round;
+    property <bool> lit: mta.has-hover || root.on;
+    background: root.lit ? (root.danger ? #ff5a6a26 : Theme.accent.with-alpha(0.16)) : transparent;
+    animate background { duration: 90ms; }
+    mta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) {
+                root.entered();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.icon != "": Icon { d: root.icon; size: 15px; color: root.danger ? Theme.danger : root.lit ? Theme.accent : Theme.text2; }
+        if root.icon == "": Rectangle { width: 15px; }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.text;
+            color: root.danger ? Theme.danger : root.lit ? #ffffff : Theme.text;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.hint != "": Text { transform-scale-x: Theme.flip; text: root.hint; color: Theme.muted; font-size: 10.5px; font-weight: 600; vertical-alignment: center; }
+        if root.sub: Icon { d: Icons.chevron-right; size: 14px; color: root.lit ? Theme.accent : Theme.muted; }
+    }
+}
+
+component MenuLine inherits Rectangle {
+    height: 9px;
+    Rectangle { x: 8px; y: 4px; width: parent.width - 16px; height: 1px; background: Theme.line2; }
+}
+
+/// The menu's box.
+component MenuBox inherits Rectangle {
+    width: 236px;
+    height: ml.preferred-height;
+    border-radius: 12px * Theme.round;
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line2;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #000000b0;
+    TouchArea { }
+    ml := VerticalLayout {
+        padding: 5px;
+        spacing: 1px;
+        @children
+    }
+}
+
+/// A box over the window, for editing a clip or naming a group.
+component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 460px;
+    callback close;
+    background: #000000a0;
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        width: min(root.panel-width, root.width - 40px);
+        height: min(sb.preferred-height, root.height - 40px);
+        border-radius: 16px * Theme.round;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line2;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #000000c0;
+        clip: true;
+        TouchArea { }
+        sb := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 16px; font-weight: 700; }
+            @children
+        }
+    }
+}
+
+export component ClipsWindow inherits Window {
+    title: @tr("Clipboard history");
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.panel;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    min-width: 460px;
+    min-height: 360px;
+
+    in property <[ClipRow]> rows;
+    in property <[ClipTab]> tabs;
+    in property <int> tab: -1;
+    in property <int> kind;
+    in-out property <string> query;
+    in property <int> current;
+    in property <int> scroll-tick;
+    in property <int> total;
+    in property <int> selected-count;
+    in property <bool> preview-on: true;
+    // The clip shown on the side.
+    in property <bool> pv-any;
+    in property <string> pv-title;
+    in property <string> pv-info;
+    in property <string> pv-text;
+    in property <bool> pv-rtl;
+    in property <image> pv-image;
+    in property <bool> pv-is-image;
+    in property <string> pv-note;
+    in property <bool> pv-pinned;
+    // Editing a clip.
+    in-out property <bool> editing;
+    in-out property <string> ed-text;
+    in-out property <string> ed-note;
+    in property <bool> ed-can-text;
+    // Naming a group (new, or renamed).
+    in-out property <bool> naming;
+    in-out property <string> name-text;
+    in property <string> name-title;
+
+    callback key(string, bool, bool, bool) -> bool;
+    callback search(string);
+    callback row-press(int, bool, bool, bool);
+    callback row-double(int);
+    /// Scrolled near the end: more rows, please.
+    callback more();
+    callback set-tab(int);
+    callback set-kind(int);
+    callback act(string);
+    callback edit-save();
+    callback name-save();
+    callback drag();
+    callback resize(int);
+
+    // The right-click menu: 1 for clips, 2 for a group's tab.
+    in-out property <int> menu;
+    property <int> menu-group;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    // Its open submenu: 1 paste changed, 2 move to group; and where.
+    in-out property <int> sub;
+    in-out property <length> sub-y;
+
+    function open-menu(kind: int, group: int, x: length, y: length) {
+        root.menu-group = group;
+        root.menu-x = x;
+        root.menu-y = y;
+        root.sub = 0;
+        root.menu = kind;
+    }
+    function run(what: string) {
+        root.menu = 0;
+        root.act(what);
+        search-box.focus();
+    }
+
+    public function focus-search() {
+        search-box.focus();
+    }
+
+    property <length> row-h: 62px;
+    // Keeps the current row in view.
+    changed scroll-tick => {
+        if (root.current * root.row-h < -list.viewport-y) {
+            list.viewport-y = -root.current * root.row-h;
+        } else if ((root.current + 1) * root.row-h > -list.viewport-y + list.visible-height) {
+            list.viewport-y = -((root.current + 1) * root.row-h - list.visible-height);
+        }
+    }
+
+    fs := FocusScope {
+        capture-key-pressed(e) => {
+            if (root.menu > 0) {
+                if (e.text == Key.Escape) {
+                    root.menu = 0;
+                }
+                return accept;
+            }
+            if (root.editing || root.naming) {
+                if (e.text == Key.Escape) {
+                    root.editing = false;
+                    root.naming = false;
+                    search-box.focus();
+                    return accept;
+                }
+                return reject;
+            }
+            return root.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt) ? accept : reject;
+        }
+
+        Rectangle {
+            transform-scale-x: Theme.flip;
+            VerticalLayout {
+                // The bar: drag it to move the window.
+                Rectangle {
+                    height: 50px;
+                    background: Theme.panel3;
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.drag();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 9px * Theme.round;
+                                background: Theme.violet.with-alpha(0.18);
+                                Icon { d: Icons.clipboard; size: 17px; color: Theme.violet; }
+                            }
+                        }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Clipboard history"); color: #ffffff; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                        Text { transform-scale-x: Theme.flip; text: root.total; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Btn { small: true; kind: root.preview-on ? 0 : 3; icon: Icons.side-panel; clicked => { root.act("preview"); } } }
+                        VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.settings; clicked => { root.act("settings"); } } }
+                        VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.close; clicked => { root.act("close"); } } }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line2; }
+                // Search and what kind.
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-bottom: 8px;
+                    spacing: 10px;
+                    search-box := LineEdit {
+                        transform-scale-x: Theme.flip;
+                        horizontal-stretch: 1;
+                        placeholder-text: @tr("Type to search, notes too");
+                        text <=> root.query;
+                        edited(t) => { root.search(t); }
+                    }
+                    Seg {
+                        items: [{ text: @tr("All"), icon: "" }, { text: "", icon: Icons.text-doc }, { text: "", icon: Icons.image }];
+                        current: root.kind;
+                        picked(i) => { root.set-kind(i); search-box.focus(); }
+                    }
+                }
+                // All, pinned, and the groups: the wheel or the arrows scroll them.
+                tabs-box := Rectangle {
+                  height: 42px;
+                  property <length> room: max(0px, tabs-row.preferred-width - self.width);
+                  TouchArea {
+                    scroll-event(e) => {
+                        tabs-fl.viewport-x = max(-tabs-box.room, min(0px, tabs-fl.viewport-x + (abs(e.delta-y) > abs(e.delta-x) ? e.delta-y : e.delta-x)));
+                        accept
+                    }
+                  }
+                  tabs-fl := Flickable {
+                    interactive: false;
+                    viewport-width: tabs-row.preferred-width;
+                    animate viewport-x { duration: 160ms; easing: ease-out; }
+                    tabs-row := HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        spacing: 6px;
+                        alignment: start;
+                        for t in root.tabs: Chip {
+                            text: t.name;
+                            count: t.count;
+                            icon: t.id == -2 ? Icons.pin : t.id > 0 ? Icons.folder : Icons.history;
+                            on: root.tab == t.id;
+                            clicked => { root.set-tab(t.id); search-box.focus(); }
+                            right-clicked(x, y) => {
+                                if (t.id > 0) {
+                                    root.open-menu(2, t.id, x, y);
+                                }
+                            }
+                        }
+                        Chip { icon: Icons.folder-plus; text: @tr("New group"); clicked => { root.act("new-group"); } }
+                    }
+                  }
+                  // Arrows at the ends while there's more that way.
+                  if tabs-fl.viewport-x < 0px: Rectangle {
+                      x: 0px;
+                      width: 40px;
+                      height: 34px;
+                      y: 0px;
+                      background: @linear-gradient(90deg, Theme.panel 55%, Theme.panel.with-alpha(0));
+                      Icon { d: Theme.rtl ? Icons.chevron-right : Icons.chevron-left; size: 18px; color: la.has-hover ? Theme.text : Theme.muted; }
+                      la := TouchArea { clicked => { tabs-fl.viewport-x = min(0px, tabs-fl.viewport-x + tabs-box.width * 0.6); } }
+                  }
+                  if tabs-fl.viewport-x > -tabs-box.room + 1px: Rectangle {
+                      x: parent.width - 40px;
+                      width: 40px;
+                      height: 34px;
+                      y: 0px;
+                      background: @linear-gradient(90deg, Theme.panel.with-alpha(0), Theme.panel 45%);
+                      Icon { d: Theme.rtl ? Icons.chevron-left : Icons.chevron-right; size: 18px; color: ra.has-hover ? Theme.text : Theme.muted; }
+                      ra := TouchArea { clicked => { tabs-fl.viewport-x = max(-tabs-box.room, tabs-fl.viewport-x - tabs-box.width * 0.6); } }
+                  }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                // The list, and the one picked on the side.
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        if root.rows.length == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            Icon { d: Icons.clipboard; size: 34px; color: Theme.muted; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: center; text: root.query != "" ? @tr("Nothing matches your search.") : root.tab > 0 ? @tr("This group is empty. Right-click a clip to move it here.") : @tr("Nothing copied yet. Copy something and it shows here."); color: Theme.muted; wrap: word-wrap; }
+                        }
+                        list := ListView {
+                            changed viewport-y => {
+                                if (-self.viewport-y + self.visible-height > self.viewport-height - 6 * root.row-h) {
+                                    root.more();
+                                }
+                            }
+                            for r[i] in root.rows: Rectangle {
+                              height: root.row-h;
+                              Rectangle {
+                                Rectangle {
+                                    rta := TouchArea {
+                                        pointer-event(e) => {
+                                            if (e.kind == PointerEventKind.down) {
+                                                root.row-press(i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
+                                                if (e.button == PointerEventButton.right) {
+                                                    root.open-menu(1, 0, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                }
+                                            }
+                                        }
+                                        double-clicked => { root.row-double(i); }
+                                    }
+                                    Rectangle {
+                                        x: 8px;
+                                        y: 3px;
+                                        width: parent.width - 16px;
+                                        height: parent.height - 6px;
+                                        border-radius: 10px * Theme.round;
+                                        background: r.selected ? Theme.accent.with-alpha(0.16) : rta.has-hover ? Theme.panel2 : transparent;
+                                        border-width: i == root.current ? 1px : 0px;
+                                        border-color: Theme.accent.with-alpha(0.75);
+                                        animate background { duration: 100ms; }
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 10px;
+                                            spacing: 10px;
+                                            // Its quick number.
+                                            Text {
+                                                transform-scale-x: Theme.flip;
+                                                width: 24px;
+                                                text: r.num;
+                                                color: i == root.current ? Theme.accent : Theme.muted;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 42px;
+                                                    height: 42px;
+                                                    border-radius: 9px * Theme.round;
+                                                    background: Theme.panel3;
+                                                    clip: true;
+                                                    if r.has-thumb: Image { transform-scale-x: Theme.flip; source: r.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                                                    if !r.has-thumb: Icon {
+                                                        d: r.kind == 1 ? Icons.image : r.kind == 2 ? Icons.folder : Icons.text-doc;
+                                                        size: 20px;
+                                                        color: r.kind == 1 ? Theme.teal : r.kind == 2 ? #f2c14e : Theme.accent;
+                                                    }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 1;
+                                                spacing: 3px;
+                                                Text {
+                                                    transform-scale-x: Theme.flip;
+                                                    text: r.title;
+                                                    color: Theme.text;
+                                                    font-size: 13px;
+                                                    font-weight: 600;
+                                                    overflow: elide;
+                                                    horizontal-alignment: r.rtl || Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                                }
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    if r.group != "": Rectangle {
+                                                        horizontal-stretch: 0;
+                                                        height: 17px;
+                                                        width: gt.preferred-width + 12px;
+                                                        border-radius: 8px;
+                                                        background: #f2c14e22;
+                                                        gt := Text { transform-scale-x: Theme.flip; text: r.group; color: #f2c14e; font-size: 10px; font-weight: 700; }
+                                                    }
+                                                    if r.note != "": Rectangle {
+                                                        horizontal-stretch: 0;
+                                                        height: 17px;
+                                                        width: min(nt.preferred-width + 12px, 180px);
+                                                        border-radius: 8px;
+                                                        background: Theme.violet.with-alpha(0.16);
+                                                        nt := Text { transform-scale-x: Theme.flip; width: parent.width - 12px; text: r.note; color: Theme.violet; font-size: 10px; font-weight: 700; overflow: elide; horizontal-alignment: center; }
+                                                    }
+                                                    Text {
+                                                        transform-scale-x: Theme.flip;
+                                                        horizontal-stretch: 1;
+                                                        text: r.detail;
+                                                        color: Theme.muted;
+                                                        font-size: 11px;
+                                                        overflow: elide;
+                                                        vertical-alignment: center;
+                                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                                    }
+                                                }
+                                            }
+                                            if r.pinned: VerticalLayout { alignment: center; Icon { d: Icons.pin; size: 15px; color: Theme.accent; } }
+                                        }
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+                    // The one picked, in full.
+                    if root.preview-on: Rectangle {
+                        width: min(parent.width * 44%, 420px);
+                        background: Theme.bg2;
+                        Rectangle { x: 0; width: 1px; background: Theme.line2; }
+                        if !root.pv-any: Text { transform-scale-x: Theme.flip; text: @tr("Pick a clip to see it in full."); color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+                        if root.pv-any: VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-title; color: #ffffff; font-size: 13px; font-weight: 700; overflow: elide; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-info; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 10px * Theme.round;
+                                background: Theme.panel;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                clip: true;
+                                if root.pv-is-image: Image {
+                                    transform-scale-x: Theme.flip;
+                                    x: 8px;
+                                    y: 8px;
+                                    width: parent.width - 16px;
+                                    height: parent.height - 16px;
+                                    source: root.pv-image;
+                                    image-fit: contain;
+                                }
+                                if !root.pv-is-image: sv := ScrollView {
+                                    VerticalLayout {
+                                        width: sv.visible-width;
+                                        padding: 12px;
+                                        Text {
+                                            transform-scale-x: Theme.flip;
+                                            text: root.pv-text;
+                                            color: Theme.text;
+                                            font-size: 12.5px;
+                                            wrap: word-wrap;
+                                            horizontal-alignment: root.pv-rtl || Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        }
+                                    }
+                                }
+                            }
+                            if root.pv-note != "": Rectangle {
+                                border-radius: 8px * Theme.round;
+                                background: Theme.violet.with-alpha(0.12);
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+                                    Icon { d: Icons.edit; size: 14px; color: Theme.violet; }
+                                    Text { transform-scale-x: Theme.flip; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-note; color: Theme.violet; font-size: 12px; wrap: word-wrap; }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Btn { kind: 1; small: true; icon: Icons.check; text: root.selected-count > 1 ? @tr("Paste them together") : @tr("Paste"); clicked => { root.act("paste"); } }
+                                Btn { small: true; icon: Icons.edit; clicked => { root.act("edit"); } }
+                                Btn { small: true; kind: root.pv-pinned ? 0 : 3; icon: Icons.pin; clicked => { root.act("pin"); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                Btn { small: true; kind: 2; icon: Icons.trash; clicked => { root.act("delete"); } }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                // What's picked, and the keys.
+                HorizontalLayout {
+                    height: 34px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 14px;
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        text: root.selected-count > 1 ? @tr("{} picked", root.selected-count) : @tr("{} shown", root.rows.length);
+                        color: root.selected-count > 1 ? Theme.accent : Theme.muted;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Hint { key: "Enter"; does: @tr("Paste"); } }
+                    VerticalLayout { alignment: center; Hint { key: "Shift+Enter"; does: @tr("Plain text"); } }
+                    VerticalLayout { alignment: center; Hint { key: "Ctrl+Click"; does: @tr("Pick more"); } }
+                    VerticalLayout { alignment: center; Hint { key: "F2"; does: @tr("Edit"); } }
+                    VerticalLayout { alignment: center; Hint { key: "F3"; does: @tr("Preview"); } }
+                }
+            }
+
+            // The right-click menu, in the app's look.
+            if root.menu > 0: Rectangle {
+                TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            root.menu = 0;
+                        }
+                    }
+                }
+                if root.menu == 1: Rectangle {
+                    property <bool> room-right: root.menu-x + 236px * 2 < root.width;
+                    x: min(root.menu-x, root.width - 236px - 6px);
+                    y: root.menu-y + cm.height + 6px > root.height ? max(6px, root.menu-y - cm.height) : root.menu-y;
+                    width: 236px;
+                    height: cm.height;
+                    cm := MenuBox {
+                        x: 0;
+                        y: 0;
+                        MenuRow { icon: Icons.check; text: root.selected-count > 1 ? @tr("Paste them together") : @tr("Paste"); hint: "Enter"; entered => { root.sub = 0; } clicked => { root.run("paste"); } }
+                        MenuRow { icon: Icons.text-doc; text: @tr("Paste as plain text"); hint: "Shift+Enter"; entered => { root.sub = 0; } clicked => { root.run("plain"); } }
+                        pc := MenuRow { icon: Icons.edit; text: @tr("Paste changed"); sub: true; on: root.sub == 1; entered => { root.sub = 1; root.sub-y = self.y; } clicked => { root.sub = 1; root.sub-y = self.y; } }
+                        MenuRow { icon: Icons.copy; text: @tr("Copy"); entered => { root.sub = 0; } clicked => { root.run("copy"); } }
+                        MenuLine { }
+                        MenuRow { icon: Icons.pin; text: root.pv-pinned ? @tr("Unpin") : @tr("Pin to the top"); hint: "Ctrl+P"; entered => { root.sub = 0; } clicked => { root.run("pin"); } }
+                        MenuRow { icon: Icons.edit; text: @tr("Edit…"); hint: "F2"; entered => { root.sub = 0; } clicked => { root.run("edit"); } }
+                        MenuRow { icon: Icons.folder; text: @tr("Move to group"); sub: true; on: root.sub == 2; entered => { root.sub = 2; root.sub-y = self.y; } clicked => { root.sub = 2; root.sub-y = self.y; } }
+                        MenuLine { }
+                        MenuRow { icon: Icons.trash; text: @tr("Delete"); hint: "Del"; danger: true; entered => { root.sub = 0; } clicked => { root.run("delete"); } }
+                    }
+                    if root.sub == 1: MenuBox {
+                        x: parent.room-right ? parent.width - 4px : -self.width + 4px;
+                        y: min(root.sub-y - 5px, root.height - parent.y - self.height - 6px);
+                        MenuRow { text: @tr("UPPERCASE"); clicked => { root.run("upper"); } }
+                        MenuRow { text: @tr("lowercase"); clicked => { root.run("lower"); } }
+                        MenuRow { text: @tr("Title Case"); clicked => { root.run("title"); } }
+                        MenuRow { text: @tr("Without extra spaces"); clicked => { root.run("trim"); } }
+                        MenuRow { text: @tr("On one line"); clicked => { root.run("oneline"); } }
+                    }
+                    if root.sub == 2: MenuBox {
+                        x: parent.room-right ? parent.width - 4px : -self.width + 4px;
+                        y: min(root.sub-y - 5px, root.height - parent.y - self.height - 6px);
+                        MenuRow { icon: Icons.history; text: @tr("Out of any group"); clicked => { root.run("move:-1"); } }
+                        for t in root.tabs: MenuRow {
+                            visible: t.id > 0;
+                            height: t.id > 0 ? 32px : 0px;
+                            icon: Icons.folder;
+                            text: t.name;
+                            clicked => { root.run("move:" + t.id); }
+                        }
+                        MenuLine { }
+                        MenuRow { icon: Icons.folder-plus; text: @tr("New group…"); hint: "F7"; clicked => { root.run("new-group"); } }
+                    }
+                }
+                if root.menu == 2: MenuBox {
+                    x: min(root.menu-x, root.width - self.width - 6px);
+                    y: root.menu-y;
+                    MenuRow { icon: Icons.edit; text: @tr("Rename"); clicked => { root.run("rename-group:" + root.menu-group); } }
+                    MenuRow { icon: Icons.trash; text: @tr("Delete group"); danger: true; clicked => { root.run("delete-group:" + root.menu-group); } }
+                }
+            }
+
+            if root.editing: Sheet {
+                title: @tr("Edit clip");
+                panel-width: 560px;
+                close => { root.editing = false; search-box.focus(); }
+                if root.ed-can-text: TextEdit {
+                    transform-scale-x: Theme.flip;
+                    height: 220px;
+                    text <=> root.ed-text;
+                    wrap: word-wrap;
+                }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Note (to find it by)"); color: Theme.text2; font-size: 12px; font-weight: 600; }
+                LineEdit { transform-scale-x: Theme.flip; text <=> root.ed-note; placeholder-text: @tr("For example: home address"); accepted => { root.edit-save(); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.editing = false; search-box.focus(); } }
+                    Btn { kind: 1; icon: Icons.check; text: @tr("Save"); clicked => { root.edit-save(); } }
+                }
+            }
+            if root.naming: Sheet {
+                title: root.name-title;
+                close => { root.naming = false; search-box.focus(); }
+                name-box := LineEdit { transform-scale-x: Theme.flip; text <=> root.name-text; placeholder-text: @tr("Group name"); accepted => { root.name-save(); } }
+                init => { name-box.focus(); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.naming = false; search-box.focus(); } }
+                    Btn { kind: 1; icon: Icons.check; text: @tr("Save"); enabled: root.name-text != ""; clicked => { root.name-save(); } }
+                }
+            }
+        }
+    }
+
+    // The edges resize the window.
+    property <length> edge: 5px;
+    TouchArea { x: root.edge; y: 0; width: root.width - 2 * root.edge; height: root.edge; mouse-cursor: ns-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(0); } } }
+    TouchArea { x: root.edge; y: root.height - root.edge; width: root.width - 2 * root.edge; height: root.edge; mouse-cursor: ns-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(1); } } }
+    TouchArea { x: 0; y: root.edge; width: root.edge; height: root.height - 2 * root.edge; mouse-cursor: ew-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(2); } } }
+    TouchArea { x: root.width - root.edge; y: root.edge; width: root.edge; height: root.height - 2 * root.edge; mouse-cursor: ew-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(3); } } }
+    TouchArea { x: 0; y: 0; width: root.edge * 2; height: root.edge * 2; mouse-cursor: nwse-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(4); } } }
+    TouchArea { x: root.width - 2 * root.edge; y: 0; width: root.edge * 2; height: root.edge * 2; mouse-cursor: nesw-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(5); } } }
+    TouchArea { x: 0; y: root.height - 2 * root.edge; width: root.edge * 2; height: root.edge * 2; mouse-cursor: nesw-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(6); } } }
+    TouchArea { x: root.width - 2 * root.edge; y: root.height - 2 * root.edge; width: root.edge * 2; height: root.edge * 2; mouse-cursor: nwse-resize; pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.resize(7); } } }
+}

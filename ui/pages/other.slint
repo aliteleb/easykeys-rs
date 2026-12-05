@@ -144,7 +144,7 @@ export component HardwarePage inherits Page {
                 horizontal-stretch: 1;
                 spacing: 6px;
                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: State.hw-learn == 0 ? @tr("Teach Easy Keys an extra mouse button") : State.hw-learn == 1 ? @tr("● Listening… press the button now") : State.hw-learn-dup != "" ? @tr("Already learned") : @tr("Button found");
+                    text: State.hw-learn == 0 ? @tr("Teach InputForge an extra mouse button") : State.hw-learn == 1 ? @tr("● Listening… press the button now") : State.hw-learn-dup != "" ? @tr("Already learned") : @tr("Button found");
                     color: State.hw-learn == 1 ? Theme.orange : State.hw-learn-dup != "" ? Theme.danger : #ffffff;
                     font-weight: 700;
                 }
@@ -187,7 +187,7 @@ export component HardwarePage inherits Page {
                     alignment: start;
                     padding-top: 4px;
                     Check {
-                        text: @tr("Turn off the button's own job while Easy Keys uses it");
+                        text: @tr("Turn off the button's own job while InputForge uses it");
                         enabled: State.hw-learn-own == 1;
                         checked: State.hw-learn-own == 0 ? false : State.hw-learn-own == 2 ? true : State.hw-turn-off;
                         toggled => { State.hw-turn-off = !State.hw-turn-off; }
@@ -196,7 +196,7 @@ export component HardwarePage inherits Page {
                 }
                 if State.hw-learn == 2 && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     text: State.hw-learn-own == 2 ? @tr("Always off on this mouse: the button only does what you bind it to.")
-                        : State.hw-learn-own == 0 ? @tr("This mouse does the button's own job by itself, so Easy Keys can't turn it off. Your binding runs as well.")
+                        : State.hw-learn-own == 0 ? @tr("This mouse does the button's own job by itself, so InputForge can't turn it off. Your binding runs as well.")
                         : State.hw-turn-off ? @tr("The button only does what you bind it to. Where nothing is bound, it works as before.")
                         : @tr("The button keeps doing its own job (Back, a key…), and your binding runs as well.");
                     color: Theme.muted;
@@ -398,7 +398,7 @@ component ThemeTile inherits Rise {
     }
 }
 
-/// About Easy Keys, beside the settings.
+/// About InputForge, beside the settings.
 component AboutColumn inherits VerticalLayout {
     alignment: start;
     spacing: 12px;
@@ -409,18 +409,10 @@ component AboutColumn inherits VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 alignment: center;
-                Rectangle {
-                    width: 64px;
-                    height: 64px;
-                    border-radius: 18px * Theme.round;
-                    background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent2 100%);
-                    drop-shadow-blur: 24px;
-                    drop-shadow-color: Theme.accent.with-alpha(0.35);
-                    Icon { d: Icons.keyboard; size: 34px; color: #ffffff; }
-                }
+                Image { source: @image-url("../../assets/app/logo.png"); width: 72px; height: 72px; }
             }
             Rectangle { height: 4px; }
-            Text { transform-scale-x: Theme.flip; text: "Easy Keys"; font-size: 22px; font-weight: 750; color: #ffffff; horizontal-alignment: center; }
+            Text { transform-scale-x: Theme.flip; text: "InputForge"; font-size: 22px; font-weight: 750; color: #ffffff; horizontal-alignment: center; }
             Text { transform-scale-x: Theme.flip; text: @tr("Version {} · rebuilt in Rust", State.version); color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
             Text { transform-scale-x: Theme.flip;
                 text: @tr("Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray.");
@@ -589,17 +581,17 @@ export component SettingsPage inherits Page {
                                 horizontal-stretch: 1;
                                 spacing: 2px;
                                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                                    text: State.upd-state == 3 ? @tr("Easy Keys {} is available", State.upd-version)
+                                    text: State.upd-state == 3 ? @tr("InputForge {} is available", State.upd-version)
                                         : State.upd-state == 4 ? @tr("Downloading {}…", State.upd-version)
                                         : State.upd-state == 1 ? @tr("Checking…")
-                                        : State.upd-state == 2 ? @tr("Easy Keys is up to date")
-                                        : "Easy Keys " + State.version;
+                                        : State.upd-state == 2 ? @tr("InputForge is up to date")
+                                        : "InputForge " + State.version;
                                     color: Theme.text;
                                     font-weight: 600;
                                 }
                                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                                    text: State.upd-state == 3 ? @tr("Installing closes Easy Keys for a moment and starts the new version. Your data stays.")
-                                        : State.upd-state == 4 ? @tr("Easy Keys restarts when the new version is in place.")
+                                    text: State.upd-state == 3 ? @tr("Installing closes InputForge for a moment and starts the new version. Your data stays.")
+                                        : State.upd-state == 4 ? @tr("InputForge restarts when the new version is in place.")
                                         : State.upd-state == 5 ? @tr("Couldn't reach GitHub: {}", State.upd-text)
                                         : @tr("You're on version {}. New versions come from GitHub.", State.version);
                                     color: State.upd-state == 5 ? Theme.danger : Theme.muted;
@@ -694,7 +686,7 @@ export component SettingsPage inherits Page {
                             alignment: center;
                             horizontal-stretch: 1;
                             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Log"); color: Theme.text; font-weight: 600; }
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("What Easy Keys did and any errors. Send it along when you report a problem."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("What InputForge did and any errors. Send it along when you report a problem."); color: Theme.muted; font-size: 12px; overflow: elide; }
                         }
                         VerticalLayout { alignment: center; Btn { text: @tr("Open log"); icon: Icons.launch; clicked => { Api.open-log(); } } }
                     }

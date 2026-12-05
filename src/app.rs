@@ -31,12 +31,13 @@ impl App {
         store.setting_bool("ProfileSwitching", false).then(|| store.setting_str("ActiveProfile"))
     }
 
-    /// Any window without its own profile, EasyKeys' included, gets Desktop.
+    /// Any window without its own profile, InputForge's included, gets Desktop.
     pub fn on_window(&self, w: Window) {
         warn_if_admin(&w);
-        *self.window.lock().unwrap() = w;
+        *self.window.lock().unwrap() = w.clone();
         crate::overlay::foreground_changed();
         self.activate(false);
+        fix_store_app_path(&w);
     }
 
     /// Re-activates the right profile, rebuilding its bindings.
@@ -107,7 +108,7 @@ impl App {
     }
 }
 
-/// An app that runs as administrator is in front while Easy Keys doesn't:
+/// An app that runs as administrator is in front while InputForge doesn't:
 /// Windows keeps our keys out of it. Says so once per app (each run).
 fn warn_if_admin(w: &Window) {
     use std::sync::atomic::{AtomicI8, Ordering};
@@ -128,7 +129,34 @@ fn warn_if_admin(w: &Window) {
     crate::log::info(&format!("{} runs as administrator: keys can't reach it", w.path));
     crate::notify::show(
         &crate::trf!("{} runs as administrator", name),
-        &crate::i18n::tr("Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys."),
+        &crate::i18n::tr("Windows keeps InputForge out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in InputForge."),
         true,
     );
+}
+
+/// Profiles made for a Store app (Media Player, Settings...) used to keep
+/// ApplicationFrameHost.exe as their program, so they showed no icon. Once
+/// the app is in front, its real program takes that place.
+fn fix_store_app_path(w: &Window) {
+    let host = |p: &str| p.to_ascii_lowercase().ends_with("\\applicationframehost.exe");
+    if w.title.is_empty() || w.path.is_empty() || host(&w.path) {
+        return;
+    }
+    let stale = |p: &serde_json::Value| {
+        p["DetectionMethod"] == "Title" && p["AppName"].as_str() == Some(w.title.as_str()) && host(p["AppLocation"].as_str().unwrap_or(""))
+    };
+    let any = app().store.lock().unwrap().doc["Profiles"].as_array().is_some_and(|a| a.iter().any(stale));
+    if !any {
+        return;
+    }
+    let path = w.path.clone();
+    let _ = crate::api::edit(|doc| {
+        for p in doc["Profiles"].as_array_mut().into_iter().flatten() {
+            if stale(p) {
+                p["AppLocation"] = serde_json::json!(path);
+            }
+        }
+        Ok(())
+    });
+    crate::log::info(&format!("profile for '{}' now points at {}", w.title, w.path));
 }

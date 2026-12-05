@@ -2,7 +2,7 @@
 //! PBKDF2-HMAC-SHA1 (1000 rounds) → AES-256-CBC/PKCS7 over UTF-16LE text, Base64.
 
 use aes::Aes256;
-use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 
 const PASSWORD: &[u8] = b"SJAH$pT5FPZvGDU4rkIf@!3Mhym&EqR+jKXzw9NCe^Lg(Y*W28u#QBbxndt)%c6V";
@@ -20,7 +20,17 @@ fn key_iv() -> ([u8; 32], [u8; 16]) {
     (key, iv)
 }
 
+/// The text of a data.db: plain JSON now; encrypted as the older versions
+/// (and the C# one) wrote it.
+pub fn open_text(text: &str) -> Result<String, String> {
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    if t.starts_with('{') || t.starts_with('[') { Ok(t.to_string()) } else { decrypt(text) }
+}
+
+/// Only the tests still write it: data.db and the clipboard are plain now.
+#[cfg(test)]
 pub fn encrypt(text: &str) -> String {
+    use aes::cipher::BlockEncryptMut;
     let (key, iv) = key_iv();
     let plain: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let len = plain.len();

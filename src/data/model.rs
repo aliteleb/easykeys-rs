@@ -3,11 +3,13 @@
 use serde_json::Value;
 
 /// A physical input that can be bound: a keyboard key (virtual-key code) or a
-/// named mouse/device button ("LButton", "XButton2", "WheelUp", "G305 DPI"…).
+/// named mouse/device button ("LButton", "XButton2", "WheelUp", "G305 DPI"…),
+/// or a gamepad button ("A", "LB", "Up"…; src/gamepad).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Kb(u16),
     Mouse(String),
+    Pad(String),
 }
 
 impl Key {
@@ -15,6 +17,7 @@ impl Key {
         match device {
             "Keyboard" => key.trim().parse::<u16>().ok().filter(|v| *v != 0).map(Key::Kb),
             "Mouse" if !key.trim().is_empty() => Some(Key::Mouse(key.trim().to_string())),
+            "Gamepad" if crate::gamepad::is_button(key.trim()) => Some(Key::Pad(key.trim().to_string())),
             _ => None,
         }
     }

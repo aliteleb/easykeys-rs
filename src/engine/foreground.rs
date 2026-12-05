@@ -106,8 +106,7 @@ fn current() -> Option<Window> {
     if hwnd.0.is_null() {
         return None;
     }
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    let pid = window_pid(hwnd);
     if pid == 0 {
         return None;
     }
@@ -133,11 +132,55 @@ pub fn window_title(hwnd: HWND) -> String {
 
 /// The program in front now (its full path), read on the spot.
 pub fn front_path() -> String {
-    unsafe {
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
-        process_path(pid).unwrap_or_default()
+    process_path(window_pid(unsafe { GetForegroundWindow() })).unwrap_or_default()
+}
+
+/// The process behind a window. Store apps (Media Player, Settings...) show in
+/// a frame window that ApplicationFrameHost owns; the app itself owns the
+/// CoreWindow inside it, or, while minimized, a hidden top-level CoreWindow
+/// with the same title.
+pub fn window_pid(hwnd: HWND) -> u32 {
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, EnumWindows, GetClassNameW};
+    use windows::core::BOOL;
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    fn class_of(h: HWND) -> String {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(h, &mut buf) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
+    if pid == 0 || class_of(hwnd) != "ApplicationFrameWindow" {
+        return pid;
+    }
+    struct Find {
+        host: u32,
+        title: String,
+        found: u32,
+    }
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let f = unsafe { &mut *(l.0 as *mut Find) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        if pid != f.host && pid != 0 && class_of(h) == "Windows.UI.Core.CoreWindow" && (f.title.is_empty() || window_title(h) == f.title) {
+            f.found = pid;
+            return false.into();
+        }
+        true.into()
+    }
+    let mut f = Find { host: pid, title: String::new(), found: 0 };
+    unsafe {
+        let _ = EnumChildWindows(Some(hwnd), Some(each), LPARAM(&mut f as *mut _ as isize));
+    }
+    if f.found == 0 {
+        f.title = window_title(hwnd);
+        if !f.title.is_empty() {
+            unsafe {
+                let _ = EnumWindows(Some(each), LPARAM(&mut f as *mut _ as isize));
+            }
+        }
+    }
+    if f.found != 0 { f.found } else { pid }
 }
 
 pub fn process_path(pid: u32) -> Option<String> {

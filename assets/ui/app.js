@@ -5,7 +5,7 @@ window.addEventListener("error", (e) => {
   if (m && !m.firstChild) m.innerHTML = `<div style="padding:30px;color:#ff8a8a;font:13px Consolas,monospace;white-space:pre-wrap">${String(e.message)}
 ${e.filename || ""}:${e.lineno || ""}</div>`;
 });
-/* Easy Keys UI. Talks to Rust through window.ipc (requests with ids, answered
+/* InputForge UI. Talks to Rust through window.ipc (requests with ids, answered
    via ek._reply) and gets pushed state through ek.update / ek.event. */
 
 // ------------------------------------------------------------------ helpers
@@ -364,7 +364,7 @@ PAGES.home = {
           </div>
         </div>
         <div class="hero-actions">
-          <div class="toggle-row"><div class="grow"><div class="t">Easy Keys enabled</div><div class="d">Insert pauses anywhere</div></div><div class="switch ${s.paused ? "" : "on"}" id="hRun"></div></div>
+          <div class="toggle-row"><div class="grow"><div class="t">InputForge enabled</div><div class="d">Insert pauses anywhere</div></div><div class="switch ${s.paused ? "" : "on"}" id="hRun"></div></div>
           <div class="toggle-row"><div class="grow"><div class="t">Follow the app in front</div><div class="d">${s.pinned ? "Pinned to " + esc(s.pinned) : "Profiles switch on their own"}</div></div><div class="switch ${s.pinned ? "" : "on"}" id="hAuto"></div></div>
           <button class="btn" id="hEdit">${icon("edit")}Edit this profile</button>
         </div>
@@ -387,7 +387,7 @@ PAGES.home = {
             ${x.Name === s.pinned ? `<span class="tag blue">${icon("pin")}Pinned</span>` : x.Name === s.active ? '<span class="tag green">Active</span>' : ""}
           </div>`).join("")}
       </div>
-      <p class="muted" style="margin-top:26px">Press <kbd>Insert</kbd> anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray.</p>`;
+      <p class="muted" style="margin-top:26px">Press <kbd>Insert</kbd> anywhere to pause or resume. Closing this window keeps InputForge running in the tray.</p>`;
   },
   mount(root) {
     $("#hRun", root).onclick = () => post({ cmd: "pause", value: !S.status.paused });
@@ -526,7 +526,7 @@ async function newProfileModal() {
   };
   try {
     const all = await call("windows");
-    st.windows = all.filter((w) => !/\\(SystemApps|SystemSettings)\\/i.test(w.path) && !/easykeys/i.test(w.path));
+    st.windows = all.filter((w) => !/\\(SystemApps|SystemSettings)\\/i.test(w.path) && !/inputforge/i.test(w.path));
   } catch { st.windows = []; }
   if (m.isConnected) draw();
 }
@@ -1377,7 +1377,7 @@ PAGES.hardware = {
       <div class="card learn ${L ? L.state : ""}">
         <div class="learn-ico">${icon(L && L.state === "detected" ? "check" : "chip")}</div>
         <div>
-          ${!L ? `<b>Teach Easy Keys an extra mouse button</b><div class="muted" style="font-size:13px;margin-top:3px">Start, then press the button once. Easy Keys pauses while it listens.</div>`
+          ${!L ? `<b>Teach InputForge an extra mouse button</b><div class="muted" style="font-size:13px;margin-top:3px">Start, then press the button once. InputForge pauses while it listens.</div>`
             : L.state === "detected" ? `<b>Button found</b><div class="row" style="margin-top:8px"><input class="input" id="mapName" placeholder="Name it, e.g. G7 or Sniper" value="${esc(hw.name)}" style="width:260px"><button class="btn primary" id="mapSave">${icon("check")}Save button</button></div>
                 <div class="muted" style="font-size:12px;margin-top:6px">${esc(hex4(L.map.VID))}:${esc(hex4(L.map.PID))} · ${esc(L.map.RawButton !== undefined ? "side button " + L.map.RawButton : "report " + (L.map.UsagePage || ""))}</div>`
             : `<b><span class="rec-dot"></span>&nbsp; Listening… press the button now</b><div class="muted" style="font-size:13px;margin-top:3px">Press it once and let go. Buttons the mouse handles itself (like DPI) may not report anything.</div>`}
@@ -1459,7 +1459,7 @@ const truthy = (v) => v === true || String(v).toLowerCase() === "true";
 const POSITIONS = ["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"];
 const SETTING_GROUPS = [
   ["General", [
-    ["StartEasyKeysOnSystemStartup", "startup", "Start with Windows", "Starts Easy Keys in the tray when you sign in."],
+    ["StartEasyKeysOnSystemStartup", "startup", "Start with Windows", "Starts InputForge in the tray when you sign in."],
     ["RunAsadministrator", "admin", "Run as administrator", "Needed for keys to work while an app that runs as administrator is in front."],
     ["AutoHideSideMenu", "sidebar", "Compact side menu", "Shows only icons in the side menu."],
   ]],
@@ -1471,7 +1471,7 @@ const SETTING_GROUPS = [
     ["ShowMicOverlay", "mic", "Microphone indicator", "A small badge on screen that shows when the microphone is muted, with voice bars when it's on."],
     ["ShowMicScreenBorder", "border", "Screen border while talking", "A thin glow around the screen edges that follows your voice."],
     ["ShowMicToast", "bell", "Mute notification", "A short notice when the microphone is muted or unmuted."],
-    ["ShowAppStatus", "shield", "Paused indicator", "A badge on screen while Easy Keys is paused."],
+    ["ShowAppStatus", "shield", "Paused indicator", "A badge on screen while InputForge is paused."],
     ["ShowAppBorders", "monitor", "Window border for profiles", "Outlines the app in front when it has its own profile."],
   ]],
 ];
@@ -1536,7 +1536,7 @@ PAGES.about = {
     return `
       <div class="about-hero">
         <div class="logo">${icon("keyboard")}</div>
-        <h1>Easy Keys</h1>
+        <h1>InputForge</h1>
         <div class="muted" style="margin-top:6px">Version ${esc(S.status.version || "")} · rebuilt in Rust</div>
         <p style="max-width:520px;margin:18px auto 0;color:var(--text-2)">Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray.</p>
       </div>

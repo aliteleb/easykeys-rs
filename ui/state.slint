@@ -4,7 +4,7 @@ export struct ProfileRow {
     name: string, sub: string, letter: string, glyph: string, color: color,
     icon: image, has-icon: bool, active: bool, pinned: bool, builtin: bool, bindings: int,
 }
-/// kind: 0 key, 1 macro, 2 command
+/// kind: 0 key, 1 macro, 2 command, 3 tool
 // idx: its place in the profile (the list may be filtered by a search).
 /// held: which of `keys` are down now (bit per key); done: all of them (it would run); focus: scroll to it.
 export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool, idx: int, held: int, done: bool, focus: bool }
@@ -156,14 +156,55 @@ export global State {
     in property <bool> bd-double;
     in property <bool> clip-on;
     in property <bool> clip-images;
-    in property <int> clip-max;
     in property <int> clip-count;
+    in property <int> clip-days;
+    in property <string> clip-skip;
     in property <bool> topmost-border;
     // A search box has the keyboard (keys then don't light shortcuts).
     in-out property <bool> typing;
     // Scroll the page so this point (window y) is in the middle.
     in-out property <length> focus-y;
     in-out property <int> focus-tick;
+    /// The tool open on the Tools page (9 the clipboard history).
+    in-out property <int> tool-sel;
+
+    // The Gamepad page (src/ui/gamepad.rs). Buttons in src/gamepad's order.
+    in property <bool> gp-connected;
+    in property <string> gp-battery-text;
+    in property <[bool]> gp-held: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
+    in property <float> gp-lt;
+    in property <float> gp-rt;
+    in property <float> gp-lx;
+    in property <float> gp-ly;
+    in property <float> gp-rx;
+    in property <float> gp-ry;
+    /// ViGEmBus: 0 not installed, 1 there.
+    in property <int> gp-bus;
+    /// The controller: its name, and whether it's a PlayStation one.
+    in property <string> gp-model;
+    in property <bool> gp-ps;
+    in property <bool> gp-virtual;
+    in property <bool> gp-virtual-on;
+    /// The hiding driver: 0 not installed, 1 needs a restart, 2 there.
+    in property <int> gp-hidhide;
+    /// The driver being installed: "vigem", "hidhide" or "".
+    in-out property <string> gp-busy;
+    in property <bool> gp-hide;
+    in property <string> gp-problem;
+    /// The button waiting for a controller button (-1 none).
+    in property <int> gp-listen: -1;
+    /// Each button's name ("A", "LB"…), its short and full label; which
+    /// controller buttons do its job now ("" none), and if that's not itself.
+    in property <[string]> gp-names: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "Guide", "LS", "RS", "Up", "Down", "Left", "Right"];
+    in property <[string]> gp-labels: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
+    in property <[string]> gp-full: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
+    in property <[string]> gp-sources: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
+    in property <[bool]> gp-moved: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
+    in property <int> gp-changes;
+    in property <bool> gp-swap;
+    in property <bool> gp-inv-ly;
+    in property <bool> gp-inv-ry;
+    in property <int> gp-dz;
     in property <[GuideCard]> guide-a;
     in property <[GuideCard]> guide-b;
     in property <int> guide-total;
@@ -296,6 +337,13 @@ export global Api {
     callback tool-bind(string);
     callback tool-run(string);
     callback pk-set(string, int);
+    // The Gamepad page.
+    callback gp-set(string, int);
+    callback gp-listen(int);
+    callback gp-assign(int, string);
+    callback gp-reset();
+    callback gp-get(string);
+    callback clip-skip(string);
     callback pk-copy(int);
     callback pk-clear();
     callback pd-detect(int);

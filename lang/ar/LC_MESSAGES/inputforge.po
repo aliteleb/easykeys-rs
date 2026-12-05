@@ -1,4 +1,4 @@
-# Arabic translation of Easy Keys.
+# Arabic translation of InputForge.
 # Used by the .slint files (@tr) and by Rust (crate::i18n::tr).
 # Check with: python scripts/check_tr.py
 msgid ""
@@ -15,8 +15,8 @@ msgstr "‏الاسم \"{}\" محجوز."
 msgid "1 learned button"
 msgstr "‏زر واحد مُعلَّم"
 
-msgid "A badge on screen while Easy Keys is paused."
-msgstr "‏شارة على الشاشة أثناء إيقاف Easy Keys مؤقتًا."
+msgid "A badge on screen while InputForge is paused."
+msgstr "‏شارة على الشاشة أثناء إيقاف InputForge مؤقتًا."
 
 msgid "A button named \"{}\" already exists."
 msgstr "‏يوجد زر باسم \"{}\" بالفعل."
@@ -267,8 +267,8 @@ msgstr "‏إغلاق"
 msgid "Close this virtual desktop"
 msgstr "‏إغلاق سطح المكتب الافتراضي هذا"
 
-msgid "Closing Easy Keys"
-msgstr "‏جارٍ إغلاق Easy Keys"
+msgid "Closing InputForge"
+msgstr "‏جارٍ إغلاق InputForge"
 
 msgid "Color"
 msgstr "‏اللون"
@@ -300,8 +300,8 @@ msgstr "‏تم نسخ سطر واحد"
 msgid "Copied {} lines"
 msgstr "‏تم نسخ {} أسطر"
 
-msgid "Copying Easy Keys"
-msgstr "‏جارٍ نسخ Easy Keys"
+msgid "Copying InputForge"
+msgstr "‏جارٍ نسخ InputForge"
 
 msgid "Copyright © 2022–2026 Ali Teleb"
 msgstr "‏حقوق النشر © 2022–2026 Ali Teleb"
@@ -309,14 +309,14 @@ msgstr "‏حقوق النشر © 2022–2026 Ali Teleb"
 msgid "Couldn't check for updates: {}"
 msgstr "‏تعذّر البحث عن تحديثات: {}"
 
-msgid "Couldn't copy Easy Keys into place: {}"
-msgstr "‏تعذّر نسخ Easy Keys إلى مكانه: {}"
+msgid "Couldn't copy InputForge into place: {}"
+msgstr "‏تعذّر نسخ InputForge إلى مكانه: {}"
 
 msgid "Couldn't reach GitHub: {}"
 msgstr "‏تعذّر الوصول إلى GitHub: {}"
 
-msgid "Couldn't remove Easy Keys"
-msgstr "‏تعذّرت إزالة Easy Keys"
+msgid "Couldn't remove InputForge"
+msgstr "‏تعذّرت إزالة InputForge"
 
 msgid "Create"
 msgstr "‏إنشاء"
@@ -399,53 +399,53 @@ msgstr "‏مثلًا: نسخ ولصق"
 msgid "Each app can have its own keys. The last matching profile wins."
 msgstr "‏لكل تطبيق مفاتيحه الخاصة. يُطبَّق آخر ملف تعريف مطابق."
 
-msgid "Easy Keys - [{}] (paused)"
-msgstr "‏Easy Keys - [{}] (متوقف مؤقتًا)"
+msgid "InputForge - [{}] (paused)"
+msgstr "‏InputForge - [{}] (متوقف مؤقتًا)"
 
-msgid "Easy Keys backup (*.json)"
-msgstr "‏نسخة احتياطية من Easy Keys (*.json)"
+msgid "InputForge backup (*.json)"
+msgstr "‏نسخة احتياطية من InputForge (*.json)"
 
-msgid "Easy Keys can't create this folder. Pick another one."
-msgstr "‏لا يستطيع Easy Keys إنشاء هذا المجلد. اختر مجلدًا آخر."
+msgid "InputForge can't create this folder. Pick another one."
+msgstr "‏لا يستطيع InputForge إنشاء هذا المجلد. اختر مجلدًا آخر."
 
-msgid "Easy Keys closed because of an error last time. Details are in the log (Settings › Open log)."
-msgstr "‏أُغلق Easy Keys بسبب خطأ في المرة السابقة. التفاصيل في السجل (الإعدادات › فتح السجل)."
+msgid "InputForge closed because of an error last time. Details are in the log (Settings › Open log)."
+msgstr "‏أُغلق InputForge بسبب خطأ في المرة السابقة. التفاصيل في السجل (الإعدادات › فتح السجل)."
 
-msgid "Easy Keys enabled"
-msgstr "‏تفعيل Easy Keys"
+msgid "InputForge enabled"
+msgstr "‏تفعيل InputForge"
 
-msgid "Easy Keys is ready"
-msgstr "‏Easy Keys جاهز"
+msgid "InputForge is ready"
+msgstr "‏InputForge جاهز"
 
-msgid "Easy Keys is removed"
-msgstr "‏تمت إزالة Easy Keys"
+msgid "InputForge is removed"
+msgstr "‏تمت إزالة InputForge"
 
-msgid "Easy Keys is still running. Close it from the tray icon, then try again."
-msgstr "‏لا يزال Easy Keys يعمل. أغلقه من أيقونة شريط المهام ثم حاول مجددًا."
+msgid "InputForge is still running. Close it from the tray icon, then try again."
+msgstr "‏لا يزال InputForge يعمل. أغلقه من أيقونة شريط المهام ثم حاول مجددًا."
 
-msgid "Easy Keys is up to date"
-msgstr "‏Easy Keys محدَّث"
+msgid "InputForge is up to date"
+msgstr "‏InputForge محدَّث"
 
-msgid "Easy Keys keeps its settings next to itself, so it needs a folder you can write to."
-msgstr "‏يحفظ Easy Keys إعداداته بجواره، لذا يحتاج إلى مجلد تملك صلاحية الكتابة فيه."
+msgid "InputForge keeps its settings next to itself, so it needs a folder you can write to."
+msgstr "‏يحفظ InputForge إعداداته بجواره، لذا يحتاج إلى مجلد تملك صلاحية الكتابة فيه."
 
-msgid "Easy Keys restarts when the new version is in place."
-msgstr "‏سيُعاد تشغيل Easy Keys عند تثبيت الإصدار الجديد."
+msgid "InputForge restarts when the new version is in place."
+msgstr "‏سيُعاد تشغيل InputForge عند تثبيت الإصدار الجديد."
 
-msgid "Easy Keys Setup"
-msgstr "‏إعداد Easy Keys"
+msgid "InputForge Setup"
+msgstr "‏إعداد InputForge"
 
-msgid "Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time."
-msgstr "‏سيتوقف Easy Keys ويُزال من هذا الجهاز. يمكن الاحتفاظ بملفات التعريف والماكرو للمرة القادمة."
+msgid "InputForge stops and leaves this PC. Your profiles and macros can stay for next time."
+msgstr "‏سيتوقف InputForge ويُزال من هذا الجهاز. يمكن الاحتفاظ بملفات التعريف والماكرو للمرة القادمة."
 
-msgid "Easy Keys {}"
-msgstr "‏Easy Keys {}"
+msgid "InputForge {}"
+msgstr "‏InputForge {}"
 
-msgid "Easy Keys {} is available"
-msgstr "‏Easy Keys {} متاح"
+msgid "InputForge {} is available"
+msgstr "‏InputForge {} متاح"
 
-msgid "Easy Keys {} is out. Install it from Settings."
-msgstr "‏صدر Easy Keys {}. ثبّته من الإعدادات."
+msgid "InputForge {} is out. Install it from Settings."
+msgstr "‏صدر InputForge {}. ثبّته من الإعدادات."
 
 msgid "Edit this profile"
 msgstr "‏تعديل ملف التعريف هذا"
@@ -558,17 +558,17 @@ msgstr "‏تثبيت إصدار أقدم؟"
 msgid "Install anyway"
 msgstr "‏التثبيت على أي حال"
 
-msgid "Install Easy Keys"
-msgstr "‏تثبيت Easy Keys"
+msgid "Install InputForge"
+msgstr "‏تثبيت InputForge"
 
 msgid "Install update"
 msgstr "‏تثبيت التحديث"
 
-msgid "Installing closes Easy Keys for a moment and starts the new version. Your data stays."
-msgstr "‏التثبيت يغلق Easy Keys للحظة ثم يشغّل الإصدار الجديد. بياناتك تبقى كما هي."
+msgid "Installing closes InputForge for a moment and starts the new version. Your data stays."
+msgstr "‏التثبيت يغلق InputForge للحظة ثم يشغّل الإصدار الجديد. بياناتك تبقى كما هي."
 
-msgid "Installing Easy Keys…"
-msgstr "‏جارٍ تثبيت Easy Keys…"
+msgid "Installing InputForge…"
+msgstr "‏جارٍ تثبيت InputForge…"
 
 msgid "Installing…"
 msgstr "‏جارٍ التثبيت…"
@@ -585,8 +585,8 @@ msgstr "‏تجده في قائمة ابدأ، ويعمل في شريط المه
 msgid "Its own job is off: it only does what you bind"
 msgstr "‏وظيفته الأصلية متوقفة: ينفّذ فقط ما تربطه به"
 
-msgid "Keep Easy Keys"
-msgstr "‏الإبقاء على Easy Keys"
+msgid "Keep InputForge"
+msgstr "‏الإبقاء على InputForge"
 
 msgid "keeps own job"
 msgstr "‏يحتفظ بوظيفته"
@@ -924,8 +924,8 @@ msgstr "‏فتح لوحة التحكم"
 msgid "Open display settings"
 msgstr "‏فتح إعدادات العرض"
 
-msgid "Open Easy Keys"
-msgstr "‏فتح Easy Keys"
+msgid "Open InputForge"
+msgstr "‏فتح InputForge"
 
 msgid "Open emoji and symbols"
 msgstr "‏فتح الرموز التعبيرية والرموز"
@@ -1018,10 +1018,10 @@ msgid "Lock"
 msgstr "‏قفل"
 
 msgid "Locked"
-msgstr "‏مقفول"
+msgstr "‏مقفل"
 
 msgid "Locked to {}"
-msgstr "‏مقفول على {}"
+msgstr "‏مقفل على {}"
 
 msgid "Play or pause"
 msgstr "‏تشغيل أو إيقاف مؤقت"
@@ -1035,8 +1035,8 @@ msgstr "‏ضغط Enter"
 msgid "Press Esc"
 msgstr "‏ضغط Esc"
 
-msgid "Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray."
-msgstr "‏اضغط Insert في أي مكان للإيقاف المؤقت أو الاستئناف. إغلاق هذه النافذة يُبقي Easy Keys يعمل في شريط المهام."
+msgid "Press Insert anywhere to pause or resume. Closing this window keeps InputForge running in the tray."
+msgstr "‏اضغط Insert في أي مكان للإيقاف المؤقت أو الاستئناف. إغلاق هذه النافذة يُبقي InputForge يعمل في شريط المهام."
 
 msgid "Press one to see it light up · double-click a name to rename"
 msgstr "‏اضغط أحدها لتراه يضيء · انقر مرتين على الاسم لإعادة تسميته"
@@ -1119,8 +1119,8 @@ msgstr "‏جارٍ التسجيل في Windows"
 msgid "Reinstall"
 msgstr "‏إعادة التثبيت"
 
-msgid "Reinstall Easy Keys"
-msgstr "‏إعادة تثبيت Easy Keys"
+msgid "Reinstall InputForge"
+msgstr "‏إعادة تثبيت InputForge"
 
 msgid "Remap keys and mouse buttons per app, run macros, and keep your microphone under control — quietly, from the tray."
 msgstr "‏أعد تعيين المفاتيح وأزرار الماوس لكل تطبيق، وشغّل الماكرو، وتحكّم في الميكروفون — بهدوء، من شريط المهام."
@@ -1134,20 +1134,20 @@ msgstr "‏إزالة"
 msgid "Remove all steps"
 msgstr "‏إزالة كل الخطوات"
 
-msgid "Remove Easy Keys"
-msgstr "‏إزالة Easy Keys"
+msgid "Remove InputForge"
+msgstr "‏إزالة InputForge"
 
-msgid "Remove Easy Keys?"
-msgstr "‏إزالة Easy Keys؟"
+msgid "Remove InputForge?"
+msgstr "‏إزالة InputForge؟"
 
 msgid "Remove every step in this section?"
 msgstr "‏إزالة كل الخطوات في هذا القسم؟"
 
-msgid "Removing Easy Keys from Windows"
-msgstr "‏جارٍ إزالة Easy Keys من Windows"
+msgid "Removing InputForge from Windows"
+msgstr "‏جارٍ إزالة InputForge من Windows"
 
-msgid "Removing Easy Keys…"
-msgstr "‏جارٍ إزالة Easy Keys…"
+msgid "Removing InputForge…"
+msgstr "‏جارٍ إزالة InputForge…"
 
 msgid "Removing shortcuts"
 msgstr "‏جارٍ إزالة الاختصارات"
@@ -1174,7 +1174,7 @@ msgid "Running · following the app in front"
 msgstr "‏يعمل · يتبع التطبيق في الواجهة"
 
 msgid "Running · profile locked"
-msgstr "‏يعمل · ملف التعريف مقفول"
+msgstr "‏يعمل · ملف التعريف مقفل"
 
 msgid "Runs the steps a set number of times every time you press the key."
 msgstr "‏ينفّذ الخطوات عددًا محددًا من المرات في كل ضغطة على المفتاح."
@@ -1296,8 +1296,8 @@ msgstr "‏التشغيل مع Windows"
 msgid "Starting the update failed: {}"
 msgstr "‏فشل بدء التحديث: {}"
 
-msgid "Starts Easy Keys in the tray when you sign in."
-msgstr "‏يشغّل Easy Keys في شريط النظام عند تسجيل الدخول."
+msgid "Starts InputForge in the tray when you sign in."
+msgstr "‏يشغّل InputForge في شريط النظام عند تسجيل الدخول."
 
 msgid "Steady"
 msgstr "‏ثابت"
@@ -1323,14 +1323,14 @@ msgstr "‏التبديل بين التطبيقات (اضغط باستمرار �
 msgid "SYMBOLS"
 msgstr "‏الرموز"
 
-msgid "Teach Easy Keys an extra mouse button"
-msgstr "‏علِّم Easy Keys زرًا إضافيًا في الماوس"
+msgid "Teach InputForge an extra mouse button"
+msgstr "‏علِّم InputForge زرًا إضافيًا في الماوس"
 
 msgid "Test"
 msgstr "‏تجربة"
 
-msgid "Thanks for using Easy Keys."
-msgstr "‏شكرًا لاستخدامك Easy Keys."
+msgid "Thanks for using InputForge."
+msgstr "‏شكرًا لاستخدامك InputForge."
 
 msgid "That button isn't learned."
 msgstr "‏هذا الزر غير مُتعلَّم."
@@ -1380,8 +1380,8 @@ msgstr "‏هذا الزر محفوظ بالفعل باسم \"{}\". استمع �
 msgid "This button's own job can't be changed."
 msgstr "‏لا يمكن تغيير الوظيفة الأصلية لهذا الزر."
 
-msgid "This isn't an Easy Keys export."
-msgstr "‏هذا ليس ملف تصدير من Easy Keys."
+msgid "This isn't an InputForge export."
+msgstr "‏هذا ليس ملف تصدير من InputForge."
 
 msgid "This macro can't be read."
 msgstr "‏تعذّرت قراءة هذا الماكرو."
@@ -1389,8 +1389,8 @@ msgstr "‏تعذّرت قراءة هذا الماكرو."
 msgid "This macro no longer exists."
 msgstr "‏هذا الماكرو لم يعد موجودًا."
 
-msgid "This mouse does the button's own job by itself, so Easy Keys can't turn it off. Your binding runs as well."
-msgstr "‏هذا الماوس ينفّذ وظيفة الزر الأصلية بنفسه، لذا لا يستطيع Easy Keys تعطيلها. الاختصار يعمل أيضًا."
+msgid "This mouse does the button's own job by itself, so InputForge can't turn it off. Your binding runs as well."
+msgstr "‏هذا الماوس ينفّذ وظيفة الزر الأصلية بنفسه، لذا لا يستطيع InputForge تعطيلها. الاختصار يعمل أيضًا."
 
 msgid "This profile already exists."
 msgstr "‏ملف التعريف هذا موجود بالفعل."
@@ -1434,8 +1434,8 @@ msgstr "‏أعلى اليمين"
 msgid "Try again"
 msgstr "‏إعادة المحاولة"
 
-msgid "Turn off the button's own job while Easy Keys uses it"
-msgstr "‏تعطيل الوظيفة الأصلية للزر أثناء استخدام Easy Keys له"
+msgid "Turn off the button's own job while InputForge uses it"
+msgstr "‏تعطيل الوظيفة الأصلية للزر أثناء استخدام InputForge له"
 
 msgid "Turning off start with Windows"
 msgstr "‏جارٍ إيقاف التشغيل مع Windows"
@@ -1452,14 +1452,14 @@ msgstr "‏رفع"
 msgid "Update"
 msgstr "‏تحديث"
 
-msgid "Update Easy Keys"
-msgstr "‏تحديث Easy Keys"
+msgid "Update InputForge"
+msgstr "‏تحديث InputForge"
 
 msgid "UPDATES"
 msgstr "‏التحديثات"
 
-msgid "Updating Easy Keys…"
-msgstr "‏جارٍ تحديث Easy Keys…"
+msgid "Updating InputForge…"
+msgstr "‏جارٍ تحديث InputForge…"
 
 msgid "used by 1 binding"
 msgstr "‏مستخدم في اختصار واحد"
@@ -1491,8 +1491,8 @@ msgstr "‏الإصدار {} · أُعيد بناؤه بلغة Rust"
 msgid "Waiting for the answer"
 msgstr "‏انتظار الرد"
 
-msgid "What Easy Keys did and any errors. Send it along when you report a problem."
-msgstr "‏ما فعله Easy Keys وأي أخطاء. أرفقه عند الإبلاغ عن مشكلة."
+msgid "What InputForge did and any errors. Send it along when you report a problem."
+msgstr "‏ما فعله InputForge وأي أخطاء. أرفقه عند الإبلاغ عن مشكلة."
 
 msgid "What's new"
 msgstr "‏ما الجديد"
@@ -1512,8 +1512,8 @@ msgstr "‏العجلة لأعلى"
 msgid "When no app profile matches"
 msgstr "‏عندما لا يطابق أي ملف تعريف لتطبيق"
 
-msgid "Where should Easy Keys go?"
-msgstr "‏أين تريد تثبيت Easy Keys؟"
+msgid "Where should InputForge go?"
+msgstr "‏أين تريد تثبيت InputForge؟"
 
 msgid "Where the microphone and paused badges appear. Click a spot on the screen."
 msgstr "‏مكان ظهور شارات الميكروفون والإيقاف المؤقت. انقر موضعًا على الشاشة."
@@ -1542,8 +1542,8 @@ msgstr "‏عنوان النافذة «{}»"
 msgid "Windows"
 msgstr "‏Windows"
 
-msgid "Windows keeps Easy Keys out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in Easy Keys."
-msgstr "‏يمنع Windows برنامج Easy Keys من الوصول إليه، لذا لن تعمل مفاتيحك والماكرو فيه. لحل ذلك، فعّل الإعدادات › التشغيل كمسؤول في Easy Keys."
+msgid "Windows keeps InputForge out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in InputForge."
+msgstr "‏يمنع Windows برنامج InputForge من الوصول إليه، لذا لن تعمل مفاتيحك والماكرو فيه. لحل ذلك، فعّل الإعدادات › التشغيل كمسؤول في InputForge."
 
 msgid "Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored."
 msgstr "‏يعمل مع Logitech (G305 وG402 وG502 وG502 X وMX…) وRedragon وأجهزة الماوس بدون علامة تجارية: الأزرار الجانبية، وأزرار DPI وG، وإمالة العجلة، والأزرار التي ترسل مفاتيح. يتم تجاهل النقر الأيسر والأيمن."
@@ -1744,70 +1744,70 @@ msgid "A spotlight on the pointer"
 msgstr "‏بقعة ضوء على المؤشر"
 
 msgid "Also lists the System profile's shortcuts, which work everywhere."
-msgstr "‏يعرض كمان اختصارات بروفايل النظام، اللي بتشتغل في كل مكان."
+msgstr "‏يعرض أيضًا اختصارات ملف تعريف النظام، التي تعمل في كل مكان."
 
 msgid "Always on top"
-msgstr "‏دايمًا في المقدمة"
+msgstr "‏دائمًا في المقدمة"
 
 msgid "A spotlight that follows the pointer until you click. Moving the mouse keeps it."
-msgstr "‏بقعة ضوء بتمشي ورا المؤشر لحد ما تدوس كليك. تحريك الماوس مش بيقفلها."
+msgstr "‏بقعة ضوء تتبع المؤشر حتى تنقر. تحريك الماوس لا يخفيها."
 
 msgid "Find my mouse"
-msgstr "‏فين الماوس"
+msgstr "‏أين الماوس"
 
 msgid "Hold its shortcut to see every shortcut of the app in front. Let go to close it."
-msgstr "‏اضغط مطوّلًا على اختصاره عشان تشوف كل اختصارات البرنامج اللي قدامك. سيبه عشان يقفل."
+msgstr "‏اضغط مطوّلًا على اختصاره لعرض كل اختصارات التطبيق الحالي. اتركه لإغلاقه."
 
 msgid "Hold to see the shortcuts of the app in front"
-msgstr "‏اضغط مطوّلًا لعرض اختصارات البرنامج اللي قدامك"
+msgstr "‏اضغط مطوّلًا لعرض اختصارات التطبيق الحالي"
 
 msgid "Include System shortcuts"
-msgstr "‏اعرض اختصارات النظام"
+msgstr "‏تضمين اختصارات النظام"
 
 msgid "It won't sleep until you press the shortcut again."
-msgstr "‏مش هينام لحد ما تدوس الاختصار تاني."
+msgstr "‏لن يدخل الجهاز في السكون حتى تضغط الاختصار مجددًا."
 
 msgid "Keep awake"
 msgstr "‏منع السكون"
 
 msgid "Keep the screen on too"
-msgstr "‏خلّي الشاشة شغالة كمان"
+msgstr "‏إبقاء الشاشة تعمل أيضًا"
 
 msgid "Keep the window in front above the others"
-msgstr "‏ثبّت النافذة اللي قدامك فوق الباقي"
+msgstr "‏تثبيت النافذة الحالية فوق النوافذ الأخرى"
 
 msgid "Keeping the PC awake"
-msgstr "‏الجهاز مش هينام"
+msgstr "‏الجهاز لن يدخل في السكون"
 
 msgid "Keeps the window in front above all others. Press again to let it go."
-msgstr "‏يثبّت النافذة اللي قدامك فوق كل النوافذ. دوس تاني عشان تفكها."
+msgstr "‏يُبقي النافذة الحالية فوق كل النوافذ. اضغط مجددًا لإلغاء التثبيت."
 
 msgid "Let go to close"
-msgstr "‏سيب عشان يقفل"
+msgstr "‏اترك للإغلاق"
 
 msgid "No longer on top"
-msgstr "‏مبقتش في المقدمة"
+msgstr "‏لم تعد في المقدمة"
 
 msgid "No shortcuts here yet."
-msgstr "‏مفيش اختصارات هنا لسه."
+msgstr "‏لا توجد اختصارات هنا بعد."
 
 msgid "Off: only the PC stays awake; the screen can still turn off."
-msgstr "‏مقفول: الجهاز بس اللي يفضل صاحي، والشاشة ممكن تطفي."
+msgstr "‏عند الإيقاف: يبقى الجهاز وحده مستيقظًا، وقد تنطفئ الشاشة."
 
 msgid "On now"
-msgstr "‏شغال دلوقتي"
+msgstr "‏يعمل الآن"
 
 msgid "On now: the PC won't sleep. Press the shortcut again to stop."
-msgstr "‏شغال دلوقتي: الجهاز مش هينام. دوس الاختصار تاني عشان توقفه."
+msgstr "‏يعمل الآن: لن يدخل الجهاز في السكون. اضغط الاختصار مجددًا لإيقافه."
 
 msgid "Paste plain text"
 msgstr "‏لصق نص عادي"
 
 msgid "Paste without the formatting"
-msgstr "‏لصق من غير تنسيق"
+msgstr "‏لصق دون تنسيق"
 
 msgid "Pastes what you copied as plain text: no fonts, colors or links. Works in every app."
-msgstr "‏يلصق اللي نسخته كنص عادي: من غير خطوط ولا ألوان ولا روابط. بيشتغل في أي برنامج."
+msgstr "‏يلصق ما نسخته كنص عادي: دون خطوط أو ألوان أو روابط. يعمل في أي تطبيق."
 
 msgid "Shortcut guide"
 msgstr "‏دليل الاختصارات"
@@ -1816,13 +1816,13 @@ msgid "Show it"
 msgstr "‏اعرضه"
 
 msgid "Sleep is back to normal"
-msgstr "‏السكون رجع طبيعي"
+msgstr "‏عاد السكون إلى وضعه الطبيعي"
 
 msgid "Stop the PC from sleeping, until pressed again"
-msgstr "‏امنع الجهاز من السكون لحد ما تدوس تاني"
+msgstr "‏منع الجهاز من السكون حتى تضغط مجددًا"
 
 msgid "Stops the PC from sleeping while you watch, read or download. Press again to stop."
-msgstr "‏يمنع الجهاز من السكون وانت بتتفرج أو بتقرا أو بتحمّل. دوس تاني عشان توقفه."
+msgstr "‏يمنع الجهاز من السكون أثناء المشاهدة أو القراءة أو التنزيل. اضغط مجددًا لإيقافه."
 
 msgid "Try it"
 msgstr "‏جرّبه"
@@ -1831,10 +1831,10 @@ msgid "Double tap"
 msgstr "‏ضغطة مزدوجة"
 
 msgid "Let go, click or press Esc to close"
-msgstr "‏سيب الزرار أو دوس كليك أو Esc عشان يقفل"
+msgstr "‏اترك الزر أو انقر أو اضغط Esc للإغلاق"
 
 msgid "Tap it twice quickly. A single press still works as usual."
-msgstr "‏دوس عليه مرتين بسرعة. الضغطة الواحدة بتفضل شغالة عادي."
+msgstr "‏اضغطه مرتين بسرعة. تظل الضغطة الواحدة تعمل كالمعتاد."
 
 msgid "Change shortcut"
 msgstr "‏تغيير الاختصار"
@@ -1843,46 +1843,46 @@ msgid "Edit"
 msgstr "‏تعديل"
 
 msgid "Every shortcut you made, by profile. Hold the guide's shortcut to see them over any app."
-msgstr "‏كل اختصاراتك مقسّمة على البروفايلات. اضغط مطوّلًا على اختصار الدليل عشان تشوفها فوق أي برنامج."
+msgstr "‏كل اختصاراتك مرتبة حسب ملف التعريف. اضغط مطوّلًا على اختصار الدليل لعرضها فوق أي تطبيق."
 
 msgid "Guide"
 msgstr "‏الدليل"
 
 msgid "In front now"
-msgstr "‏قدامك دلوقتي"
+msgstr "‏في المقدمة الآن"
 
-msgid "Lock {}? Easy Keys will keep using it in every app and won't switch profiles by itself until you unlock it."
-msgstr "‏تقفل على {}؟ Easy Keys هيفضل يستخدمه في كل البرامج، ومش هيبدّل البروفايل لوحده لحد ما تفك القفل."
+msgid "Lock {}? InputForge will keep using it in every app and won't switch profiles by itself until you unlock it."
+msgstr "‏قفل {}؟ سيستخدمه InputForge في كل التطبيقات، ولن يبدّل ملفات التعريف تلقائيًا حتى تلغي القفل."
 
 msgid "No shortcuts yet. Add some from a profile."
-msgstr "‏مفيش اختصارات لسه. ضيف من أي بروفايل."
+msgstr "‏لا توجد اختصارات بعد. أضفها من أي ملف تعريف."
 
 msgid "Nothing matches your search."
-msgstr "‏مفيش حاجة مطابقة للبحث."
+msgstr "‏لا توجد نتائج مطابقة لبحثك."
 
 msgid "Opens with"
-msgstr "‏بيفتح بـ"
+msgstr "‏يُفتح بـ"
 
 msgid "Search shortcuts"
-msgstr "‏ابحث في الاختصارات"
+msgstr "‏البحث في الاختصارات"
 
 msgid "Copy text from screen"
 msgstr "‏نسخ النص من الشاشة"
 
 msgid "Copy the text in it"
-msgstr "‏انسخ النص اللي فيها"
+msgstr "‏انسخ النص الموجود فيها"
 
 msgid "Couldn't read the text"
-msgstr "‏مقدرتش أقرا النص"
+msgstr "‏تعذّرت قراءة النص"
 
 msgid "Couldn't save the screenshot"
-msgstr "‏مقدرتش أحفظ الصورة"
+msgstr "‏تعذّر حفظ اللقطة"
 
 msgid "Marker, text, blur"
-msgstr "‏هايلايتر، نص، تشويش"
+msgstr "‏قلم تمييز، نص، تمويه"
 
 msgid "No text found"
-msgstr "‏مفيش نص"
+msgstr "‏لم يُعثر على نص"
 
 msgid "Pen, line, arrow, box"
 msgstr "‏قلم، خط، سهم، مربع"
@@ -1894,22 +1894,22 @@ msgid "Screenshot"
 msgstr "‏لقطة شاشة"
 
 msgid "Screenshot copied"
-msgstr "‏اتنسخت اللقطة"
+msgstr "‏تم نسخ اللقطة"
 
 msgid "Screenshot saved"
-msgstr "‏اتحفظت اللقطة"
+msgstr "‏تم حفظ اللقطة"
 
 msgid "Select an area or click a window, draw on it, then copy it or save it."
-msgstr "‏حدد جزء من الشاشة أو دوس على نافذة، ارسم عليه، وبعدين انسخه أو احفظه."
+msgstr "‏حدد جزءًا من الشاشة أو انقر نافذة، وارسم عليه، ثم انسخه أو احفظه."
 
 msgid "Select an area, draw on it, copy or save"
-msgstr "‏حدد جزء، ارسم عليه، انسخ أو احفظ"
+msgstr "‏حدد جزءًا، وارسم عليه، ثم انسخه أو احفظه"
 
 msgid "Select any text on the screen, even in a picture or a video, and it's copied. Uses Windows' own text recognition, in the languages on your PC."
-msgstr "‏حدد أي نص على الشاشة، حتى لو جوه صورة أو فيديو، وهيتنسخ. بيستخدم التعرّف على النص بتاع ويندوز نفسه، باللغات اللي على جهازك."
+msgstr "‏حدد أي نص على الشاشة، حتى داخل صورة أو فيديو، وسيُنسخ. يستخدم ميزة التعرّف على النص في Windows، باللغات المثبتة على جهازك."
 
 msgid "Select text anywhere and copy it"
-msgstr "‏حدد نص في أي مكان وانسخه"
+msgstr "‏حدد نصًا في أي مكان وانسخه"
 
 msgid "Size"
 msgstr "‏الحجم"
@@ -1918,58 +1918,58 @@ msgid "Straight lines, square boxes"
 msgstr "‏خطوط مستقيمة ومربعات متساوية"
 
 msgid "Text copied"
-msgstr "‏اتنسخ النص"
+msgstr "‏تم نسخ النص"
 
 msgid "Try a bigger area, or text that's clearer."
-msgstr "‏جرّب تحدد مساحة أكبر، أو نص أوضح."
+msgstr "‏جرّب تحديد مساحة أكبر، أو نصًا أوضح."
 
 msgid "Undo"
 msgstr "‏تراجع"
 
 msgid "While it's open"
-msgstr "‏وهي مفتوحة"
+msgstr "‏أثناء فتحها"
 
 msgid "{} lines copied"
-msgstr "‏اتنسخ {} سطر"
+msgstr "‏تم نسخ {} أسطر"
 
 msgid "The whole screen"
-msgstr "‏الشاشة كلها"
+msgstr "‏الشاشة كاملة"
 
 msgid "Opens on the window in front. Drag another area or click another window, draw on it, then copy it or save it."
-msgstr "‏بتفتح على النافذة اللي قدامك. اسحب جزء تاني أو دوس على نافذة تانية، ارسم عليها، وبعدين انسخها أو احفظها."
+msgstr "‏تُفتح على النافذة الحالية. اسحب منطقة أخرى أو انقر نافذة أخرى، وارسم عليها، ثم انسخها أو احفظها."
 
 msgid "Clear"
-msgstr "‏امسح"
+msgstr "‏مسح"
 
 msgid "Clipboard history"
 msgstr "‏سجل الحافظة"
 
 msgid "Clipboard history cleared"
-msgstr "‏اتمسح سجل الحافظة"
+msgstr "‏تم مسح سجل الحافظة"
 
 msgid "Everything you copied, to paste again"
-msgstr "‏كل اللي نسخته، عشان تلصقه تاني"
+msgstr "‏كل ما نسخته، لتلصقه مجددًا"
 
 msgid "Glowing border"
-msgstr "‏حدود منوّرة"
+msgstr "‏حدود متوهجة"
 
 msgid "How many to keep"
-msgstr "‏يحتفظ بكام عنصر"
+msgstr "‏عدد العناصر المحفوظة"
 
 msgid "Keep a history"
-msgstr "‏احتفظ بسجل"
+msgstr "‏الاحتفاظ بسجل"
 
 msgid "Keep pictures"
-msgstr "‏احتفظ بالصور"
+msgstr "‏الاحتفاظ بالصور"
 
 msgid "Keeps what you copy: text, pictures and files. Open it with its shortcut where you type, pick one and it's pasted."
-msgstr "‏بيحتفظ باللي بتنسخه: نصوص وصور وملفات. افتحه باختصاره مكان ما بتكتب، اختار حاجة وهتتلصق."
+msgstr "‏يحتفظ بما تنسخه: نصوص وصور وملفات. افتحه باختصاره حيث تكتب، واختر عنصرًا ليُلصق."
 
 msgid "Move"
 msgstr "‏تنقّل"
 
 msgid "Off: nothing you copy is kept."
-msgstr "‏لو مقفول: مفيش حاجة بتنسخها هتتحفظ."
+msgstr "‏عند الإيقاف: لا يُحفظ شيء مما تنسخه."
 
 msgid "Paste"
 msgstr "‏الصق"
@@ -1978,25 +1978,25 @@ msgid "Paste as plain text"
 msgstr "‏الصق كنص عادي"
 
 msgid "Paste that one"
-msgstr "‏الصق العنصر ده"
+msgstr "‏الصق هذا العنصر"
 
 msgid "Pin or unpin"
-msgstr "‏ثبّت أو فك التثبيت"
+msgstr "‏تثبيت أو إلغاء التثبيت"
 
 msgid "Saved now"
-msgstr "‏المحفوظ دلوقتي"
+msgstr "‏المحفوظ الآن"
 
 msgid "Screenshots and copied images, saved as pictures next to the history."
-msgstr "‏لقطات الشاشة والصور المنسوخة، بتتحفظ كصور جنب السجل."
+msgstr "‏لقطات الشاشة والصور المنسوخة، تُحفظ كصور بجوار السجل."
 
 msgid "Stored encrypted on this PC only. Copies from password managers and private windows are never kept."
-msgstr "‏متخزن متشفّر على الجهاز ده بس. اللي بيتنسخ من برامج الباسوردات والنوافذ الخاصة عمره ما بيتحفظ."
+msgstr "‏مخزّن مشفّرًا على هذا الجهاز فقط. لا يُحفظ أبدًا ما يُنسخ من مديري كلمات المرور والنوافذ الخاصة."
 
 msgid "The border of a window on top flashes when you pin it, then glows softly until you let it go."
-msgstr "‏حدود النافذة الثابتة فوق بتومض لما تثبّتها، وبعدين تفضل منوّرة بهدوء لحد ما تفكها."
+msgstr "‏تومض حدود النافذة المثبّتة في المقدمة عند تثبيتها، ثم تتوهج بهدوء حتى تلغي تثبيتها."
 
 msgid "The oldest go first. Pinned ones are always kept."
-msgstr "‏الأقدم بيتشال الأول. المثبّت بيفضل دايمًا."
+msgstr "‏يُحذف الأقدم أولًا. العناصر المثبّتة تبقى دائمًا."
 
 msgid "Type"
 msgstr "‏اكتب"
@@ -2005,16 +2005,16 @@ msgid "1 file"
 msgstr "‏ملف واحد"
 
 msgid "Enter paste  ·  Shift+Enter text only  ·  Ctrl+P pin  ·  Del remove"
-msgstr "‏Enter لصق  ·  Shift+Enter نص بس  ·  Ctrl+P تثبيت  ·  Del حذف"
+msgstr "‏Enter لصق  ·  Shift+Enter نص فقط  ·  Ctrl+P تثبيت  ·  Del حذف"
 
 msgid "Picture"
 msgstr "‏صورة"
 
 msgid "Type to search"
-msgstr "‏اكتب عشان تدوّر"
+msgstr "‏اكتب للبحث"
 
 msgid "now"
-msgstr "‏دلوقتي"
+msgstr "‏الآن"
 
 msgid "{} characters"
 msgstr "‏{} حرف"
@@ -2032,10 +2032,586 @@ msgid "{}m"
 msgstr "‏{} د"
 
 msgid "No changes to save"
-msgstr "‏مفيش تعديلات تتحفظ"
+msgstr "‏لا توجد تغييرات لحفظها"
 
 msgid "Save changes"
-msgstr "‏احفظ التعديلات"
+msgstr "‏حفظ التغييرات"
 
 msgid "The border of a window on top glows softly until you let it go. Off: it shows for a moment, then goes."
-msgstr "‏حدود النافذة الثابتة فوق بتفضل منوّرة بهدوء لحد ما تفكها. لو مقفول: بتظهر لحظة وتختفي."
+msgstr "‏تتوهج حدود النافذة المثبّتة في المقدمة بهدوء حتى تلغي تثبيتها. عند الإيقاف: تظهر لحظة ثم تختفي."
+
+msgid "3 months"
+msgstr "‏3 أشهر"
+
+msgid "A day"
+msgstr "‏يوم"
+
+msgid "A month"
+msgstr "‏شهر"
+
+msgid "A week"
+msgstr "‏أسبوع"
+
+msgid "All"
+msgstr "‏الكل"
+
+msgid "Copy"
+msgstr "‏انسخ"
+
+msgid "Delete after"
+msgstr "‏الحذف بعد"
+
+msgid "Delete group"
+msgstr "‏حذف المجموعة"
+
+msgid "Edit clip"
+msgstr "‏تعديل العنصر"
+
+msgid "Edit, add a note"
+msgstr "‏عدّل وأضف ملاحظة"
+
+msgid "Edit…"
+msgstr "‏تعديل…"
+
+msgid "For example: home address"
+msgstr "‏مثلًا: عنوان المنزل"
+
+msgid "Group name"
+msgstr "‏اسم المجموعة"
+
+msgid "Move to group"
+msgstr "‏نقل إلى مجموعة"
+
+msgid "Never"
+msgstr "‏أبدًا"
+
+msgid "Never keep from"
+msgstr "‏لا تحفظ من"
+
+msgid "New group"
+msgstr "‏مجموعة جديدة"
+
+msgid "New group with what's picked"
+msgstr "‏مجموعة جديدة بالعناصر المحددة"
+
+msgid "New group…"
+msgstr "‏مجموعة جديدة…"
+
+msgid "Next tab"
+msgstr "‏علامة التبويب التالية"
+
+msgid "Note (to find it by)"
+msgstr "‏ملاحظة (للبحث بها)"
+
+msgid "Nothing copied yet. Copy something and it shows here."
+msgstr "‏لم تنسخ شيئًا بعد. انسخ أي شيء وسيظهر هنا."
+
+msgid "Old ones go by themselves. Pinned ones and those in groups stay."
+msgstr "‏يُحذف القديم تلقائيًا. تبقى العناصر المثبّتة والموجودة في مجموعات."
+
+msgid "On one line"
+msgstr "‏في سطر واحد"
+
+msgid "Out of any group"
+msgstr "‏خارج أي مجموعة"
+
+msgid "Paste changed"
+msgstr "‏الصق مع تعديل"
+
+msgid "Paste changed, groups and more"
+msgstr "‏لصق مع تعديل، ومجموعات، والمزيد"
+
+msgid "Paste the one before"
+msgstr "‏الصق العنصر السابق"
+
+msgid "Paste them together"
+msgstr "‏الصقها معًا"
+
+msgid "Paste what you copied before the last one"
+msgstr "‏الصق ما نسخته قبل الأخير"
+
+msgid "Pastes what you copied before the last copy, without opening the history."
+msgstr "‏يلصق ما نسخته قبل آخر نسخة، دون فتح السجل."
+
+msgid "Pick a clip to see it in full."
+msgstr "‏اختر عنصرًا لعرضه كاملًا."
+
+msgid "Pick more"
+msgstr "‏اختر المزيد"
+
+msgid "Pick several, pasted together"
+msgstr "‏اختر عدة عناصر لتُلصق معًا"
+
+msgid "Picture · {} × {}"
+msgstr "‏صورة · {} × {}"
+
+msgid "Pin to the top"
+msgstr "‏تثبيت في الأعلى"
+
+msgid "Pinned"
+msgstr "‏المثبّت"
+
+msgid "Plain text"
+msgstr "‏نص عادي"
+
+msgid "Preview"
+msgstr "‏معاينة"
+
+msgid "Programs whose copies are never kept, by name, with commas between: keepass, bitwarden"
+msgstr "‏برامج لا يُحفظ ما يُنسخ منها أبدًا، بالاسم مع فواصل بينها: keepass, bitwarden"
+
+msgid "Rename"
+msgstr "‏إعادة تسمية"
+
+msgid "Rename group"
+msgstr "‏إعادة تسمية المجموعة"
+
+msgid "Right-click"
+msgstr "‏نقرة يمنى"
+
+msgid "Search, notes too"
+msgstr "‏ابحث، وفي الملاحظات أيضًا"
+
+msgid "Show or hide the preview"
+msgstr "‏إظهار المعاينة أو إخفاؤها"
+
+msgid "Text · {} characters"
+msgstr "‏نص · {} حرف"
+
+msgid "Text · {} lines"
+msgstr "‏نص · {} سطر"
+
+msgid "This group is empty. Right-click a clip to move it here."
+msgstr "‏هذه المجموعة فارغة. انقر بزر الماوس الأيمن على أي عنصر لنقله هنا."
+
+msgid "Title Case"
+msgstr "‏أول حرف كبير"
+
+msgid "Type to search, notes too"
+msgstr "‏اكتب للبحث، وفي الملاحظات أيضًا"
+
+msgid "UPPERCASE"
+msgstr "‏حروف كبيرة"
+
+msgid "Unpin"
+msgstr "‏إلغاء التثبيت"
+
+msgid "Without extra spaces"
+msgstr "‏دون مسافات زائدة"
+
+msgid "lowercase"
+msgstr "‏حروف صغيرة"
+
+msgid "{} picked"
+msgstr "‏{} محدد"
+
+msgid "{} shown"
+msgstr "‏{} معروض"
+
+msgid "Keeps the text and pictures you copy. Open it with its shortcut where you type, pick one and it's pasted."
+msgstr "‏يحتفظ بالنصوص والصور التي تنسخها. افتحه باختصاره حيث تكتب، واختر عنصرًا ليُلصق."
+
+msgid "6 months"
+msgstr "‏6 أشهر"
+
+msgid "A year"
+msgstr "‏سنة"
+
+msgid "Clips older than this go by themselves, however many there are. Pinned ones and those in groups stay."
+msgstr "‏تُحذف العناصر الأقدم من ذلك تلقائيًا، مهما كان عددها. تبقى العناصر المثبّتة والموجودة في مجموعات."
+
+msgid "From Ditto"
+msgstr "‏من Ditto"
+
+msgid "Ditto's history wasn't found on this computer"
+msgstr "‏لم يُعثر على سجل Ditto على هذا الكمبيوتر"
+
+msgid "Bringing in Ditto's history…"
+msgstr "‏جارٍ استيراد سجل Ditto…"
+
+msgid "Brought in {} from Ditto"
+msgstr "‏تم استيراد {} من Ditto"
+
+msgid "{} were here already"
+msgstr "‏{} موجودة بالفعل"
+
+msgid "Couldn't read Ditto's history"
+msgstr "‏تعذّرت قراءة سجل Ditto"
+
+msgid "{} groups"
+msgstr "‏{} مجموعات"
+
+msgid "Kept on this PC only, apart from the program. Copies from password managers and private windows are never kept."
+msgstr "‏محفوظ على هذا الجهاز فقط، بعيدًا عن البرنامج. لا يُحفظ أبدًا ما يُنسخ من مديري كلمات المرور والنوافذ الخاصة."
+
+msgid "Select area"
+msgstr "‏حدد المنطقة"
+
+msgid "Select the text"
+msgstr "‏حدد النص"
+
+msgid "Whole screen  Ctrl+A"
+msgstr "‏الشاشة كاملة  Ctrl+A"
+
+msgid "The app in front  W"
+msgstr "‏التطبيق الحالي  W"
+
+msgid "Move & resize  V"
+msgstr "‏تحريك وتغيير الحجم  V"
+
+msgid "Pen  P"
+msgstr "‏قلم  P"
+
+msgid "Line  L"
+msgstr "‏خط  L"
+
+msgid "Arrow  A"
+msgstr "‏سهم  A"
+
+msgid "Box  R"
+msgstr "‏مربع  R"
+
+msgid "Marker  H"
+msgstr "‏قلم تمييز  H"
+
+msgid "Text  T"
+msgstr "‏كتابة  T"
+
+msgid "Blur  B"
+msgstr "‏تمويه  B"
+
+msgid "Red  1"
+msgstr "‏أحمر  1"
+
+msgid "Yellow  2"
+msgstr "‏أصفر  2"
+
+msgid "Green  3"
+msgstr "‏أخضر  3"
+
+msgid "Blue  4"
+msgstr "‏أزرق  4"
+
+msgid "White  5"
+msgstr "‏أبيض  5"
+
+msgid "Black  6"
+msgstr "‏أسود  6"
+
+msgid "Undo  Ctrl+Z"
+msgstr "‏تراجع  Ctrl+Z"
+
+msgid "Copy the text  O"
+msgstr "‏انسخ النص  O"
+
+msgid "Save  Ctrl+S"
+msgstr "‏احفظ  Ctrl+S"
+
+msgid "Copy  Enter"
+msgstr "‏انسخ  Enter"
+
+msgid "Close  Esc"
+msgstr "‏إغلاق  Esc"
+
+msgid "ACTS AS"
+msgstr "‏يعمل كـ"
+
+msgid "Acts as {}"
+msgstr "‏يعمل كـ {}"
+
+msgid "Battery empty"
+msgstr "‏البطارية فارغة"
+
+msgid "Battery full"
+msgstr "‏البطارية ممتلئة"
+
+msgid "Battery half full"
+msgstr "‏البطارية في المنتصف"
+
+msgid "Battery low"
+msgstr "‏البطارية منخفضة"
+
+msgid "Click a button to change what it does. It lights up as you press it once a controller is connected."
+msgstr "‏انقر زرًا لتغيير وظيفته. يضيء عند الضغط عليه بعد توصيل يد التحكم."
+
+msgid "Connect an Xbox-style controller"
+msgstr "‏صِل يد تحكم من نوع Xbox"
+
+msgid "Connected"
+msgstr "‏متصلة"
+
+msgid "Controller connected"
+msgstr "‏يد التحكم متصلة"
+
+msgid "Dead zone"
+msgstr "‏المنطقة الميتة"
+
+msgid "Does its own job"
+msgstr "‏يؤدي وظيفته الأصلية"
+
+msgid "Does nothing in games"
+msgstr "‏لا يفعل شيئًا في الألعاب"
+
+msgid "GAMEPAD"
+msgstr "‏يد التحكم"
+
+msgid "Gamepad"
+msgstr "‏يد التحكم"
+
+msgid "Games get these changes through the virtual controller: turn it on above."
+msgstr "‏تصل هذه التغييرات إلى الألعاب عبر يد التحكم الافتراضية: فعّلها في الأعلى."
+
+msgid "Games see InputForge's controller"
+msgstr "‏الألعاب ترى يد InputForge"
+
+msgid "Games see both"
+msgstr "‏الألعاب ترى اليدين معًا"
+
+msgid "Games see only the virtual one"
+msgstr "‏الألعاب ترى اليد الافتراضية فقط"
+
+msgid "Get it"
+msgstr "‏تنزيل"
+
+msgid "Hide the real controller"
+msgstr "‏إخفاء يد التحكم الحقيقية"
+
+msgid "How far a stick moves before games notice. More stops a worn stick from drifting."
+msgstr "‏مقدار تحريك العصا قبل أن تلاحظه الألعاب. القيمة الأكبر تمنع العصا المستهلكة من الانجراف."
+
+msgid "Needs HidHide"
+msgstr "‏يتطلب HidHide"
+
+msgid "No controller"
+msgstr "‏لا توجد يد تحكم"
+
+msgid "Nothing"
+msgstr "‏لا شيء"
+
+msgid "Press a button to see it light up. Click one to change what it does."
+msgstr "‏اضغط زرًا ليضيء. انقر أي زر لتغيير وظيفته."
+
+msgid "Reset all"
+msgstr "‏استعادة الكل"
+
+msgid "Swap the controller's buttons, tune its sticks, and use its buttons in your profiles."
+msgstr "‏بدّل أزرار يد التحكم، واضبط عصيّها، واستخدم أزرارها في ملفات التعريف."
+
+msgid "Swap the sticks"
+msgstr "‏تبديل العصوين"
+
+msgid "The left stick moves like the right one, and the other way round."
+msgstr "‏تتحرك العصا اليسرى كاليمنى، والعكس."
+
+msgid "To make a button press keys or run a macro, add it to a profile like any key. With the virtual controller on, games don't get the buttons a profile uses."
+msgstr "‏لجعل زر يضغط مفاتيح أو يشغّل ماكرو، أضفه إلى ملف تعريف كأي مفتاح. ومع تفعيل يد التحكم الافتراضية، لا تصل إلى الألعاب الأزرار التي يستخدمها ملف تعريف."
+
+msgid "Turn on the virtual controller first"
+msgstr "‏فعّل يد التحكم الافتراضية أولًا"
+
+msgid "Turn over the left stick"
+msgstr "‏عكس العصا اليسرى"
+
+msgid "Turn over the right stick"
+msgstr "‏عكس العصا اليمنى"
+
+msgid "Up becomes down."
+msgstr "‏الأعلى يصبح أسفل."
+
+msgid "Up becomes down: for games that look the other way."
+msgstr "‏الأعلى يصبح أسفل: للألعاب التي تنظر بالاتجاه المعاكس."
+
+msgid "ViGEmBus isn't installed"
+msgstr "‏ViGEmBus غير مثبّت"
+
+msgid "Virtual controller"
+msgstr "‏يد التحكم الافتراضية"
+
+msgid "Waits for a controller"
+msgstr "‏بانتظار يد تحكم"
+
+msgid "Wired"
+msgstr "‏سلكية"
+
+msgid "View"
+msgstr "‏عرض"
+
+msgid "Menu"
+msgstr "‏القائمة"
+
+msgid "Xbox button"
+msgstr "‏زر Xbox"
+
+msgid "Xbox"
+msgstr "‏Xbox"
+
+msgid "Left stick click"
+msgstr "‏ضغط العصا اليسرى"
+
+msgid "LS"
+msgstr "‏LS"
+
+msgid "Right stick click"
+msgstr "‏ضغط العصا اليمنى"
+
+msgid "RS"
+msgstr "‏RS"
+
+msgid "D-pad Up"
+msgstr "‏أسهم: أعلى"
+
+msgid "D-pad ↑"
+msgstr "‏أسهم ↑"
+
+msgid "D-pad Down"
+msgstr "‏أسهم: أسفل"
+
+msgid "D-pad ↓"
+msgstr "‏أسهم ↓"
+
+msgid "D-pad Left"
+msgstr "‏أسهم: يسار"
+
+msgid "D-pad ←"
+msgstr "‏أسهم ←"
+
+msgid "D-pad Right"
+msgstr "‏أسهم: يمين"
+
+msgid "D-pad →"
+msgstr "‏أسهم →"
+
+msgid "Left trigger (LT)"
+msgstr "‏الزناد الأيسر (LT)"
+
+msgid "LT"
+msgstr "‏LT"
+
+msgid "Right trigger (RT)"
+msgstr "‏الزناد الأيمن (RT)"
+
+msgid "RT"
+msgstr "‏RT"
+
+msgid "Left bumper (LB)"
+msgstr "‏الزر الكتفي الأيسر (LB)"
+
+msgid "LB"
+msgstr "‏LB"
+
+msgid "Right bumper (RB)"
+msgstr "‏الزر الكتفي الأيمن (RB)"
+
+msgid "RB"
+msgstr "‏RB"
+
+msgid "BUTTON LAYOUT"
+msgstr "‏توزيع الأزرار"
+
+msgid "Click a button, then press the controller button that should do its job."
+msgstr "‏انقر زرًا، ثم اضغط زر يد التحكم الذي سيؤدي وظيفته."
+
+msgid "Games get this layout through the virtual controller: turn it on above."
+msgstr "‏يصل هذا التوزيع إلى الألعاب عبر يد التحكم الافتراضية: فعّلها في الأعلى."
+
+msgid "Press the button on your controller"
+msgstr "‏اضغط الزر على يد التحكم"
+
+msgid "No controller connected"
+msgstr "‏لا توجد يد تحكم متصلة"
+
+msgid "It will do the job of {}. The button that did it takes this one's old job."
+msgstr "‏سيؤدي وظيفة {}، ويأخذ الزر الذي كان يؤديها وظيفة هذا الزر القديمة."
+
+msgid "Pick the controller button that should do the job of {}:"
+msgstr "‏اختر زر يد التحكم الذي سيؤدي وظيفة {}:"
+
+msgid "Turn it off"
+msgstr "‏تعطيله"
+
+msgid "Back to itself"
+msgstr "‏إرجاعه لوظيفته"
+
+msgid "{} now does the job of {}"
+msgstr "‏أصبح {} يؤدي وظيفة {}"
+
+msgid "Hiding the controller didn't work: {}"
+msgstr "‏تعذّر إخفاء يد التحكم: {}"
+
+msgid "Installed. Restart Windows to finish."
+msgstr "‏اكتمل التثبيت. أعد تشغيل Windows للإنهاء."
+
+msgid "Installing… Windows will ask for permission."
+msgstr "‏جارٍ التثبيت… سيطلب Windows الإذن."
+
+msgid "Needs a small driver: one click"
+msgstr "‏يحتاج إلى تعريف صغير: بنقرة واحدة"
+
+msgid "Ready"
+msgstr "‏جاهز"
+
+msgid "Restart Windows to finish"
+msgstr "‏أعد تشغيل Windows للإنهاء"
+
+msgid "Saving the download failed: {}"
+msgstr "‏تعذّر حفظ الملف الذي نُزّل: {}"
+
+msgid "Set up"
+msgstr "‏تجهيز"
+
+msgid "The download isn't signed by its maker, so it wasn't run."
+msgstr "‏الملف الذي نُزّل غير موقّع من صانعه، لذا لم يُشغَّل."
+
+msgid "The setup didn't start."
+msgstr "‏لم يبدأ التثبيت."
+
+msgid "The setup ended with code {}."
+msgstr "‏انتهى التثبيت بالرمز {}."
+
+msgid "The setup was cancelled."
+msgstr "‏أُلغي التثبيت."
+
+msgid "Windows didn't get permission, so nothing was installed."
+msgstr "‏لم يحصل Windows على الإذن، فلم يُثبَّت شيء."
+
+msgid "Connect an Xbox, PS4 or PS5 controller"
+msgstr "‏صِل يد تحكم Xbox أو PS4 أو PS5"
+
+msgid "PS4 controller"
+msgstr "‏يد تحكم PS4"
+
+msgid "Touchpad"
+msgstr "‏لوحة اللمس"
+
+msgid "Touchpad click"
+msgstr "‏ضغط لوحة اللمس"
+
+msgid "Xbox controller"
+msgstr "‏يد تحكم Xbox"
+
+msgid "Cross ×"
+msgstr "‏إكس ×"
+
+msgid "Circle ○"
+msgstr "‏دائرة ○"
+
+msgid "Square □"
+msgstr "‏مربع □"
+
+msgid "Triangle △"
+msgstr "‏مثلث △"
+
+msgid "Left stick click (L3)"
+msgstr "‏ضغط العصا اليسرى (L3)"
+
+msgid "Right stick click (R3)"
+msgstr "‏ضغط العصا اليمنى (R3)"
+
+msgid "Share / Create"
+msgstr "‏Share / Create"
+
+msgid "Share"
+msgstr "‏Share"
+
+msgid "PS button"
+msgstr "‏زر PS"

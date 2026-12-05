@@ -165,6 +165,7 @@ fn defs() -> Vec<Def> {
         Def { name: "Paste Plain Text", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Paste without the formatting"), kind: "NoRepeat", press: vec!["Tool; PastePlain;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "Screenshot", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Select an area, draw on it, copy or save"), kind: "NoRepeat", press: vec!["Tool; Snip;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "Clipboard History", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Everything you copied, to paste again"), kind: "NoRepeat", press: vec!["Tool; Clips;".into()], hold: vec![], release: vec![], holds: vec![] },
+        Def { name: "Paste Previous Clip", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Paste what you copied before the last one"), kind: "NoRepeat", press: vec!["Tool; ClipPrev;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "Copy Text From Screen", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Select text anywhere and copy it"), kind: "NoRepeat", press: vec!["Tool; Ocr;".into()], hold: vec![], release: vec![], holds: vec![] },
         // Mouse
         Def { name: "Double Click", cat: crate::i18n::mark("Mouse"), desc: crate::i18n::mark("Two left clicks"), kind: "NoRepeat", press: click("LButton", 2), hold: vec![], release: vec![], holds: vec![] },

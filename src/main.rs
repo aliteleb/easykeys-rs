@@ -1,11 +1,12 @@
 #![windows_subsystem = "windows"]
-//! Easy Keys: keyboard and mouse remapping, macros and per-app profiles.
+//! InputForge: keyboard and mouse remapping, macros and per-app profiles.
 
 mod api;
 mod app;
 mod data;
 mod engine;
 mod events;
+mod gamepad;
 mod hardware;
 mod i18n;
 mod log;
@@ -16,7 +17,6 @@ mod picker;
 mod tools;
 mod snip;
 mod clips;
-mod clips_ui;
 mod setup;
 mod single_instance;
 mod startup;
@@ -28,9 +28,32 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
 
-    // "Easy Keys Setup.exe", `--setup` or `--remove`: install or remove.
+    // "InputForge Setup.exe", `--setup` or `--remove`: install or remove.
     if let Some(mode) = setup::mode(&args) {
         setup::run(mode);
+        return;
+    }
+
+    // `--fake-pad [seconds]`: a controller that plays by itself (ViGEm), for
+    // trying the Gamepad page without a real one.
+    if let Some(i) = args.iter().position(|a| a == "--fake-pad") {
+        gamepad::fake_pad(args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(60));
+        return;
+    }
+
+    // `--pad-run [seconds]`: only the gamepad part, with the saved settings
+    // (diagnostics: the virtual controller without the window).
+    if let Some(i) = args.iter().position(|a| a == "--pad-run") {
+        app::init(data::Store::load(&data::data_path()));
+        gamepad::load_settings();
+        gamepad::start();
+        std::thread::sleep(std::time::Duration::from_secs(args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(10)));
+        return;
+    }
+
+    // `--pad-probe [seconds]`: print what every XInput slot holds (diagnostics).
+    if let Some(i) = args.iter().position(|a| a == "--pad-probe") {
+        gamepad::probe(args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(5));
         return;
     }
 
@@ -46,7 +69,7 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--decrypt") {
         let path = args.get(i + 1).map(std::path::PathBuf::from).unwrap_or_else(data::data_path);
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        match data::crypto::decrypt(&text) {
+        match data::crypto::open_text(&text) {
             Ok(plain) => println!("{plain}"),
             Err(e) => println!("cannot read {}: {e}", path.display()),
         }
@@ -57,7 +80,7 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--check-data") {
         let path = args.get(i + 1).map(std::path::PathBuf::from).unwrap_or_else(data::data_path);
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        match data::crypto::decrypt(&text) {
+        match data::crypto::open_text(&text) {
             Ok(plain) => {
                 let doc: serde_json::Value = serde_json::from_str(&plain).unwrap_or_default();
                 let model = data::Model::from_doc(&doc);
@@ -77,11 +100,29 @@ fn main() {
                         println!("      press: {:?}\n      hold: {:?}\n      release: {:?}", m.on_press, m.while_holding, m.on_release);
                     }
                 }
-                // Re-encrypting must give back the same text the C# version wrote.
-                let again = data::crypto::encrypt(&plain);
-                println!("round trip identical: {}", again == text.trim());
             }
             Err(e) => println!("cannot read {}: {e}", path.display()),
+        }
+        return;
+    }
+
+    // `--import-ditto`: bring in Ditto's history (with InputForge closed; the
+    // button in Tools > Clipboard does the same while it runs).
+    if has("--import-ditto") {
+        app::init(data::Store::load(&data::data_path()));
+        let Some(found) = clips::ditto::find() else {
+            println!("Ditto's history wasn't found");
+            return;
+        };
+        println!("reading {}", found.db.display());
+        match clips::ditto::import(&found, clips::keep_days()) {
+            Ok(d) => {
+                let mut store = app::app().store.lock().unwrap();
+                store.set_setting("ClipKeepDays", serde_json::json!(d.days));
+                store.save();
+                println!("added {}, already here {}, new groups {}, kept for {} days (0: for good)", d.added, d.had, d.groups, d.days);
+            }
+            Err(e) => println!("failed: {e}"),
         }
         return;
     }
@@ -91,6 +132,10 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--shot") {
         let get = |n: usize| args.get(i + n).cloned().unwrap_or_default();
         app::init(data::Store::load(&data::data_path()));
+        if get(1) == "gamepad" {
+            gamepad::load_settings();
+            gamepad::start();
+        }
         ui::shot(&get(1), &get(4), &get(2), get(3) == "ar");
         return;
     }
@@ -115,6 +160,10 @@ fn main() {
     engine::hook::start();
     engine::foreground::start(|w| app::app().on_window(w));
     apply_startup_settings();
+    gamepad::load_settings();
+    gamepad::start();
+    // The startup task from when it was called Easy Keys: one for InputForge instead.
+    std::thread::spawn(|| startup::replace_old(setting("StartEasyKeysOnSystemStartup", false), setting("RunAsadministrator", false)));
 
     ui::run(has("--startup"));
 }

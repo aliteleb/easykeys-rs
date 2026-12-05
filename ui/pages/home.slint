@@ -144,7 +144,7 @@ export component HomePage inherits Page {
                 spacing: 10px;
                 alignment: center;
                 ToggleRow {
-                    title: @tr("Easy Keys enabled");
+                    title: @tr("InputForge enabled");
                     desc: @tr("Insert pauses anywhere");
                     on: !State.paused;
                     toggled(v) => { Api.set-paused(!v); }
@@ -198,7 +198,7 @@ export component HomePage inherits Page {
     }
     Rectangle { height: 14px; }
     Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-        text: @tr("Press Insert anywhere to pause or resume. Closing this window keeps Easy Keys running in the tray.");
+        text: @tr("Press Insert anywhere to pause or resume. Closing this window keeps InputForge running in the tray.");
         color: Theme.muted;
         font-size: 12px;
         wrap: word-wrap;

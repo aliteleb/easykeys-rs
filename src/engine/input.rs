@@ -1,5 +1,5 @@
 //! Sending keys and mouse input. Every event carries `TAG` in dwExtraInfo, so
-//! the hooks recognise EasyKeys' own input and let it through untouched.
+//! the hooks recognise InputForge's own input and let it through untouched.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
@@ -10,7 +10,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
-/// "EKEY": marks input EasyKeys sent itself.
+/// "EKEY": marks input InputForge sent itself.
 pub const TAG: usize = 0x454B_4559;
 
 /// Keys that need the extended-key flag (right Ctrl/Alt, navigation block…).
@@ -58,7 +58,7 @@ pub fn key(vk: u16, down: bool) {
     send(&[key_input(vk, down)]);
 }
 
-/// Presses or releases a mouse button by its EasyKeys name. Wheel names send
+/// Presses or releases a mouse button by its InputForge name. Wheel names send
 /// one notch (on press only). Returns false for names it doesn't know.
 pub fn mouse_button(name: &str, down: bool) -> bool {
     let (flags, data) = match (name, down) {
@@ -100,5 +100,7 @@ pub fn press(key: &crate::data::Key, down: bool) {
         crate::data::Key::Mouse(name) => {
             mouse_button(name, down);
         }
+        // On InputForge's virtual controller.
+        crate::data::Key::Pad(name) => crate::gamepad::press(name, down),
     }
 }

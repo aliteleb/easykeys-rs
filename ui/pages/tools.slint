@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap } from "../widgets.slint";
 import { State, Api } from "../state.slint";
+import { LineEdit } from "std-widgets.slint";
 import { SettingGroup } from "other.slint";
 
 /// A tool's name, what it does, where it's bound, and its two buttons.
@@ -156,7 +157,7 @@ component ToolTab inherits Rectangle {
 
 export component ToolsPage inherits Page {
     max-content: 1180px;
-    property <int> sel: 0;
+    property <int> sel <=> State.tool-sel;
     PageHead { title: @tr("Tools"); sub: @tr("Built-in tools. Put them on any key or mouse button."); }
     HorizontalLayout {
         spacing: 24px;
@@ -509,10 +510,20 @@ export component ToolsPage inherits Page {
                 icon: Icons.clipboard;
                 tint: Theme.violet;
                 title: @tr("Clipboard history");
-                desc: @tr("Keeps what you copy: text, pictures and files. Open it with its shortcut where you type, pick one and it's pasted.");
+                desc: @tr("Keeps the text and pictures you copy. Open it with its shortcut where you type, pick one and it's pasted.");
                 uses: State.tool-uses[9];
                 name: "Clipboard History";
                 run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            ToolHead {
+                icon: Icons.history;
+                tint: Theme.violet;
+                title: @tr("Paste the one before");
+                desc: @tr("Pastes what you copied before the last copy, without opening the history.");
+                uses: State.tool-uses[10];
+                name: "Paste Previous Clip";
+                show-run: false;
             }
             Rectangle { height: 10px; }
             Card {
@@ -528,21 +539,34 @@ export component ToolsPage inherits Page {
                         Toggle { on: State.clip-images; toggled(v) => { Api.pk-set("clip-images", v ? 1 : 0); } }
                     }
                     Option {
-                        title: @tr("How many to keep");
-                        desc: @tr("The oldest go first. Pinned ones are always kept.");
+                        title: @tr("Delete after");
+                        desc: @tr("Clips older than this go by themselves, however many there are. Pinned ones and those in groups stay.");
                         Seg {
-                            items: [{ text: "50", icon: "" }, { text: "100", icon: "" }, { text: "200", icon: "" }, { text: "500", icon: "" }, { text: "1000", icon: "" }];
-                            current: State.clip-max;
-                            picked(i) => { Api.pk-set("clip-max", i); }
+                            items: [{ text: @tr("A day"), icon: "" }, { text: @tr("A week"), icon: "" }, { text: @tr("A month"), icon: "" }, { text: @tr("3 months"), icon: "" }, { text: @tr("6 months"), icon: "" }, { text: @tr("A year"), icon: "" }, { text: @tr("Never"), icon: "" }];
+                            current: State.clip-days;
+                            picked(i) => { Api.pk-set("clip-days", i); }
+                        }
+                    }
+                    Option {
+                        title: @tr("Never keep from");
+                        desc: @tr("Programs whose copies are never kept, by name, with commas between: keepass, bitwarden");
+                        LineEdit {
+                            transform-scale-x: Theme.flip;
+                            width: 260px;
+                            text: State.clip-skip;
+                            placeholder-text: "keepass, bitwarden";
+                            changed has-focus => { State.typing = self.has-focus; }
+                            edited(t) => { Api.clip-skip(t); }
                         }
                     }
                     Option {
                         last: true;
                         title: @tr("Saved now");
-                        desc: @tr("Stored encrypted on this PC only. Copies from password managers and private windows are never kept.");
+                        desc: @tr("Kept on this PC only, apart from the program. Copies from password managers and private windows are never kept.");
                         HorizontalLayout {
                             spacing: 12px;
                             Text { transform-scale-x: Theme.flip; text: State.clip-count; color: Theme.accent; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                            Btn { small: true; text: @tr("From Ditto"); icon: Icons.history; clicked => { Api.tool-run("Import Ditto"); } }
                             Btn { small: true; kind: 3; text: @tr("Clear"); icon: Icons.trash; enabled: State.clip-count > 0; clicked => { Api.tool-run("Clear Clipboard History"); } }
                         }
                     }
@@ -559,16 +583,22 @@ export component ToolsPage inherits Page {
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 8px;
-                            KeyHelp { key: @tr("Type"); does: @tr("Search"); }
+                            KeyHelp { key: @tr("Type"); does: @tr("Search, notes too"); }
                             KeyHelp { key: "↑  ↓"; does: @tr("Move"); }
                             KeyHelp { key: "Enter"; does: @tr("Paste"); }
                             KeyHelp { key: "Shift + Enter"; does: @tr("Paste as plain text"); }
+                            KeyHelp { key: "Ctrl / Shift + Click"; does: @tr("Pick several, pasted together"); }
+                            KeyHelp { key: "Ctrl + 1 – 9"; does: @tr("Paste that one"); }
+                            KeyHelp { key: @tr("Right-click"); does: @tr("Paste changed, groups and more"); }
                         }
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 8px;
-                            KeyHelp { key: "1 – 9"; does: @tr("Paste that one"); }
+                            KeyHelp { key: "F2"; does: @tr("Edit, add a note"); }
+                            KeyHelp { key: "F3"; does: @tr("Show or hide the preview"); }
                             KeyHelp { key: "Ctrl + P"; does: @tr("Pin or unpin"); }
+                            KeyHelp { key: "F7"; does: @tr("New group with what's picked"); }
+                            KeyHelp { key: "Ctrl + Tab"; does: @tr("Next tab"); }
                             KeyHelp { key: "Del"; does: @tr("Delete"); }
                             KeyHelp { key: "Esc"; does: @tr("Close"); }
                         }

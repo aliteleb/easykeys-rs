@@ -1,4 +1,4 @@
-//! Pressing keys on the Shortcut guide or a profile page: Easy Keys' bindings
+//! Pressing keys on the Shortcut guide or a profile page: InputForge's bindings
 //! don't fire there, the shortcuts the keys make light up instead (each key
 //! as it goes down, then the arrow and the result once all are held), and the
 //! page scrolls to the one being pressed.

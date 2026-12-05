@@ -1,4 +1,4 @@
-// Easy Keys' own setup window, for installing, updating and removing
+// InputForge's own setup window, for installing, updating and removing
 // (src/setup.rs). Same look as the app: Hub colors, rounded pill buttons.
 
 import { Theme } from "theme.slint";
@@ -77,7 +77,7 @@ export component SetupWindow inherits Window {
     in property <bool> dir-refused;
     in-out property <bool> desktop-shortcut: true;
     in-out property <bool> remove-data;
-    in property <image> app-icon: @image-url("../assets/app/icon.png");
+    in property <image> app-icon: @image-url("../assets/app/logo.png");
 
     callback primary();
     callback secondary();
@@ -86,7 +86,7 @@ export component SetupWindow inherits Window {
 
     property <bool> removing: mode == "remove";
 
-    title: removing ? @tr("Remove Easy Keys") : @tr("Easy Keys Setup");
+    title: removing ? @tr("Remove InputForge") : @tr("InputForge Setup");
     icon: app-icon;
     width: 600px;
     height: 480px;
@@ -169,14 +169,14 @@ export component SetupWindow inherits Window {
             font-weight: 700;
             color: #ffffff;
             wrap: word-wrap;
-            text: root.phase == "failed" ? (root.removing ? @tr("Couldn't remove Easy Keys") : @tr("Setup couldn't finish"))
-                : root.phase == "working" ? (root.removing ? @tr("Removing Easy Keys…") : root.kind == "update" ? @tr("Updating Easy Keys…") : @tr("Installing Easy Keys…"))
-                : root.phase == "done" ? (root.removing ? @tr("Easy Keys is removed") : @tr("Easy Keys is ready"))
-                : root.removing ? @tr("Remove Easy Keys?")
-                : root.kind == "update" ? @tr("Update Easy Keys")
-                : root.kind == "reinstall" ? @tr("Reinstall Easy Keys")
+            text: root.phase == "failed" ? (root.removing ? @tr("Couldn't remove InputForge") : @tr("Setup couldn't finish"))
+                : root.phase == "working" ? (root.removing ? @tr("Removing InputForge…") : root.kind == "update" ? @tr("Updating InputForge…") : @tr("Installing InputForge…"))
+                : root.phase == "done" ? (root.removing ? @tr("InputForge is removed") : @tr("InputForge is ready"))
+                : root.removing ? @tr("Remove InputForge?")
+                : root.kind == "update" ? @tr("Update InputForge")
+                : root.kind == "reinstall" ? @tr("Reinstall InputForge")
                 : root.kind == "older" ? @tr("Install an older version?")
-                : @tr("Install Easy Keys");
+                : @tr("Install InputForge");
         }
         Rectangle { height: 10px; }
         Text {
@@ -186,8 +186,8 @@ export component SetupWindow inherits Window {
             color: root.phase == "failed" ? Theme.danger : Theme.text2;
             text: root.phase == "failed" ? root.message
                 : root.phase == "working" ? root.step
-                : root.phase == "done" ? (root.removing ? @tr("Thanks for using Easy Keys.") : @tr("It's in the Start menu, and it waits in the tray next to the clock."))
-                : root.removing ? @tr("Easy Keys stops and leaves this PC. Your profiles and macros can stay for next time.")
+                : root.phase == "done" ? (root.removing ? @tr("Thanks for using InputForge.") : @tr("It's in the Start menu, and it waits in the tray next to the clock."))
+                : root.removing ? @tr("InputForge stops and leaves this PC. Your profiles and macros can stay for next time.")
                 : root.kind == "update" ? @tr("Version {} is installed. This updates it to {}. Your profiles and macros stay.", root.installed-version, root.version)
                 : root.kind == "reinstall" ? @tr("Version {} is already installed. Install it again? Your profiles and macros stay.", root.version)
                 : root.kind == "older" ? @tr("Version {} is installed, which is newer than this one ({}).", root.installed-version, root.version)
@@ -223,7 +223,7 @@ export component SetupWindow inherits Window {
                     primary: true;
                     danger: root.removing && root.phase == "welcome";
                     text: root.phase == "failed" ? @tr("Try again")
-                        : root.phase == "done" ? (root.removing ? @tr("Close") : @tr("Open Easy Keys"))
+                        : root.phase == "done" ? (root.removing ? @tr("Close") : @tr("Open InputForge"))
                         : root.removing ? @tr("Remove")
                         : root.kind == "update" ? @tr("Update")
                         : root.kind == "reinstall" ? @tr("Reinstall")
@@ -232,7 +232,7 @@ export component SetupWindow inherits Window {
                     clicked => { root.primary(); }
                 }
                 if (root.removing && root.phase == "welcome") || root.phase == "failed" || (root.phase == "done" && !root.removing): SetupButton {
-                    text: root.removing && root.phase == "welcome" ? @tr("Keep Easy Keys") : @tr("Close");
+                    text: root.removing && root.phase == "welcome" ? @tr("Keep InputForge") : @tr("Close");
                     clicked => { root.secondary(); }
                 }
             }
@@ -283,7 +283,7 @@ export component SetupWindow inherits Window {
     Text {
         x: 16px;
         y: parent.height - 28px;
-        text: @tr("Easy Keys {}", root.version);
+        text: @tr("InputForge {}", root.version);
         color: Theme.muted;
         font-size: 11px;
     }

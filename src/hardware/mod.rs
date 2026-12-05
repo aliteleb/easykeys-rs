@@ -35,12 +35,12 @@ struct Map {
     spy: bool,
     /// Logitech device index, for spy and control maps.
     hpp_dev: u8,
-    /// A Logitech control (feature 0x1B04) diverted to Easy Keys.
+    /// A Logitech control (feature 0x1B04) diverted to InputForge.
     cid: Option<u16>,
     raw_button: Option<u8>,
     /// A key the mouse sends, with the modifiers sent with it.
     key: Option<(u16, Vec<u16>)>,
-    /// Keep the button's own job (Back, a key…) while Easy Keys uses it too.
+    /// Keep the button's own job (Back, a key…) while InputForge uses it too.
     keep_own: bool,
 }
 
@@ -521,7 +521,7 @@ pub fn describe(m: &Value) -> (String, String) {
     }
 }
 
-/// Can Easy Keys turn off a button's own job? 0: no, the mouse does it by
+/// Can InputForge turn off a button's own job? 0: no, the mouse does it by
 /// itself; 1: yes, the user picks (KeepOwnJob); 2: it's always off.
 pub fn own_job(m: &Value) -> i32 {
     match m["InputKind"].as_str() {
@@ -970,7 +970,7 @@ fn device_name(vid: u16, pid: u16, product: &str) -> String {
     }
 }
 
-/// Connected mice with what Easy Keys can do on each.
+/// Connected mice with what InputForge can do on each.
 fn devices() -> Value {
     let all = hid::list();
     let mut seen: Vec<(u16, u16)> = Vec::new();

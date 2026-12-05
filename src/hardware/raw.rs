@@ -38,7 +38,7 @@ pub fn bit(button: u8) -> u8 {
     }
 }
 
-/// The EasyKeys name of a raw button number.
+/// The InputForge name of a raw button number.
 pub fn generic_name(button: u8) -> &'static str {
     match button {
         4 => "XButton1",
@@ -69,9 +69,9 @@ pub fn start(on_event: impl Fn(RawEvent) + Send + Sync + 'static) {
     }
     let _ = std::thread::Builder::new().name("raw input".into()).spawn(|| unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default().into();
-        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("EasyKeysRawMouse"), ..Default::default() };
+        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("InputForgeRawMouse"), ..Default::default() };
         RegisterClassW(&wc);
-        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EasyKeysRawMouse"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst), None) else {
+        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("InputForgeRawMouse"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst), None) else {
             return;
         };
         HWND_RAW.store(hwnd.0 as isize, Ordering::Relaxed);

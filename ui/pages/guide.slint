@@ -13,51 +13,68 @@ component GuideColumn inherits VerticalLayout {
     for c[ci] in root.cards: Card {
         order: ci;
         VerticalLayout {
-            padding: 16px;
-            padding-top: 14px;
-            spacing: 4px;
-            HorizontalLayout {
-                spacing: 12px;
-                padding-bottom: 8px;
-                AppIcon { size: 36px; icon: c.p.icon; has-icon: c.p.has-icon; letter: c.p.letter; glyph: c.p.glyph; tint: c.p.color; }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    spacing: 2px;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        Text { transform-scale-x: Theme.flip; text: Words.profile(c.p.name); color: Theme.text; font-weight: 700; font-size: 15px; vertical-alignment: center; overflow: elide; }
-                        if c.p.active: VerticalLayout { alignment: center; Tag { text: @tr("In front now"); kind: 1; } }
-                    }
-                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.bindings(c.count); color: Theme.muted; font-size: 12px; }
-                }
-                VerticalLayout { alignment: center; Btn { small: true; kind: 3; text: @tr("Edit"); icon: Icons.edit; clicked => { Api.guide-open(c.p.name); } } }
-            }
-            Rectangle { height: 1px; background: Theme.line; }
-            for b[bi] in c.rows: Rectangle {
-                height: 42px;
-                border-radius: 8px * Theme.round;
-                property <bool> f: b.focus;
-                changed f => {
-                    if (self.f) {
-                        State.focus-y = self.absolute-position.y + self.height / 2;
-                        State.focus-tick += 1;
-                    }
-                }
-                background: b.done ? Theme.accent.with-alpha(0.14) : b.held > 0 ? Theme.accent.with-alpha(0.06) : ta.has-hover ? Theme.panel2 : transparent;
-                border-width: b.done ? 1.5px : 0px;
-                border-color: Theme.accent;
-                animate background { duration: 160ms; }
-                ta := TouchArea { }
+            // The profile: a lighter band on top.
+            Rectangle {
+                border-top-left-radius: 14px * Theme.round;
+                border-top-right-radius: 14px * Theme.round;
+                background: Theme.panel3;
                 HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    spacing: 10px;
-                    // Keys | arrow in the middle | what it does, at the far side.
-                    VerticalLayout { alignment: center; horizontal-stretch: 1; Keys { keys: b.keys; held: b.held; } }
-                    VerticalLayout { alignment: center; FlowArrow { on: b.done; size: 14px; } }
-                    VerticalLayout { alignment: center; horizontal-stretch: 1; HorizontalLayout { alignment: end; Target { b: b; } } }
+                    padding: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 12px;
+                    AppIcon { size: 36px; icon: c.p.icon; has-icon: c.p.has-icon; letter: c.p.letter; glyph: c.p.glyph; tint: c.p.color; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Text { transform-scale-x: Theme.flip; text: Words.profile(c.p.name); color: Theme.text; font-weight: 700; font-size: 15px; vertical-alignment: center; overflow: elide; }
+                            if c.p.active: VerticalLayout { alignment: center; Tag { text: @tr("In front now"); kind: 1; } }
+                        }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.bindings(c.count); color: Theme.muted; font-size: 12px; }
+                    }
+                    VerticalLayout { alignment: center; Btn { small: true; kind: 3; text: @tr("Edit"); icon: Icons.edit; clicked => { Api.guide-open(c.p.name); } } }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line2; }
+            VerticalLayout {
+                padding: 10px;
+                padding-top: 6px;
+                for b[bi] in c.rows: VerticalLayout {
+                    // A very faint line between rows.
+                    if bi > 0: Rectangle { height: 1px; background: #ffffff0b; }
+                    Rectangle {
+                        height: 42px;
+                        border-radius: 8px * Theme.round;
+                        property <bool> f: b.focus;
+                        changed f => {
+                            if (self.f) {
+                                State.focus-y = self.absolute-position.y + self.height / 2;
+                                State.focus-tick += 1;
+                            }
+                        }
+                        background: b.done ? Theme.accent.with-alpha(0.14) : b.held > 0 ? Theme.accent.with-alpha(0.06) : ta.has-hover ? Theme.panel2 : transparent;
+                        border-width: b.done ? 1.5px : 0px;
+                        border-color: Theme.accent;
+                        animate background { duration: 160ms; }
+                        ta := TouchArea { }
+                        row := HorizontalLayout {
+                            // Keys | arrow in the middle | what it does. Each side gets exactly half, so the arrows line up.
+                            property <length> side: (self.width - 12px - 20px - 28px) / 2;
+                            x: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 10px;
+                            VerticalLayout { alignment: center; width: row.side; Keys { keys: b.keys; held: b.held; } }
+                            VerticalLayout { alignment: center; FlowArrow { on: b.done; size: 14px; } }
+                            VerticalLayout { alignment: center; width: row.side; HorizontalLayout { alignment: end; Target { b: b; } } }
+                        }
+                    }
                 }
             }
         }

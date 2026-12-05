@@ -2,7 +2,7 @@
 //! capture device for every role (console, multimedia, communications), or
 //! every active one when there is no default.
 //!
-//! Also here: the mute *lock* (puts EasyKeys' mute state back when another app
+//! Also here: the mute *lock* (puts InputForge's mute state back when another app
 //! changes it) and one shared voice meter that the overlays and the RGB sync
 //! read, so the level is measured once.
 
