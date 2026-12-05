@@ -1,0 +1,183 @@
+// The taskbar icon's right-click menu, drawn in the app's own look.
+// Rust (src/ui/traymenu.rs) fills it, places it by the pointer and runs the picks.
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "widgets.slint";
+
+export struct TrayItem {
+    id: string,
+    text: string,
+    icon: string,
+    /// The shortcut that does the same, if there is one.
+    keys: string,
+    /// -1 a plain item, 0 / 1 a switch that is off / on.
+    check: int,
+    /// A thin line above it.
+    sep: bool,
+    danger: bool,
+}
+
+component Row inherits Rectangle {
+    in property <TrayItem> item;
+    callback clicked;
+    height: 36px;
+    border-radius: 8px * Theme.round / 0.3;
+    background: ta.has-hover ? (root.item.danger ? Theme.danger.with-alpha(0.14) : Theme.panel3) : transparent;
+    animate background { duration: 90ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Rectangle {
+            width: 26px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 7px * Theme.round / 0.3;
+            background: root.item.check == 1 ? Theme.accent.with-alpha(0.18) : root.item.danger ? Theme.danger.with-alpha(0.12) : Theme.panel2;
+            Icon {
+                d: root.item.icon;
+                size: 15px;
+                color: root.item.check == 1 ? Theme.accent : root.item.danger ? Theme.danger : ta.has-hover ? Theme.text : Theme.text2;
+            }
+        }
+        Text {
+            text: root.item.text;
+            color: root.item.danger && ta.has-hover ? Theme.danger : Theme.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+        if root.item.keys != "": Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 20px;
+            width: kt.preferred-width + 12px;
+            horizontal-stretch: 0;
+            border-radius: 5px;
+            background: Theme.bg2;
+            border-width: 1px;
+            border-color: Theme.line2;
+            kt := Text {
+                text: root.item.keys;
+                color: Theme.muted;
+                font-size: 11px;
+                transform-scale-x: Theme.flip;
+            }
+        }
+        if root.item.check >= 0: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 30px;
+            height: 16px;
+            border-radius: 8px;
+            background: root.item.check == 1 ? Theme.accent : Theme.panel3;
+            border-width: 1px;
+            border-color: root.item.check == 1 ? Theme.accent : Theme.line2;
+            Rectangle {
+                x: root.item.check == 1 ? parent.width - self.width - 3px : 3px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.item.check == 1 ? Theme.on-accent : Theme.muted;
+            }
+        }
+    }
+}
+
+export component TrayMenu inherits Window {
+    title: "InputForge";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.panel;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    width: 280px;
+
+    in property <[TrayItem]> items;
+    in property <string> status;
+    in property <bool> paused;
+    callback pick(string);
+    callback dismiss();
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Rectangle {
+        transform-scale-x: Theme.flip;
+        VerticalLayout {
+            padding: 6px;
+            spacing: 0px;
+            // The app, and whether it's working.
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                height: 48px;
+                Image {
+                    source: @image-url("../assets/app/logo.png");
+                    width: 28px;
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: "InputForge";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? right : left;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 3.5px;
+                            background: root.paused ? Theme.warn : Theme.ok;
+                        }
+                        Text {
+                            text: root.status;
+                            font-size: 11px;
+                            color: Theme.muted;
+                            transform-scale-x: Theme.flip;
+                        }
+                    }
+                }
+            }
+            for it[i] in root.items: VerticalLayout {
+                if it.sep: Rectangle {
+                    height: 9px;
+                    Rectangle {
+                        height: 1px;
+                        width: parent.width - 16px;
+                        background: Theme.line2;
+                    }
+                }
+                Row {
+                    item: it;
+                    clicked => { root.pick(it.id); }
+                }
+            }
+        }
+    }
+}

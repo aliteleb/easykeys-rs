@@ -8,7 +8,7 @@ import { LineEdit } from "std-widgets.slint";
 import { HomePage, ProfilesPage, NewProfileDialog } from "pages/home.slint";
 import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
 import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
-import { HardwarePage, SettingsPage, ConfirmDialog } from "pages/other.slint";
+import { HardwarePage, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/other.slint";
 import { ToolsPage } from "pages/tools.slint";
 import { GamepadPage } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
@@ -16,7 +16,8 @@ import { GuidePage } from "pages/guide.slint";
 import { SetupWindow } from "setup.slint";
 
 import { ClipsWindow, ClipRow, ClipTab } from "clips.slint";
-export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab }
+import { TrayMenu, TrayItem } from "traymenu.slint";
+export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, TrayMenu, TrayItem }
 
 /// A side menu button: the icon with its name under it.
 component NavItem inherits Rectangle {
@@ -318,6 +319,7 @@ export component AppWindow inherits Window {
     if State.modal == "new-macro": NewMacroDialog { }
     if State.modal == "keys": KeyPickDialog { }
     if State.modal == "confirm": ConfirmDialog { }
+    if State.modal == "update": UpdateDialog { }
 
     // Toasts, newest at the bottom.
     VerticalLayout {

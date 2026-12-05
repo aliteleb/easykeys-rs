@@ -55,6 +55,10 @@ export global State {
     in property <int> upd-state;
     in property <string> upd-version;
     in property <string> upd-text;
+    /// The download: how far (0–1), "12.3 / 26.6 MB", and what went wrong.
+    in property <float> upd-progress;
+    in property <string> upd-size;
+    in property <string> upd-error;
     in property <bool> upd-auto: true;
     // 0 English, 1 Arabic.
     in property <int> set-language;

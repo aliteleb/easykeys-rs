@@ -713,3 +713,91 @@ export component ConfirmDialog inherits Dialog {
         }
     }
 }
+
+/// A new version: what's in it, then its download, in the middle of the window.
+export component UpdateDialog inherits Dialog {
+    property <bool> busy: State.upd-state == 4;
+    title: busy ? @tr("Downloading the update") : @tr("An update is ready");
+    panel-width: 480px;
+    close => {
+        if (!root.busy) {
+            Api.close-modal();
+        }
+    }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 14px * Theme.round;
+                background: @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.accent.with-alpha(0.08) 100%);
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.5);
+                Icon { d: Icons.startup; size: 26px; color: Theme.accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("InputForge {}", State.upd-version); color: #ffffff; font-size: 17px; font-weight: 700; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("You have {}", State.version); color: Theme.muted; font-size: 12px; }
+            }
+        }
+        // What's new.
+        if !root.busy && State.upd-text != "": Rectangle {
+            height: min(notes.preferred-height + 24px, 190px);
+            border-radius: 10px * Theme.round;
+            background: Theme.panel2;
+            border-width: 1px;
+            border-color: Theme.line;
+            clip: true;
+            ScrollView {
+                notes := Text {
+                    x: 12px;
+                    y: 12px;
+                    width: parent.width - 24px;
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.upd-text;
+                    color: Theme.text2;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        // The download.
+        if root.busy: VerticalLayout {
+            spacing: 8px;
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: Theme.panel3;
+                clip: true;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * max(0.02, State.upd-progress);
+                    border-radius: 5px;
+                    background: @linear-gradient(90deg, Theme.accent.darker(0.15) 0%, Theme.accent 100%);
+                    animate width { duration: 150ms; }
+                }
+            }
+            HorizontalLayout {
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; horizontal-stretch: 1; text: State.upd-progress >= 1 ? @tr("Starting the setup…") : @tr("{}%", round(State.upd-progress * 100)); color: Theme.text; font-size: 12px; font-weight: 600; }
+                Text { transform-scale-x: Theme.flip; text: State.upd-size; color: Theme.muted; font-size: 12px; }
+            }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("When it's downloaded, InputForge closes, the setup installs the new version and opens it. Your data stays."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        if State.upd-error != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.upd-error; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+        if !root.busy: HorizontalLayout {
+            spacing: 10px;
+            Btn { text: @tr("What's new"); clicked => { Api.upd-notes(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { text: @tr("Later"); clicked => { Api.close-modal(); } }
+            Btn { kind: 1; icon: Icons.startup; text: @tr("Update now"); clicked => { Api.upd-install(); } }
+        }
+    }
+}

@@ -34,6 +34,12 @@ impl Drop for Handle {
 
 /// GET over HTTPS (redirects followed); the body when the answer is 200.
 pub fn get(url: &str) -> Result<Vec<u8>, String> {
+    get_with(url, &mut |_, _| {})
+}
+
+/// The same, telling `progress` (got, total) as it downloads; total is 0
+/// when the server doesn't say.
+pub fn get_with(url: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
     let fail = |what: &str| crate::trf!("{} failed ({})", crate::i18n::tr(what), windows::core::Error::from_thread().message());
     let w = wide(url);
     let mut host = vec![0u16; 256];
@@ -70,7 +76,11 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
         let mut len = 4u32;
         let mut index = 0u32;
         let _ = WinHttpQueryHeaders(req.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut status as *mut u32 as _), &mut len, &mut index);
-        let mut body = Vec::new();
+        let mut total = 0u32;
+        let mut len = 4u32;
+        let mut index = 0u32;
+        let _ = WinHttpQueryHeaders(req.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut total as *mut u32 as _), &mut len, &mut index);
+        let mut body = Vec::with_capacity(total as usize);
         loop {
             let mut avail = 0u32;
             WinHttpQueryDataAvailable(req.0, &mut avail).map_err(|_| fail(crate::i18n::mark("Downloading")))?;
@@ -82,6 +92,7 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
             let mut read = 0u32;
             WinHttpReadData(req.0, body[start..].as_mut_ptr() as _, avail, &mut read).map_err(|_| fail(crate::i18n::mark("Downloading")))?;
             body.truncate(start + read as usize);
+            progress(body.len() as u64, total as u64);
         }
         if status != 200 {
             return Err(crate::trf!("GitHub answered {}", status));
@@ -119,15 +130,15 @@ pub fn check_from(current: &str) -> Result<Option<Release>, String> {
     let Some(setup) = setup else { return Ok(None) };
     Ok(Some(Release {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
-        notes: v["body"].as_str().unwrap_or("").chars().take(600).collect(),
+        notes: v["body"].as_str().unwrap_or("").replace("**", "").replace('\r', "").chars().take(900).collect(),
         setup_url: setup["browser_download_url"].as_str().unwrap_or("").to_string(),
     }))
 }
 
-/// Downloads the setup and starts it; it closes this copy, installs and
-/// starts the new one.
-pub fn install(r: &Release) -> Result<(), String> {
-    let data = get(&r.setup_url)?;
+/// Downloads the setup (telling `progress` how far) and starts it; it
+/// installs and starts the new version once this copy has closed.
+pub fn install(r: &Release, progress: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
+    let data = get_with(&r.setup_url, progress)?;
     if data.len() < 100_000 || &data[..2] != b"MZ" {
         return Err(crate::i18n::tr("The download isn't a program. Try again later."));
     }

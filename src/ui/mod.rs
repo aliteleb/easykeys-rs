@@ -12,6 +12,7 @@ mod lit;
 pub(crate) mod settings;
 mod tools;
 pub(crate) mod clips;
+mod traymenu;
 
 slint::include_modules!();
 
@@ -23,7 +24,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, MenuEvent};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
@@ -174,6 +175,15 @@ thread_local! {
 
 fn take_shot() {
     let Some((page, arg, out, arabic)) = SHOT.with(|s| s.borrow().clone()) else { return };
+    if page == "tray" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        traymenu::shot(out);
+        return;
+    }
     if page == "clips" {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         // The main window too, off screen: quitting without it ever shown hangs.
@@ -331,8 +341,14 @@ pub fn run(start_hidden: bool) -> ! {
         let _ = slint::invoke_from_event_loop(move || with(move |u| u.on_menu(&id)));
     })));
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-            let _ = slint::invoke_from_event_loop(|| with(|u| u.show()));
+        match e {
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                let _ = slint::invoke_from_event_loop(|| with(|u| u.show()));
+            }
+            TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, .. } => {
+                let _ = slint::invoke_from_event_loop(|| with(|u| traymenu::open(u)));
+            }
+            _ => {}
         }
     }));
 
@@ -456,12 +472,7 @@ impl Ui {
     }
 
     fn build_tray(&mut self) {
-        let menu = Menu::new();
-        let open = MenuItem::with_id("open", crate::i18n::tr("Open InputForge"), true, None);
-        let pause = CheckMenuItem::with_id("pause", crate::i18n::tr("Pause (Insert)"), true, engine().is_paused(), None);
-        let quit = MenuItem::with_id("quit", crate::i18n::tr("Exit"), true, None);
-        let _ = menu.append_items(&[&open, &pause, &PredefinedMenuItem::separator(), &quit]);
-        let mut b = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip(tooltip());
+        let mut b = TrayIconBuilder::new().with_tooltip(tooltip());
         if let Ok(icon) = tray_icon::Icon::from_resource(1, None) {
             b = b.with_icon(icon);
         }
@@ -469,25 +480,27 @@ impl Ui {
             Ok(t) => self.tray = Some(t),
             Err(e) => crate::log::warn(&format!("tray icon failed: {e}")),
         }
-        self.pause_item = Some(pause);
     }
 
     fn on_menu(&mut self, id: &str) {
         match id {
             "open" => self.show(),
             "pause" => engine().set_paused(!engine().is_paused()),
-            "quit" => {
-                self.on_hide();
-                let _ = self.win.hide();
-                self.tray = None;
-                engine().set_paused(true);
-                crate::hardware::shutdown();
-                crate::gamepad::shutdown();
-                crate::hardware::rgb::set_enabled(false);
-                let _ = slint::quit_event_loop();
-            }
+            "quit" => self.quit(),
             _ => {}
         }
+    }
+
+    /// Closes InputForge: everything it changed goes back first.
+    pub fn quit(&mut self) {
+        self.on_hide();
+        let _ = self.win.hide();
+        self.tray = None;
+        engine().set_paused(true);
+        crate::hardware::shutdown();
+        crate::gamepad::shutdown();
+        crate::hardware::rgb::set_enabled(false);
+        let _ = slint::quit_event_loop();
     }
 
     // ------------------------------------------------------------ data
@@ -831,7 +844,7 @@ impl Ui {
         });
     }
 
-    fn toggle_mic(&mut self) {
+    pub(crate) fn toggle_mic(&mut self) {
         spawn(crate::mic::toggle_mute, |u, muted| {
             u.mic = Some(muted);
             crate::events::emit(EngineEvent::MicMuted(muted));

@@ -150,6 +150,17 @@ pub fn push_theme(u: &Ui) {
 }
 
 pub fn render(u: &mut Ui) {
+    // `--shot settings <png> [ar] update|downloading`: the update window.
+    if (u.arg == "update" || u.arg == "downloading") && u.st().get_modal().is_empty() {
+        let s = u.st();
+        s.set_upd_version("0.2.2".into());
+        s.set_upd_text("- Mic light on the motherboard: green while the mic is on, off while it's muted.
+- Screenshot: after picking an area, it stays on Move & resize.".into());
+        s.set_upd_state(if u.arg == "update" { 3 } else { 4 });
+        s.set_upd_progress(0.42);
+        s.set_upd_size("11.2 / 26.6 MB".into());
+        u.set_modal("update");
+    }
     let icons = u.win.global::<Icons>();
     let icon = |n: &str| match n {
         "startup" => icons.get_startup(),
@@ -198,10 +209,16 @@ pub fn check_now(u: &mut Ui, asked: bool) {
             u.st().set_upd_state(3);
             u.st().set_upd_version(rel.version.clone().into());
             u.st().set_upd_text(rel.notes.clone().into());
+            u.st().set_upd_error("".into());
+            u.release = Some(rel.clone());
+            // Offered in the middle of the window (once per version, or when asked).
             if first || asked {
-                u.toast(&crate::trf!("InputForge {} is out. Install it from Settings.", rel.version), 0);
+                if u.st().get_modal().is_empty() {
+                    u.set_modal("update");
+                } else {
+                    u.toast(&crate::trf!("InputForge {} is out. Install it from Settings.", rel.version), 0);
+                }
             }
-            u.release = Some(rel);
         }
         Ok(None) => {
             u.st().set_upd_state(2);
@@ -220,23 +237,55 @@ pub fn check_now(u: &mut Ui, asked: bool) {
     });
 }
 
+/// Downloads the new version in the update window (with its progress),
+/// starts the setup and closes InputForge; the setup installs it and opens it.
 fn install_update(u: &mut Ui) {
     let Some(rel) = u.release.clone() else { return };
-    u.st().set_upd_state(4);
+    let s = u.st();
+    s.set_upd_state(4);
+    s.set_upd_progress(0.0);
+    s.set_upd_size("".into());
+    s.set_upd_error("".into());
+    if s.get_modal() != "update" {
+        u.set_modal("update");
+    }
     spawn(
-        move || crate::update::install(&rel),
-        |u, r| {
-            if let Err(e) = r {
+        move || {
+            let mut last = u64::MAX;
+            crate::update::install(&rel, &mut |got, total| {
+                // Only when the shown numbers change (a tenth of a percent, or 100 KB).
+                let step = if total > 0 { got * 1000 / total } else { got / 100_000 };
+                if step == last {
+                    return;
+                }
+                last = step;
+                let mb = |b: u64| b as f64 / 1_048_576.0;
+                let size = if total > 0 { format!("{:.1} / {:.1} MB", mb(got), mb(total)) } else { format!("{:.1} MB", mb(got)) };
+                let frac = if total > 0 { (got as f32 / total as f32).min(0.99) } else { 0.0 };
+                let _ = slint::invoke_from_event_loop(move || {
+                    with(move |u| {
+                        u.st().set_upd_progress(frac);
+                        u.st().set_upd_size(size.into());
+                    })
+                });
+            })
+        },
+        |u, r| match r {
+            Ok(()) => {
+                // The setup waits for this copy to close.
+                u.st().set_upd_progress(1.0);
+                slint::Timer::single_shot(std::time::Duration::from_millis(600), || with(|u| u.quit()));
+            }
+            Err(e) => {
                 crate::log::warn(&format!("update: {e}"));
                 u.st().set_upd_state(3);
-                u.toast(&e, 2);
+                u.st().set_upd_error(e.into());
             }
-            // Otherwise the setup closes this copy and starts the new one.
         },
     );
 }
 
-/// A minute after start, then once a day: look for a new version (when
+/// A minute after start, then every 6 hours: look for a new version (when
 /// Settings › Check for updates is on).
 pub fn watch_updates() {
     std::thread::spawn(|| {
@@ -246,7 +295,7 @@ pub fn watch_updates() {
             if on {
                 let _ = slint::invoke_from_event_loop(|| with(|u| check_now(u, false)));
             }
-            std::thread::sleep(std::time::Duration::from_secs(24 * 3600));
+            std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
         }
     });
 }

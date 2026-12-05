@@ -2618,3 +2618,33 @@ msgstr "‏زر PS"
 
 msgid "Turns MSI Mystic Light green while the mic is on, and off while it's muted."
 msgstr "‏يجعل إضاءة MSI Mystic Light خضراء ما دام الميكروفون يعمل، ويطفئها عند كتمه."
+
+msgid "An update is ready"
+msgstr "‏يتوفر تحديث جديد"
+
+msgid "Downloading the update"
+msgstr "‏جارٍ تنزيل التحديث"
+
+msgid "Later"
+msgstr "‏لاحقًا"
+
+msgid "Starting the setup…"
+msgstr "‏جارٍ تشغيل التثبيت…"
+
+msgid "Update now"
+msgstr "‏التحديث الآن"
+
+msgid "When it's downloaded, InputForge closes, the setup installs the new version and opens it. Your data stays."
+msgstr "‏بعد اكتمال التنزيل يُغلق InputForge، ويثبّت برنامج الإعداد النسخة الجديدة ثم يفتحها. تبقى بياناتك كما هي."
+
+msgid "You have {}"
+msgstr "‏نسختك الحالية {}"
+
+msgid "{}%"
+msgstr "‏{}٪"
+
+msgid "Pause"
+msgstr "‏إيقاف مؤقت"
+
+msgid "Running now"
+msgstr "‏يعمل الآن"
