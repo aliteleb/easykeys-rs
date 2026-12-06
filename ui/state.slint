@@ -171,6 +171,17 @@ export global State {
     in-out property <int> focus-tick;
     /// The tool open on the Tools page (9 the clipboard history).
     in-out property <int> tool-sel;
+    // The system monitor (src/ui/statsbar.rs, settings "Mon…").
+    in property <bool> mon-on;
+    /// Which readings the bar shows, in src/ui/statsbar.rs IDS order.
+    in property <[bool]> mon-items: [true, true, true, true, true, false, false];
+    /// 0 left, 1 middle, 2 right; -1 where it was dragged.
+    in property <int> mon-place: 2;
+    in property <bool> mon-drag;
+    in property <int> mon-rate: 1;
+    in property <bool> mon-hide-full: true;
+    in property <int> mon-auto;
+    in property <bool> mon-battery;
 
     // The Gamepad page (src/ui/gamepad.rs). Buttons in src/gamepad's order.
     in property <bool> gp-connected;

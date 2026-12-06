@@ -40,7 +40,7 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip"].iter().map(|n| uses(u, n).into()).collect();
+    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory"].iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
     let s = u.st();
     s.set_pk_format(fmt as i32);
@@ -59,6 +59,15 @@ pub fn render(u: &mut Ui) {
     s.set_clip_days(crate::clips::KEEP_DAYS.iter().position(|d| *d == days).unwrap_or(2) as i32);
     s.set_clip_skip(st["ClipSkip"].as_str().unwrap_or("").into());
     s.set_topmost_border(st["TopMostBorder"].is_null() || truthy(&st["TopMostBorder"]));
+    let m = super::statsbar::cfg();
+    s.set_mon_on(m.on);
+    s.set_mon_items(slint::ModelRc::new(slint::VecModel::from(super::statsbar::IDS.iter().map(|id| m.items.iter().any(|i| i == id)).collect::<Vec<_>>())));
+    s.set_mon_place(if m.pos.is_some() { -1 } else { m.place as i32 });
+    s.set_mon_rate(super::statsbar::RATES.iter().position(|r| *r == m.rate).unwrap_or(1) as i32);
+    s.set_mon_hide_full(m.hide_full);
+    s.set_mon_drag(m.drag);
+    s.set_mon_auto(super::statsbar::AUTO.iter().position(|a| *a == m.auto).unwrap_or(0) as i32);
+    s.set_mon_battery(crate::monitor::latest().is_some_and(|x| x.battery >= 0) || m.items.iter().any(|i| i == "battery"));
     super::settings::render(u);
 }
 
@@ -129,6 +138,11 @@ pub fn wire(api: &Api) {
         })
     });
     api.on_pk_set(|key, v| {
+        if key.starts_with("mon-") {
+            let key = key.to_string();
+            with(move |u| set_monitor(u, &key, v));
+            return;
+        }
         let (key, value) = match key.as_str() {
             "format" => ("PickerFormat", json!(v)),
             "zoom" => ("PickerZoom", json!(v)),
@@ -163,6 +177,39 @@ pub fn wire(api: &Api) {
         with(move |u| u.go("profile", &name))
     });
     api.on_pk_clear(|| with(|u| super::settings::set(u, "PickerHistory".into(), json!([]))));
+}
+
+/// A system monitor option changed on the page.
+fn set_monitor(u: &mut Ui, key: &str, v: i32) {
+    use super::statsbar::{AUTO, IDS, RATES, cfg};
+    let (name, value) = match key {
+        "mon-item" => {
+            let id = IDS[(v.max(0) as usize).min(IDS.len() - 1)];
+            let mut items = cfg().items;
+            if let Some(i) = items.iter().position(|x| x == id) {
+                // Keep at least one.
+                if items.len() > 1 {
+                    items.remove(i);
+                }
+            } else {
+                items.push(id.to_string());
+            }
+            // In the usual order whatever order they were picked in.
+            items.sort_by_key(|x| IDS.iter().position(|i| i == x));
+            ("MonItems", json!(items))
+        }
+        "mon-place" => {
+            super::settings::set(u, "MonPos".into(), Value::Null);
+            ("MonPlace", json!(v.clamp(0, 2)))
+        }
+        "mon-rate" => ("MonRate", json!(RATES[(v.max(0) as usize).min(2)])),
+        "mon-hide-full" => ("MonHideFull", json!(v != 0)),
+        "mon-drag" => ("MonDrag", json!(v != 0)),
+        "mon-on" => ("MonOn", json!(v != 0)),
+        "mon-auto" => ("MonAutoFree", json!(AUTO[(v.max(0) as usize).min(3)])),
+        _ => return,
+    };
+    super::settings::set(u, name.into(), value);
 }
 
 /// The Shortcut guide page: every profile's shortcuts, System first, in two

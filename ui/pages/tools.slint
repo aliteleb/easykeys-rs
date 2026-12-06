@@ -15,6 +15,10 @@ component ToolHead inherits Card {
     in property <string> name;
     in property <string> run-text;
     in property <bool> show-run: true;
+    /// Off: no shortcut line or button.
+    in property <bool> shortcut: true;
+    /// Works without a shortcut (turned on here): "none yet" isn't a warning.
+    in property <bool> optional;
     HorizontalLayout {
         padding: 20px;
         spacing: 16px;
@@ -36,9 +40,9 @@ component ToolHead inherits Card {
             spacing: 3px;
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 17px; font-weight: 700; }
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                text: root.uses == "" ? @tr("No shortcut yet") : root.uses;
-                color: root.uses == "" ? Theme.warn : Theme.accent;
+            if root.shortcut: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.uses == "" ? (root.optional ? @tr("Shortcut: optional") : @tr("No shortcut yet")) : root.uses;
+                color: root.uses == "" ? (root.optional ? Theme.muted : Theme.warn) : Theme.accent;
                 font-size: 12px;
                 font-weight: 600;
                 overflow: elide;
@@ -49,7 +53,8 @@ component ToolHead inherits Card {
             HorizontalLayout {
                 spacing: 8px;
                 if root.show-run: Btn { text: root.run-text; icon: Icons.play; clicked => { Api.tool-run(root.name); } }
-                Btn { kind: 1; text: @tr("Add shortcut"); icon: Icons.plus; clicked => { Api.tool-bind(root.name); } }
+                if root.shortcut: Btn { kind: 1; text: @tr("Add shortcut"); icon: Icons.plus; clicked => { Api.tool-bind(root.name); } }
+                @children
             }
         }
     }
@@ -158,6 +163,8 @@ component ToolTab inherits Rectangle {
 export component ToolsPage inherits Page {
     max-content: 1180px;
     property <int> sel <=> State.tool-sel;
+    // The shortcut guide moved to its own page.
+    init => { if (root.sel == 2) { root.sel = 0; } }
     PageHead { title: @tr("Tools"); sub: @tr("Built-in tools. Put them on any key or mouse button."); }
     HorizontalLayout {
         spacing: 24px;
@@ -187,20 +194,21 @@ export component ToolsPage inherits Page {
                         clicked => { root.sel = 1; }
                     }
                     for t[i] in [
-                        { icon: Icons.keyboard, tint: Theme.violet, title: @tr("Shortcut guide") },
                         { icon: Icons.pin, tint: Theme.teal, title: @tr("Always on top") },
                         { icon: Icons.monitor, tint: Theme.warn, title: @tr("Keep awake") },
                         { icon: Icons.mouse, tint: Theme.pink, title: @tr("Find my mouse") },
                         { icon: Icons.copy, tint: Theme.orange, title: @tr("Paste plain text") },
                         { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot") },
                         { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen") },
-                        { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history") }]: ToolTab {
+                        { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history") },
+                        { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor") }]: ToolTab {
                         icon: t.icon;
                         tint: t.tint;
                         title: t.title;
-                        sub: i == 2 && State.awake-on ? @tr("On now") : State.tool-uses[i + 2] == "" ? @tr("No shortcut yet") : State.tool-uses[i + 2];
-                        on: root.sel == i + 2;
-                        clicked => { root.sel = i + 2; }
+                        // The shortcut guide (2) lives on the Guide page.
+                        sub: i == 7 ? (State.mon-on ? @tr("On now") : @tr("Off")) : i == 1 && State.awake-on ? @tr("On now") : State.tool-uses[i + 3] == "" ? @tr("No shortcut yet") : State.tool-uses[i + 3];
+                        on: root.sel == i + 3;
+                        clicked => { root.sel = i + 3; }
                     }
                 }
             }
@@ -347,29 +355,6 @@ export component ToolsPage inherits Page {
             Rectangle { height: 10px; }
             SettingGroup { rows: State.set-mic-ind; }
         }
-        if root.sel == 2: VerticalLayout {
-            horizontal-stretch: 1;
-            max-width: 900px;
-            alignment: start;
-            ToolHead {
-                icon: Icons.keyboard;
-                tint: Theme.violet;
-                title: @tr("Shortcut guide");
-                desc: @tr("Hold its shortcut to see every shortcut of the app in front. Let go to close it.");
-                uses: State.tool-uses[2];
-                name: "Shortcut Guide";
-                run-text: @tr("Show it");
-            }
-            Rectangle { height: 10px; }
-            Card {
-                Option {
-                    last: true;
-                    title: @tr("Include System shortcuts");
-                    desc: @tr("Also lists the System profile's shortcuts, which work everywhere.");
-                    Toggle { on: State.guide-system; toggled(v) => { Api.pk-set("guide-system", v ? 1 : 0); } }
-                }
-            }
-        }
         if root.sel == 3: VerticalLayout {
             horizontal-stretch: 1;
             max-width: 900px;
@@ -500,6 +485,112 @@ export component ToolsPage inherits Page {
                 uses: State.tool-uses[8];
                 name: "Copy Text From Screen";
                 run-text: @tr("Try it");
+            }
+        }
+        if root.sel == 10: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.pulse;
+                tint: Theme.accent;
+                title: @tr("System monitor");
+                desc: @tr("A small bar above the taskbar with the processor, memory, graphics card and network, live. Click it for the details.");
+                uses: State.tool-uses[11];
+                name: "System Monitor";
+                show-run: false;
+                optional: true;
+                VerticalLayout { alignment: center; Toggle { on: State.mon-on; toggled(v) => { Api.pk-set("mon-on", v ? 1 : 0); } } }
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("Readings");
+                        desc: @tr("What the bar shows. The details panel shows them all.");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for r[i] in [
+                                { icon: Icons.chip, text: @tr("CPU") },
+                                { icon: Icons.ram, text: @tr("Memory") },
+                                { icon: Icons.gpu, text: @tr("Graphics") },
+                                { icon: Icons.arrow-down, text: @tr("Download") },
+                                { icon: Icons.arrow-up, text: @tr("Upload") },
+                                { icon: Icons.disk, text: @tr("Disk") },
+                                { icon: Icons.battery, text: @tr("Battery") }]: Rectangle {
+                                property <bool> on: State.mon-items[i];
+                                visible: i != 6 || State.mon-battery;
+                                width: i != 6 || State.mon-battery ? rt.preferred-width + 34px : 0px;
+                                height: 32px;
+                                border-radius: 8px * Theme.round;
+                                background: on ? Theme.accent.with-alpha(0.16) : ra.has-hover ? Theme.panel3 : Theme.panel2;
+                                border-width: 1px;
+                                border-color: on ? Theme.accent : Theme.line2;
+                                ra := TouchArea { mouse-cursor: pointer; clicked => { Api.pk-set("mon-item", i); } }
+                                HorizontalLayout {
+                                    padding-left: 9px;
+                                    padding-right: 9px;
+                                    spacing: 5px;
+                                    Icon { d: r.icon; size: 13px; color: on ? Theme.accent : Theme.muted; }
+                                    rt := Text { transform-scale-x: Theme.flip; text: r.text; color: on ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                    Option {
+                        title: @tr("Place");
+                        desc: State.mon-place < 0 ? @tr("Where you dragged it. Pick a side to put it back above the taskbar.") : @tr("Above the taskbar.");
+                        Seg {
+                            items: [{ text: @tr("Left"), icon: "" }, { text: @tr("Middle"), icon: "" }, { text: @tr("Right"), icon: "" }];
+                            current: State.mon-place;
+                            picked(i) => { Api.pk-set("mon-place", i); }
+                        }
+                    }
+                    Option {
+                        title: @tr("Move it with the mouse");
+                        desc: @tr("Drag the bar anywhere on the screen. Off: it stays where it's placed.");
+                        Toggle { on: State.mon-drag; toggled(v) => { Api.pk-set("mon-drag", v ? 1 : 0); } }
+                    }
+                    Option {
+                        title: @tr("Update every");
+                        desc: @tr("How often the readings change.");
+                        Seg {
+                            items: [{ text: @tr("½ second"), icon: "" }, { text: @tr("1 second"), icon: "" }, { text: @tr("2 seconds"), icon: "" }];
+                            current: State.mon-rate;
+                            picked(i) => { Api.pk-set("mon-rate", i); }
+                        }
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("Hide over full-screen apps");
+                        desc: @tr("Out of the way while a game or a video fills the screen.");
+                        Toggle { on: State.mon-hide-full; toggled(v) => { Api.pk-set("mon-hide-full", v ? 1 : 0); } }
+                    }
+                }
+            }
+            Rectangle { height: 10px; }
+            ToolHead {
+                icon: Icons.broom;
+                tint: Theme.violet;
+                title: @tr("Free memory");
+                desc: @tr("Open programs give back the memory they aren't using now. Nothing is closed or lost; a program may take a moment to get it back.");
+                uses: State.tool-uses[12];
+                name: "Free Memory";
+                optional: true;
+                run-text: @tr("Free now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                Option {
+                    last: true;
+                    title: @tr("Free it by itself");
+                    desc: @tr("When memory in use passes this, at most once every 10 minutes. Not the program in front.");
+                    Seg {
+                        items: [{ text: @tr("Off"), icon: "" }, { text: "80%", icon: "" }, { text: "85%", icon: "" }, { text: "90%", icon: "" }];
+                        current: State.mon-auto;
+                        picked(i) => { Api.pk-set("mon-auto", i); }
+                    }
+                }
             }
         }
         if root.sel == 9: VerticalLayout {

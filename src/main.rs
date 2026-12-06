@@ -11,6 +11,7 @@ mod hardware;
 mod i18n;
 mod log;
 mod mic;
+mod monitor;
 mod notify;
 mod overlay;
 mod picker;

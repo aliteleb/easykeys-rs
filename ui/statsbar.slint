@@ -1,0 +1,231 @@
+// The system monitor: a small bar above the taskbar with live readings, and
+// the panel it opens with every reading in detail and "free memory".
+// Rust (src/ui/statsbar.rs) fills them, places them and moves them.
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "widgets.slint";
+
+export struct StatItem {
+    id: string,
+    icon: string,
+    label: string,
+    value: string,
+    /// A second line in the panel ("8.1 of 16 GB").
+    sub: string,
+    tint: color,
+    /// 0 fine, 1 high, 2 very high: the value turns amber / red.
+    level: int,
+    /// The last minute, as path commands sized for where it's drawn.
+    line: string,
+    area: string,
+}
+
+/// One reading in the bar: plain text over whatever is behind, with a dark
+/// edge so it reads on a light wallpaper too. Fixed widths, so nothing moves
+/// as the numbers change.
+component Reading inherits HorizontalLayout {
+    in property <StatItem> it;
+    spacing: 5px;
+    padding-left: 6px;
+    padding-right: 6px;
+    Icon { d: root.it.icon; size: 14px; color: root.it.tint; }
+    Text {
+        transform-scale-x: Theme.flip;
+        min-width: root.it.id == "down" || root.it.id == "up" ? 60px : 32px;
+        horizontal-alignment: Theme.rtl ? right : left;
+        vertical-alignment: center;
+        text: root.it.value;
+        color: root.it.level == 2 ? #ff7a87 : root.it.level == 1 ? #ffc95c : #f4f5f7;
+        stroke: #000000b0;
+        stroke-width: 2px;
+        stroke-style: outside;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: "Segoe UI Variable Text";
+    }
+}
+
+export component StatsBar inherits Window {
+    title: "InputForge monitor";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    in property <[StatItem]> items;
+    in property <bool> freeing;
+    callback open-panel();
+    callback start-drag();
+    callback free();
+    // The readings: click for the details, drag to move.
+    ta := TouchArea {
+        property <bool> moved-far;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { self.moved-far = false; }
+        }
+        moved => {
+            if (self.pressed && !self.moved-far && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
+                self.moved-far = true;
+                root.start-drag();
+            }
+        }
+        clicked => {
+            if (!self.moved-far) { root.open-panel(); }
+        }
+    }
+    Rectangle {
+        transform-scale-x: Theme.flip;
+        HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 2px;
+            spacing: 4px;
+            for it in root.items: Reading { it: it; }
+            // Free memory: the one thing here that lights up under the mouse.
+            Rectangle {
+                width: 26px;
+                height: 24px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 6px;
+                background: fa.pressed ? #b8a6ff55 : fa.has-hover ? #b8a6ff33 : transparent;
+                animate background { duration: 110ms; }
+                fa := TouchArea { mouse-cursor: pointer; clicked => { if (!root.freeing) { root.free(); } } }
+                Icon { d: Icons.broom; size: 15px; color: root.freeing ? #b8a6ff70 : #b8a6ff; }
+            }
+        }
+    }
+}
+
+/// One reading in the panel: name, big value, details, the last minute.
+component Tile inherits Rectangle {
+    in property <StatItem> it;
+    width: 171px;
+    height: 112px;
+    border-radius: 12px * Theme.round;
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    Path {
+        x: 0;
+        y: parent.height - 52px;
+        width: parent.width;
+        height: 52px;
+        viewbox-width: 171;
+        viewbox-height: 52;
+        commands: root.it.area;
+        fill: @linear-gradient(180deg, root.it.tint.with-alpha(0.32) 0%, root.it.tint.with-alpha(0.0) 100%);
+    }
+    Path {
+        x: 0;
+        y: parent.height - 52px;
+        width: parent.width;
+        height: 52px;
+        viewbox-width: 171;
+        viewbox-height: 52;
+        commands: root.it.line;
+        stroke: root.it.tint;
+        stroke-width: 1.6px;
+    }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 7px;
+            Icon { d: root.it.icon; size: 15px; color: root.it.tint; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; horizontal-stretch: 1; text: root.it.label; color: Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? right : left;
+            text: root.it.value;
+            color: root.it.level == 2 ? Theme.danger : root.it.level == 1 ? Theme.warn : Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+            font-family: "Segoe UI Variable Text";
+        }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.it.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
+    }
+}
+
+export component StatsPanel inherits Window {
+    title: "InputForge monitor";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.panel;
+    default-font-family: Theme.font;
+    width: 380px;
+    in property <[StatItem]> items;
+    in property <bool> freeing;
+    /// What the last "free memory" did, or how the automatic one is set.
+    in property <string> free-note;
+    callback free();
+    callback settings();
+    callback dismiss();
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+    }
+    Rectangle {
+        transform-scale-x: Theme.flip;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 10px;
+                height: 30px;
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 9px * Theme.round;
+                    background: @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.accent.with-alpha(0.1) 100%);
+                    Icon { d: Icons.pulse; size: 17px; color: Theme.accent; }
+                }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; horizontal-stretch: 1; text: @tr("System monitor"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 8px * Theme.round;
+                    background: sa.has-hover ? Theme.panel3 : transparent;
+                    sa := TouchArea { mouse-cursor: pointer; clicked => { root.settings(); } }
+                    Icon { d: Icons.settings; size: 16px; color: sa.has-hover ? Theme.text : Theme.muted; }
+                }
+            }
+            for row in [0, 1, 2, 3]: HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                if root.items.length > row * 2: Tile { it: root.items[row * 2]; }
+                if root.items.length > row * 2 + 1: Tile { it: root.items[row * 2 + 1]; }
+            }
+            // Free memory.
+            Rectangle {
+                height: 48px;
+                border-radius: 12px * Theme.round;
+                background: fa.has-hover && !root.freeing ? Theme.violet.with-alpha(0.18) : Theme.violet.with-alpha(0.10);
+                border-width: 1px;
+                border-color: Theme.violet.with-alpha(0.35);
+                animate background { duration: 120ms; }
+                fa := TouchArea { mouse-cursor: root.freeing ? default : pointer; clicked => { if (!root.freeing) { root.free(); } } }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 10px;
+                    Icon { d: Icons.broom; size: 17px; color: Theme.violet; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.freeing ? @tr("Freeing memory…") : @tr("Free memory"); color: Theme.text; font-size: 13px; font-weight: 700; }
+                        if root.free-note != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.free-note; color: Theme.muted; font-size: 11px; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}

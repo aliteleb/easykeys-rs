@@ -66,6 +66,7 @@ fn items(u: &super::Ui, win: &TrayMenu) -> Vec<TrayItem> {
         it("mouse", tr("Find my mouse"), ic.get_cursor(), keys_for(u, "Find My Mouse"), -1, false),
         it("mic", tr("Mute mic"), ic.get_mic_off(), keys_for(u, "Mute Mic"), u.mic.unwrap_or(false) as i32, true),
         it("awake", tr("Keep awake"), ic.get_light(), keys_for(u, "Keep Awake"), crate::tools::awake() as i32, false),
+        it("monitor", tr("System monitor"), ic.get_pulse(), keys_for(u, "System Monitor"), super::statsbar::cfg().on as i32, false),
         it("pause", tr("Pause"), ic.get_pause(), "Insert".into(), paused as i32, false),
     ];
     let mut quit = it("quit", tr("Exit"), ic.get_close(), String::new(), -1, true);
@@ -221,6 +222,7 @@ fn run(id: &str) {
         "mouse" => crate::tools::run("FindMouse", ""),
         "mic" => super::with(|u| u.toggle_mic()),
         "awake" => crate::tools::run("Awake", ""),
+        "monitor" => super::statsbar::toggle(),
         "pause" => {
             engine().set_paused(!engine().is_paused());
             super::with(|u| u.push_status());

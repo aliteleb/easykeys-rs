@@ -2672,3 +2672,151 @@ msgstr "‏اليوم"
 
 msgid "Yesterday"
 msgstr "‏أمس"
+
+msgid "1 second"
+msgstr "‏ثانية"
+
+msgid "2 seconds"
+msgstr "‏ثانيتان"
+
+msgid "½ second"
+msgstr "‏نصف ثانية"
+
+msgid "A small bar above the taskbar with the processor, memory, graphics card and network, live. Click it for the details."
+msgstr "‏شريط صغير فوق شريط المهام يعرض المعالج والذاكرة وبطاقة الرسومات والشبكة لحظة بلحظة. انقر عليه لترى التفاصيل."
+
+msgid "Above the taskbar."
+msgstr "‏فوق شريط المهام."
+
+msgid "Battery"
+msgstr "‏البطارية"
+
+msgid "CPU"
+msgstr "‏المعالج"
+
+msgid "Charging"
+msgstr "‏قيد الشحن"
+
+msgid "Disk"
+msgstr "‏القرص"
+
+msgid "Download"
+msgstr "‏التنزيل"
+
+msgid "Free it by itself"
+msgstr "‏التفريغ التلقائي"
+
+msgid "Free memory"
+msgstr "‏تفريغ الذاكرة"
+
+msgid "Free now"
+msgstr "‏فرّغ الآن"
+
+msgid "Freeing memory…"
+msgstr "‏جارٍ تفريغ الذاكرة…"
+
+msgid "Frees memory by itself above {}%"
+msgstr "‏يفرّغ الذاكرة تلقائيًا عند تجاوز {}%"
+
+msgid "Graphics"
+msgstr "‏الرسومات"
+
+msgid "Graphics card"
+msgstr "‏بطاقة الرسومات"
+
+msgid "Hide"
+msgstr "‏إخفاء"
+
+msgid "Hide over full-screen apps"
+msgstr "‏الإخفاء فوق التطبيقات بملء الشاشة"
+
+msgid "Highest {}"
+msgstr "‏الأعلى {}"
+
+msgid "How often the readings change."
+msgstr "‏كل كم تتغير القراءات."
+
+msgid "Left"
+msgstr "‏اليسار"
+
+msgid "Memory"
+msgstr "‏الذاكرة"
+
+msgid "Memory freed"
+msgstr "‏تم تفريغ الذاكرة"
+
+msgid "Memory freed by itself"
+msgstr "‏تم تفريغ الذاكرة تلقائيًا"
+
+msgid "Middle"
+msgstr "‏الوسط"
+
+msgid "On battery"
+msgstr "‏على البطارية"
+
+msgid "Open programs give back the memory they aren't using now. Nothing is closed or lost; a program may take a moment to get it back."
+msgstr "‏تعيد البرامج المفتوحة الذاكرة التي لا تستخدمها الآن. لا يُغلق شيء ولا يضيع شيء، وقد يتأخر البرنامج لحظة حتى يستعيد ما يحتاجه."
+
+msgid "Out of the way while a game or a video fills the screen."
+msgstr "‏يختفي أثناء لعبة أو فيديو يملأ الشاشة."
+
+msgid "Place"
+msgstr "‏المكان"
+
+
+msgid "Read {} · Write {}"
+msgstr "‏قراءة {} · كتابة {}"
+
+msgid "Readings"
+msgstr "‏القراءات"
+
+msgid "Right"
+msgstr "‏اليمين"
+
+msgid "Show"
+msgstr "‏إظهار"
+
+msgid "Show or hide the system monitor bar"
+msgstr "‏إظهار شريط مراقبة النظام أو إخفاؤه"
+
+msgid "System monitor"
+msgstr "‏مراقبة النظام"
+
+msgid "Take back memory open programs aren't using"
+msgstr "‏استعادة الذاكرة التي لا تستخدمها البرامج المفتوحة"
+
+msgid "Takes back memory that open programs aren't using"
+msgstr "‏يستعيد الذاكرة التي لا تستخدمها البرامج المفتوحة"
+
+msgid "Update every"
+msgstr "‏التحديث كل"
+
+msgid "Upload"
+msgstr "‏الرفع"
+
+msgid "What the bar shows. The details panel shows them all."
+msgstr "‏ما يعرضه الشريط. لوحة التفاصيل تعرضها كلها."
+
+msgid "When memory in use passes this, at most once every 10 minutes. Not the program in front."
+msgstr "‏عندما تتجاوز الذاكرة المستخدمة هذه النسبة، مرة كل 10 دقائق على الأكثر. لا يشمل البرنامج المفتوح أمامك."
+
+msgid "Where you dragged it. Pick a side to put it back above the taskbar."
+msgstr "‏في المكان الذي سحبته إليه. اختر جهة لإعادته فوق شريط المهام."
+
+msgid "{} freed from {} programs"
+msgstr "‏تم تفريغ {} من {} برنامج"
+
+msgid "{} of {}"
+msgstr "‏{} من {}"
+
+msgid "{} video memory"
+msgstr "‏{} من ذاكرة الرسومات"
+
+msgid "Move it with the mouse"
+msgstr "‏التحريك بالماوس"
+
+msgid "Drag the bar anywhere on the screen. Off: it stays where it's placed."
+msgstr "‏اسحب الشريط إلى أي مكان على الشاشة. عند الإيقاف يبقى في مكانه."
+
+msgid "Shortcut: optional"
+msgstr "‏الاختصار: اختياري"

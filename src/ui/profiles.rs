@@ -435,6 +435,8 @@ pub fn tool_icon(icons: &super::Icons<'_>, name: &str) -> SharedString {
         "Screenshot" => icons.get_screenshot(),
         "Copy Text From Screen" => icons.get_ocr(),
         "Clipboard History" | "Paste Previous Clip" => icons.get_clipboard(),
+        "System Monitor" => icons.get_pulse(),
+        "Free Memory" => icons.get_broom(),
         _ => icons.get_mic_off(),
     }
 }

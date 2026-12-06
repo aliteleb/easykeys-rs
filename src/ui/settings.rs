@@ -132,6 +132,7 @@ pub(crate) fn set(u: &mut Ui, key: String, value: Value) {
                 }
             }
             u.render();
+            super::statsbar::sync();
         },
     );
 }

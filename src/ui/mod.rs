@@ -13,6 +13,7 @@ pub(crate) mod settings;
 mod tools;
 pub(crate) mod clips;
 mod traymenu;
+pub(crate) mod statsbar;
 
 slint::include_modules!();
 
@@ -175,6 +176,15 @@ thread_local! {
 
 fn take_shot() {
     let Some((page, arg, out, arabic)) = SHOT.with(|s| s.borrow().clone()) else { return };
+    if page == "monitor" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        statsbar::shot(out);
+        return;
+    }
     if page == "tray" {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         with(|u| {
@@ -329,6 +339,9 @@ pub fn run(start_hidden: bool) -> ! {
     }
     ui.build_tray();
     UI.with(|c| *c.borrow_mut() = Some(ui));
+    if SHOT.with(|s| s.borrow().is_none()) {
+        statsbar::sync();
+    }
 
     crate::events::set_sink(|e| {
         let _ = slint::invoke_from_event_loop(move || with(move |u| u.on_engine(e)));

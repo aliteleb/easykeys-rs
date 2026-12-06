@@ -10,7 +10,7 @@ use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTE
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The tools, as (step name, built-in command name).
-pub const TOOLS: [(&str, &str); 9] = [
+pub const TOOLS: [(&str, &str); 11] = [
     ("Guide", "Shortcut Guide"),
     ("TopMost", "Always On Top"),
     ("Awake", "Keep Awake"),
@@ -20,6 +20,8 @@ pub const TOOLS: [(&str, &str); 9] = [
     ("Ocr", "Copy Text From Screen"),
     ("Clips", "Clipboard History"),
     ("ClipPrev", "Paste Previous Clip"),
+    ("Monitor", "System Monitor"),
+    ("FreeMem", "Free Memory"),
 ];
 
 pub fn run(name: &str, arg: &str) {
@@ -36,6 +38,8 @@ pub fn run(name: &str, arg: &str) {
         "Clips" => crate::ui::clips::open(),
         "ClipPrev" => paste_previous(),
         "Guide" => crate::overlay::guide(arg != "Hide", None),
+        "Monitor" => crate::ui::statsbar::toggle(),
+        "FreeMem" => crate::ui::statsbar::free(false),
         _ => crate::log::warn(&format!("unknown tool {name}")),
     }
 }
