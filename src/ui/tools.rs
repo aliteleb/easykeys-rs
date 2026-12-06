@@ -66,6 +66,7 @@ pub fn render(u: &mut Ui) {
     s.set_mon_rate(super::statsbar::RATES.iter().position(|r| *r == m.rate).unwrap_or(1) as i32);
     s.set_mon_hide_full(m.hide_full);
     s.set_mon_drag(m.drag);
+    s.set_mon_backing(super::statsbar::BACKING.iter().position(|b| *b == m.backing).unwrap_or(0) as i32);
     s.set_mon_auto(super::statsbar::AUTO.iter().position(|a| *a == m.auto).unwrap_or(0) as i32);
     s.set_mon_battery(crate::monitor::latest().is_some_and(|x| x.battery >= 0) || m.items.iter().any(|i| i == "battery"));
     super::settings::render(u);
@@ -205,6 +206,7 @@ fn set_monitor(u: &mut Ui, key: &str, v: i32) {
         "mon-rate" => ("MonRate", json!(RATES[(v.max(0) as usize).min(2)])),
         "mon-hide-full" => ("MonHideFull", json!(v != 0)),
         "mon-drag" => ("MonDrag", json!(v != 0)),
+        "mon-backing" => ("MonBacking", json!(super::statsbar::BACKING[(v.max(0) as usize).min(4)])),
         "mon-on" => ("MonOn", json!(v != 0)),
         "mon-auto" => ("MonAutoFree", json!(AUTO[(v.max(0) as usize).min(3)])),
         _ => return,

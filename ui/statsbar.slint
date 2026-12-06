@@ -54,6 +54,8 @@ export component StatsBar inherits Window {
     default-font-family: Theme.font;
     in property <[StatItem]> items;
     in property <bool> freeing;
+    /// A black backing behind the text, 0 (none) to 1 (solid).
+    in property <float> backing;
     callback open-panel();
     callback start-drag();
     callback free();
@@ -73,6 +75,10 @@ export component StatsBar inherits Window {
             if (!self.moved-far) { root.open-panel(); }
         }
     }
+    if root.backing > 0: Rectangle {
+        border-radius: 6px;
+        background: #000000.with-alpha(root.backing);
+    }
     Rectangle {
         transform-scale-x: Theme.flip;
         HorizontalLayout {
@@ -82,8 +88,8 @@ export component StatsBar inherits Window {
             for it in root.items: Reading { it: it; }
             // Free memory: the one thing here that lights up under the mouse.
             Rectangle {
-                width: 26px;
-                height: 24px;
+                width: 24px;
+                height: 20px;
                 y: (parent.height - self.height) / 2;
                 border-radius: 6px;
                 background: fa.pressed ? #b8a6ff55 : fa.has-hover ? #b8a6ff33 : transparent;

@@ -2820,3 +2820,9 @@ msgstr "‏اسحب الشريط إلى أي مكان على الشاشة. عن�
 
 msgid "Shortcut: optional"
 msgstr "‏الاختصار: اختياري"
+
+msgid "Black behind the text, for a busy wallpaper. Off: just the text."
+msgstr "‏خلفية سوداء خلف النص، مفيدة مع خلفية شاشة مزدحمة. عند الإيقاف يظهر النص وحده."
+
+msgid "Background"
+msgstr "‏الخلفية"

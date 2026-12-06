@@ -19,7 +19,9 @@ pub const IDS: [&str; 7] = ["cpu", "ram", "gpu", "down", "up", "disk", "battery"
 const DEFAULT_ITEMS: [&str; 5] = ["cpu", "ram", "gpu", "down", "up"];
 pub const RATES: [u64; 3] = [500, 1000, 2000];
 pub const AUTO: [i64; 4] = [0, 80, 85, 90];
-const BAR_H: f32 = 28.0;
+/// The black backing's strength, percent (0: none).
+pub const BACKING: [i64; 5] = [0, 25, 50, 75, 100];
+const BAR_H: f32 = 22.0;
 const PANEL_W: f32 = 380.0;
 /// Automatic freeing waits this long after the last time.
 const AUTO_GAP: Duration = Duration::from_secs(600);
@@ -36,6 +38,8 @@ pub struct Cfg {
     pub hide_full: bool,
     /// The bar can be dragged with the mouse.
     pub drag: bool,
+    /// A black backing behind the text, percent.
+    pub backing: i64,
     /// Frees memory by itself above this percent (0: never).
     pub auto: i64,
 }
@@ -60,6 +64,7 @@ pub fn cfg() -> Cfg {
         rate: RATES.iter().copied().find(|r| *r as i64 == int("MonRate", 1000)).unwrap_or(1000),
         hide_full: s.setting_bool("MonHideFull", true),
         drag: s.setting_bool("MonDrag", false),
+        backing: BACKING.iter().copied().find(|b| *b == int("MonBacking", 0)).unwrap_or(0),
         auto: AUTO.iter().copied().find(|a| *a == int("MonAutoFree", 0)).unwrap_or(0),
     }
 }
@@ -136,6 +141,7 @@ pub fn sync() {
         theme(&s.bar.global::<Theme>());
         theme(&s.panel.global::<Theme>());
         s.panel.set_free_note(note(s).into());
+        s.bar.set_backing(c.backing as f32 / 100.0);
         if !s.covered {
             let _ = s.bar.show();
             decorate(hwnd_of(s.bar.window()), false);
@@ -332,7 +338,7 @@ use slint::Model;
 /// Its size for these readings (ui/statsbar.slint: Reading, the free button).
 fn bar_size(ids: &[String]) -> (f32, f32) {
     let readings: f32 = ids.iter().map(|id| if id == "down" || id == "up" { 91.0 } else { 63.0 }).sum();
-    (readings + ids.len() as f32 * 4.0 + 26.0 + 4.0, BAR_H)
+    (readings + ids.len() as f32 * 4.0 + 24.0 + 4.0, BAR_H)
 }
 
 fn monitor_of(at: POINT) -> (RECT, f32) {
@@ -362,7 +368,8 @@ fn place_bar(s: &Sb, ids: &[String]) {
                 1 => (wa.left + wa.right - w) / 2,
                 _ => wa.right - w - gap,
             };
-            (x, wa.bottom - h - (2.0 * scale) as i32)
+            // Right on the taskbar's edge, like its own text.
+            (x, wa.bottom - h)
         }
     };
     s.bar.window().set_position(slint::PhysicalPosition::new(x, y));

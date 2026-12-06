@@ -547,6 +547,15 @@ export component ToolsPage inherits Page {
                         }
                     }
                     Option {
+                        title: @tr("Background");
+                        desc: @tr("Black behind the text, for a busy wallpaper. Off: just the text.");
+                        Seg {
+                            items: [{ text: @tr("Off"), icon: "" }, { text: "25%", icon: "" }, { text: "50%", icon: "" }, { text: "75%", icon: "" }, { text: "100%", icon: "" }];
+                            current: State.mon-backing;
+                            picked(i) => { Api.pk-set("mon-backing", i); }
+                        }
+                    }
+                    Option {
                         title: @tr("Move it with the mouse");
                         desc: @tr("Drag the bar anywhere on the screen. Off: it stays where it's placed.");
                         Toggle { on: State.mon-drag; toggled(v) => { Api.pk-set("mon-drag", v ? 1 : 0); } }

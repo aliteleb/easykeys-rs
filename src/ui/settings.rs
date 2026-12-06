@@ -155,8 +155,8 @@ pub fn render(u: &mut Ui) {
     if (u.arg == "update" || u.arg == "downloading") && u.st().get_modal().is_empty() {
         let s = u.st();
         s.set_upd_version("0.2.2".into());
-        s.set_upd_text("- Mic light on the motherboard: green while the mic is on, off while it's muted.
-- Screenshot: after picking an area, it stays on Move & resize.".into());
+        // Long enough to scroll.
+        s.set_upd_text((1..=9).map(|i| format!("• Change number {i}: a line long enough to wrap onto a second line in the update window.")).collect::<Vec<_>>().join("\n").into());
         s.set_upd_state(if u.arg == "update" { 3 } else { 4 });
         s.set_upd_progress(0.42);
         s.set_upd_size("11.2 / 26.6 MB".into());

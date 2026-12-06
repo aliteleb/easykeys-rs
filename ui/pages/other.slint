@@ -749,23 +749,25 @@ export component UpdateDialog inherits Dialog {
         }
         // What's new.
         if !root.busy && State.upd-text != "": Rectangle {
-            height: min(notes.preferred-height + 24px, 190px);
+            height: min(notes.preferred-height + 24px, 240px);
             border-radius: 10px * Theme.round;
             background: Theme.panel2;
             border-width: 1px;
             border-color: Theme.line;
             clip: true;
+            // Long notes scroll: the layout gives the scroll area their full height.
             ScrollView {
-                notes := Text {
-                    x: 12px;
-                    y: 12px;
-                    width: parent.width - 24px;
+                VerticalLayout {
+                    padding: 12px;
+                    padding-right: 16px;
+                    notes := Text {
                     transform-scale-x: Theme.flip;
                     horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     text: State.upd-text;
                     color: Theme.text2;
                     font-size: 12px;
                     wrap: word-wrap;
+                    }
                 }
             }
         }
