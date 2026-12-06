@@ -2856,3 +2856,24 @@ msgstr "‏حتى ذلك الحين ستظل الألعاب ترى اليد ال
 
 msgid "Hidden. Steam is open: close it fully (right-click its icon by the clock › Exit) and open it again, so it uses the virtual controller."
 msgstr "‏أُخفيت اليد. Steam مفتوح: أغلقه تمامًا (انقر بزر الفأرة الأيمن على أيقونته بجوار الساعة › Exit) ثم افتحه من جديد ليستخدم اليد الافتراضية."
+
+msgid "Added next to the clock. If you don't see it, it's under the arrow (^): drag it onto the taskbar."
+msgstr "‏أُضيفت بجوار الساعة. إن لم تظهر فهي تحت السهم (^): اسحبها إلى شريط المهام."
+
+msgid "Icon next to the clock"
+msgstr "‏أيقونة بجوار الساعة"
+
+msgid "One click on it opens the tool."
+msgstr "‏نقرة واحدة عليها تفتح الأداة."
+
+msgid "Hold keys together for a combination (up to 4), or press one twice quickly for a double press. Other apps don't see your keys while recording."
+msgstr "‏اضغط عدة مفاتيح معًا لاختصار مركّب (حتى 4)، أو اضغط مفتاحًا واحدًا مرتين بسرعة لضغطة مزدوجة. لا ترى البرامج الأخرى مفاتيحك أثناء التسجيل."
+
+msgid "Press it twice quickly. A single press still works as usual. To change it, record again."
+msgstr "‏اضغطه مرتين بسرعة. الضغطة الواحدة تعمل كالمعتاد. لتغييره سجّل من جديد."
+
+msgid "Lock {}?"
+msgstr "‏قفل {}؟"
+
+msgid "InputForge will keep using it in every app and won't switch profiles by itself until you unlock it."
+msgstr "‏سيستمر InputForge في استخدامه في كل البرامج، ولن يبدّل الملفات الشخصية تلقائيًا حتى تفتح القفل."

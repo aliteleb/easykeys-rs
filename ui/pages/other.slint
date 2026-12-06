@@ -697,19 +697,35 @@ export component SettingsPage inherits Page {
 }
 
 export component ConfirmDialog inherits Dialog {
-    title: @tr("Are you sure?");
+    title: State.confirm-title == "" ? @tr("Are you sure?") : State.confirm-title;
     panel-width: 440px;
     close => { Api.confirm(false); }
     VerticalLayout {
         padding: 20px;
         padding-top: 6px;
-        spacing: 18px;
-        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.confirm-text; color: Theme.text2; wrap: word-wrap; }
+        spacing: 20px;
+        HorizontalLayout {
+            spacing: 14px;
+            // What it's about, when the question has a picture.
+            if State.confirm-icon != "": VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 13px * Theme.round;
+                    background: @linear-gradient(135deg, Theme.accent.with-alpha(0.30) 0%, Theme.accent.with-alpha(0.10) 100%);
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.35);
+                    Icon { d: State.confirm-icon; size: 21px; color: Theme.accent; }
+                }
+            }
+            Text { transform-scale-x: Theme.flip; horizontal-stretch: 1; vertical-alignment: center; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.confirm-text; color: Theme.text2; wrap: word-wrap; }
+        }
         HorizontalLayout {
             spacing: 10px;
             alignment: end;
             Btn { text: @tr("Cancel"); clicked => { Api.confirm(false); } }
-            Btn { kind: 2; text: State.confirm-yes; clicked => { Api.confirm(true); } }
+            Btn { kind: State.confirm-kind; text: State.confirm-yes; icon: State.confirm-icon; clicked => { Api.confirm(true); } }
         }
     }
 }

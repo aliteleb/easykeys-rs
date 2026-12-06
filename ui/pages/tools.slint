@@ -1,9 +1,45 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap } from "../widgets.slint";
-import { State, Api } from "../state.slint";
+import { State, Api, ToolUse } from "../state.slint";
 import { LineEdit } from "std-widgets.slint";
 import { SettingGroup } from "other.slint";
+
+/// One shortcut of a tool: its profile and keys. A click opens it in the
+/// profile to change it; the × removes it.
+component UseChip inherits Rectangle {
+    in property <ToolUse> use;
+    height: 28px;
+    border-radius: 8px * Theme.round;
+    background: cta.has-hover ? Theme.accent.with-alpha(0.20) : Theme.accent.with-alpha(0.11);
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(cta.has-hover ? 0.6 : 0.3);
+    animate background { duration: 120ms; }
+    cta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.tool-use-open(root.use.name, root.use.idx); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        spacing: 7px;
+        Text { transform-scale-x: Theme.flip; text: root.use.profile; color: Theme.text2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+        Rectangle { width: 1px; height: 14px; y: (parent.height - 14px) / 2; background: Theme.accent.with-alpha(0.35); }
+        Text { transform-scale-x: Theme.flip; text: root.use.keys; color: Theme.accent; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            y: (parent.height - 22px) / 2;
+            border-radius: 6px * Theme.round;
+            background: xta.has-hover ? #ff5a6a33 : #00000000;
+            xta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Api.tool-use-remove(root.use.name, root.use.idx); }
+            }
+            Icon { d: Icons.close; size: 13px; color: xta.has-hover ? Theme.danger : Theme.muted; }
+        }
+    }
+}
 
 /// A tool's name, what it does, where it's bound, and its two buttons.
 component ToolHead inherits Card {
@@ -19,6 +55,11 @@ component ToolHead inherits Card {
     in property <bool> shortcut: true;
     /// Works without a shortcut (turned on here): "none yet" isn't a warning.
     in property <bool> optional;
+    /// Its place in State.tray-on, when it can have an icon next to the clock.
+    in property <int> tray: -1;
+    /// Its place in State.tool-chips.
+    in property <int> at;
+    VerticalLayout {
     HorizontalLayout {
         padding: 20px;
         spacing: 16px;
@@ -40,12 +81,18 @@ component ToolHead inherits Card {
             spacing: 3px;
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 17px; font-weight: 700; }
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            if root.shortcut: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                text: root.uses == "" ? (root.optional ? @tr("Shortcut: optional") : @tr("No shortcut yet")) : root.uses;
-                color: root.uses == "" ? (root.optional ? Theme.muted : Theme.warn) : Theme.accent;
+            if root.shortcut && root.uses == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.optional ? @tr("Shortcut: optional") : @tr("No shortcut yet");
+                color: root.optional ? Theme.muted : Theme.warn;
                 font-size: 12px;
                 font-weight: 600;
                 overflow: elide;
+            }
+            if root.shortcut && root.uses != "": HorizontalLayout {
+                padding-top: 4px;
+                spacing: 6px;
+                alignment: start;
+                for c in State.tool-chips[root.at]: UseChip { use: c; }
             }
         }
         VerticalLayout {
@@ -57,6 +104,24 @@ component ToolHead inherits Card {
                 @children
             }
         }
+    }
+    // An icon of its own next to the clock that runs it in one click.
+    if root.tray >= 0: Rectangle { height: 1px; background: Theme.line; }
+    if root.tray >= 0: HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Icon next to the clock"); color: Theme.text; font-weight: 600; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("One click on it opens the tool."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Toggle { on: State.tray-on[root.tray]; toggled(v) => { Api.pk-set("tray", root.tray); } } }
+    }
     }
 }
 
@@ -224,7 +289,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Color picker");
                 desc: @tr("Copy any color on the screen with a magnifier, in the format you use.");
                 uses: State.tool-pick-uses;
+                at: 0;
                 name: "Pick Color";
+                tray: 2;
                 run-text: @tr("Open now");
             }
             Rectangle { height: 10px; }
@@ -347,7 +414,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Microphone mute");
                 desc: State.mic == 1 ? @tr("Muted now. One press mutes or unmutes the system microphone.") : @tr("On now. One press mutes or unmutes the system microphone.");
                 uses: State.tool-mic-uses;
+                at: 1;
                 name: "Mute Mic";
+                tray: 5;
                 run-text: State.mic == 1 ? @tr("Unmute") : @tr("Mute");
             }
             Rectangle { height: 10px; }
@@ -365,6 +434,7 @@ export component ToolsPage inherits Page {
                 title: @tr("Always on top");
                 desc: @tr("Keeps the window in front above all others. Press again to let it go.");
                 uses: State.tool-uses[3];
+                at: 3;
                 name: "Always On Top";
                 show-run: false;
             }
@@ -388,7 +458,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Keep awake");
                 desc: State.awake-on ? @tr("On now: the PC won't sleep. Press the shortcut again to stop.") : @tr("Stops the PC from sleeping while you watch, read or download. Press again to stop.");
                 uses: State.tool-uses[4];
+                at: 4;
                 name: "Keep Awake";
+                tray: 6;
                 run-text: State.awake-on ? @tr("Stop") : @tr("Start");
             }
             Rectangle { height: 10px; }
@@ -411,7 +483,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Find my mouse");
                 desc: @tr("A spotlight that follows the pointer until you click. Moving the mouse keeps it.");
                 uses: State.tool-uses[5];
+                at: 5;
                 name: "Find My Mouse";
+                tray: 4;
                 run-text: @tr("Try it");
             }
         }
@@ -425,6 +499,7 @@ export component ToolsPage inherits Page {
                 title: @tr("Paste plain text");
                 desc: @tr("Pastes what you copied as plain text: no fonts, colors or links. Works in every app.");
                 uses: State.tool-uses[6];
+                at: 6;
                 name: "Paste Plain Text";
                 show-run: false;
             }
@@ -439,7 +514,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Screenshot");
                 desc: @tr("Opens on the window in front. Drag another area or click another window, draw on it, then copy it or save it.");
                 uses: State.tool-uses[7];
+                at: 7;
                 name: "Screenshot";
+                tray: 0;
                 run-text: @tr("Try it");
             }
             Rectangle { height: 10px; }
@@ -483,7 +560,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Copy text from screen");
                 desc: @tr("Select any text on the screen, even in a picture or a video, and it's copied. Uses Windows' own text recognition, in the languages on your PC.");
                 uses: State.tool-uses[8];
+                at: 8;
                 name: "Copy Text From Screen";
+                tray: 1;
                 run-text: @tr("Try it");
             }
         }
@@ -497,7 +576,9 @@ export component ToolsPage inherits Page {
                 title: @tr("System monitor");
                 desc: @tr("A small bar above the taskbar with the processor, memory, graphics card and network, live. Click it for the details.");
                 uses: State.tool-uses[11];
+                at: 11;
                 name: "System Monitor";
+                tray: 7;
                 show-run: false;
                 optional: true;
                 VerticalLayout { alignment: center; Toggle { on: State.mon-on; toggled(v) => { Api.pk-set("mon-on", v ? 1 : 0); } } }
@@ -584,7 +665,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Free memory");
                 desc: @tr("Open programs give back the memory they aren't using now. Nothing is closed or lost; a program may take a moment to get it back.");
                 uses: State.tool-uses[12];
+                at: 12;
                 name: "Free Memory";
+                tray: 8;
                 optional: true;
                 run-text: @tr("Free now");
             }
@@ -612,7 +695,9 @@ export component ToolsPage inherits Page {
                 title: @tr("Clipboard history");
                 desc: @tr("Keeps the text and pictures you copy. Open it with its shortcut where you type, pick one and it's pasted.");
                 uses: State.tool-uses[9];
+                at: 9;
                 name: "Clipboard History";
+                tray: 3;
                 run-text: @tr("Open now");
             }
             Rectangle { height: 10px; }
@@ -622,6 +707,7 @@ export component ToolsPage inherits Page {
                 title: @tr("Paste the one before");
                 desc: @tr("Pastes what you copied before the last copy, without opening the history.");
                 uses: State.tool-uses[10];
+                at: 10;
                 name: "Paste Previous Clip";
                 show-run: false;
             }

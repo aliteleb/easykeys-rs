@@ -8,6 +8,8 @@ export struct ProfileRow {
 // idx: its place in the profile (the list may be filtered by a search).
 /// held: which of `keys` are down now (bit per key); done: all of them (it would run); focus: scroll to it.
 export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool, idx: int, held: int, done: bool, focus: bool }
+/// Where a tool's shortcut is: a profile's binding.
+export struct ToolUse { profile: string, name: string, keys: string, idx: int }
 export struct GuideCard { p: ProfileRow, count: int, rows: [BindingRow] }
 export struct ButtonRow { key: string, label: string, target: string, bound: bool, hw: bool, down: bool }
 export struct MacroRow {
@@ -174,6 +176,8 @@ export global State {
     // The system monitor (src/ui/statsbar.rs, settings "Mon…").
     in property <bool> mon-on;
     /// Which readings the bar shows, in src/ui/statsbar.rs IDS order.
+    // Tools with their own icon next to the clock (src/ui/traytools.rs order).
+    in property <[bool]> tray-on: [false, false, false, false, false, false, false, false, false];
     in property <[bool]> mon-items: [true, true, true, true, true, false, false];
     /// 0 left, 1 middle, 2 right; -1 where it was dragged.
     in property <int> mon-place: 2;
@@ -307,6 +311,8 @@ export global State {
     in property <string> tool-pick-uses;
     /// Where each tool is bound, in the Tools page's order.
     in property <[string]> tool-uses: ["", "", "", "", "", "", ""];
+    // The same, one list of bindings per tool, for the chips on its card.
+    in property <[[ToolUse]]> tool-chips;
     in property <bool> awake-on;
     in property <bool> guide-system: true;
     in property <bool> awake-display: true;
@@ -322,6 +328,10 @@ export global State {
     // confirm
     in property <string> confirm-text;
     in property <string> confirm-yes;
+    // Optional: its own title, an icon, and the yes button's kind (2 red, 1 accent).
+    in property <string> confirm-title;
+    in property <string> confirm-icon;
+    in property <int> confirm-kind: 2;
 }
 
 export global Api {
@@ -356,6 +366,9 @@ export global Api {
     /// command, mouse button ("" = none), binding index (-1 new, -2 none)
     callback pe-cmd-drop(string, string, int);
     callback tool-bind(string);
+    // A tool's binding: open it in its profile, or remove it (profile, index).
+    callback tool-use-open(string, int);
+    callback tool-use-remove(string, int);
     callback tool-run(string);
     callback pk-set(string, int);
     // The Gamepad page.

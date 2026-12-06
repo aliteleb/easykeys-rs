@@ -20,6 +20,26 @@ fn uses(u: &Ui, name: &str) -> String {
     out.join("   ·   ")
 }
 
+/// The bindings of the command `name`, for the chips on its card.
+fn chips(u: &Ui, name: &str) -> Vec<super::ToolUse> {
+    let mut out = Vec::new();
+    for p in u.profiles() {
+        let profile = p["Name"].as_str().unwrap_or("");
+        for (i, c) in p["Configurations"].as_array().into_iter().flatten().enumerate() {
+            if c["Type"] != "KeysToKey" && c["Macro"].as_str() == Some(name) {
+                let shown = if profile == "System" || profile == "Desktop" { crate::i18n::tr(profile) } else { profile.to_string() };
+                out.push(super::ToolUse {
+                    profile: shown.into(),
+                    name: profile.into(),
+                    keys: format!("\u{200E}{}\u{200E}", super::profiles::key_labels(c).join(" + ")).into(),
+                    idx: i as i32,
+                });
+            }
+        }
+    }
+    out
+}
+
 fn history(u: &Ui) -> Vec<(u8, u8, u8)> {
     u.doc["settings"]["PickerHistory"]
         .as_array()
@@ -40,9 +60,12 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    let all: Vec<slint::SharedString> = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory"].iter().map(|n| uses(u, n).into()).collect();
+    const NAMES: [&str; 13] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory"];
+    let all: Vec<slint::SharedString> = NAMES.iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
+    let chips: Vec<slint::ModelRc<super::ToolUse>> = NAMES.iter().map(|n| slint::ModelRc::new(slint::VecModel::from(chips(u, n)))).collect();
     let s = u.st();
+    s.set_tool_chips(slint::ModelRc::new(slint::VecModel::from(chips)));
     s.set_pk_format(fmt as i32);
     s.set_pk_zoom(int(&st["PickerZoom"], 3).clamp(0, 6) as i32);
     s.set_pk_avg(int(&st["PickerAvg"], 0).clamp(0, 4) as i32);
@@ -61,6 +84,7 @@ pub fn render(u: &mut Ui) {
     s.set_topmost_border(st["TopMostBorder"].is_null() || truthy(&st["TopMostBorder"]));
     let m = super::statsbar::cfg();
     s.set_mon_on(m.on);
+    s.set_tray_on(slint::ModelRc::new(slint::VecModel::from(super::traytools::flags(u))));
     s.set_mon_items(slint::ModelRc::new(slint::VecModel::from(super::statsbar::IDS.iter().map(|id| m.items.iter().any(|i| i == id)).collect::<Vec<_>>())));
     s.set_mon_place(if m.pos.is_some() { -1 } else { m.place as i32 });
     s.set_mon_rate(super::statsbar::RATES.iter().position(|r| *r == m.rate).unwrap_or(1) as i32);
@@ -138,7 +162,19 @@ pub fn wire(api: &Api) {
             super::profiles::set_target(u, &name);
         })
     });
+    api.on_tool_use_open(|profile, i| {
+        let profile = profile.to_string();
+        with(move |u| super::profiles::edit_binding(u, &profile, i as usize))
+    });
+    api.on_tool_use_remove(|profile, i| {
+        let profile = profile.to_string();
+        with(move |u| super::profiles::remove_binding(u, &profile, i as usize))
+    });
     api.on_pk_set(|key, v| {
+        if key == "tray" {
+            with(move |u| super::traytools::toggle(u, v.max(0) as usize));
+            return;
+        }
         if key.starts_with("mon-") {
             let key = key.to_string();
             with(move |u| set_monitor(u, &key, v));

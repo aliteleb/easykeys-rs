@@ -13,6 +13,7 @@ pub(crate) mod settings;
 mod tools;
 pub(crate) mod clips;
 mod traymenu;
+mod traytools;
 pub(crate) mod statsbar;
 
 slint::include_modules!();
@@ -372,8 +373,13 @@ pub fn run(start_hidden: bool) -> ! {
     })));
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
         match e {
-            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
-                let _ = slint::invoke_from_event_loop(|| with(|u| u.show()));
+            TrayIconEvent::Click { id, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                let id = id.0;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if !traytools::clicked(&id) {
+                        with(|u| u.show());
+                    }
+                });
             }
             TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, .. } => {
                 let _ = slint::invoke_from_event_loop(|| with(|u| traymenu::open(u)));
@@ -526,6 +532,7 @@ impl Ui {
         self.on_hide();
         let _ = self.win.hide();
         self.tray = None;
+        traytools::clear();
         engine().set_paused(true);
         crate::hardware::shutdown();
         crate::gamepad::shutdown();
@@ -717,9 +724,19 @@ impl Ui {
     }
 
     pub fn ask(&mut self, text: &str, yes: &str, then: impl FnOnce(&mut Ui) + 'static) {
+        self.ask_with("", "", 2, text, yes, then);
+    }
+
+    /// `ask` with its own title, an icon (on it and its yes button), and the
+    /// yes button's kind (2 red for something lost, 1 accent otherwise).
+    pub fn ask_with(&mut self, title: &str, icon: &str, kind: i32, text: &str, yes: &str, then: impl FnOnce(&mut Ui) + 'static) {
         self.confirm = Some(Box::new(then));
-        self.st().set_confirm_text(text.into());
-        self.st().set_confirm_yes(yes.into());
+        let s = self.st();
+        s.set_confirm_title(title.into());
+        s.set_confirm_icon(icon.into());
+        s.set_confirm_kind(kind);
+        s.set_confirm_text(text.into());
+        s.set_confirm_yes(yes.into());
         self.set_modal("confirm");
     }
 
@@ -742,6 +759,7 @@ impl Ui {
         if let Some(item) = &self.pause_item {
             item.set_checked(engine().is_paused());
         }
+        traytools::sync(self);
     }
 
     /// Redraws the status and the page in front.

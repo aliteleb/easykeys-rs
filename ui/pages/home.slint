@@ -83,7 +83,13 @@ component PItem inherits Rise {
         VerticalLayout {
             alignment: center;
             if p.pinned: Tag { text: @tr("Locked"); icon: Icons.lock; kind: 2; }
-            if !p.pinned && p.active: Tag { text: @tr("Active"); kind: 1; }
+            if !p.pinned && p.active && !ta.has-hover: Tag { text: @tr("Active"); kind: 1; }
+            // Hovered: a faint lock, as a click locks it.
+            if !p.pinned && ta.has-hover: HorizontalLayout {
+                spacing: 6px;
+                Text { transform-scale-x: Theme.flip; text: @tr("Lock"); color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                Icon { d: Icons.lock; size: 15px; color: Theme.muted; }
+            }
         }
     }
 }

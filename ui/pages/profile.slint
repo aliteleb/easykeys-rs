@@ -715,13 +715,13 @@ export component BindingDialog inherits Dialog {
                     horizontal-alignment: center;
                 }
                 if !State.bd-recording && State.bd-double: Text { transform-scale-x: Theme.flip;
-                    text: @tr("Tap it twice quickly. A single press still works as usual.");
+                    text: @tr("Press it twice quickly. A single press still works as usual. To change it, record again.");
                     color: Theme.muted;
                     font-size: 12px;
                     horizontal-alignment: center;
                 }
                 if State.bd-recording: Text { transform-scale-x: Theme.flip;
-                    text: @tr("Hold keys together for a combination (up to 4). Release to finish. Other apps don't see your keys while recording.");
+                    text: @tr("Hold keys together for a combination (up to 4), or press one twice quickly for a double press. Other apps don't see your keys while recording.");
                     color: Theme.muted;
                     font-size: 12px;
                     horizontal-alignment: center;
@@ -729,13 +729,6 @@ export component BindingDialog inherits Dialog {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
-                    if !State.bd-recording && State.bd-double-ok: Btn {
-                        small: true;
-                        kind: State.bd-double ? 1 : 0;
-                        text: @tr("Double tap");
-                        icon: State.bd-double ? Icons.check : Icons.plus;
-                        clicked => { Api.bd-set-double(!State.bd-double); }
-                    }
                     if State.bd-recording: Btn { small: true; text: @tr("Stop"); icon: Icons.stop; clicked => { Api.bd-stop(); } }
                     if !State.bd-recording: Btn { small: true; text: @tr("Record again"); icon: Icons.record; clicked => { Api.bd-record(); } }
                 }

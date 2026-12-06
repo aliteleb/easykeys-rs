@@ -47,8 +47,13 @@ pub struct Binding {
     target: Option<Target>,
     /// Scroll the list to the chosen action on the next draw.
     scroll_to: bool,
-    /// Tapped twice instead of pressed (for Ctrl, Shift and Alt alone).
+    /// Tapped twice instead of pressed: recorded by pressing it twice
+    /// quickly (Ctrl, Shift and Alt alone always are).
     double: bool,
+    /// One key was pressed and let go: waiting a moment for a second press.
+    waiting: Option<Instant>,
+    /// The second press came: the release finishes.
+    second: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -530,8 +535,10 @@ pub(crate) fn lock(u: &mut Ui, name: &str) {
     }
     let name = name.to_string();
     let shown = if name == "System" || name == "Desktop" { crate::i18n::tr(&name) } else { name.clone() };
-    let text = crate::trf!("Lock {}? InputForge will keep using it in every app and won't switch profiles by itself until you unlock it.", shown);
-    u.ask(&text, &crate::i18n::tr("Lock"), move |u| {
+    let title = crate::trf!("Lock {}?", shown);
+    let text = crate::i18n::tr("InputForge will keep using it in every app and won't switch profiles by itself until you unlock it.");
+    let icon = u.win.global::<super::Icons>().get_lock().to_string();
+    u.ask_with(&title, &icon, 1, &text, &crate::i18n::tr("Lock"), move |u| {
         app().pin(Some(name));
         u.render();
     });
@@ -752,6 +759,31 @@ fn save_details(u: &mut Ui) {
     }
 }
 
+/// Opens a profile's binding to change it (from a tool's card).
+pub(crate) fn edit_binding(u: &mut Ui, profile: &str, i: usize) {
+    u.go("profile", profile);
+    if u.page != "profile" || u.arg != profile {
+        return;
+    }
+    let Some(p) = editing(u, profile) else { return };
+    let c = &p["Configurations"][i];
+    if c.is_null() {
+        return;
+    }
+    let from = from_keys(c);
+    open_binding(u, Some(from), Some(i));
+}
+
+/// Removes a profile's binding right away (from a tool's card).
+pub(crate) fn remove_binding(u: &mut Ui, profile: &str, i: usize) {
+    let Some(p) = u.find_profile(profile) else { return };
+    let mut confs = p["Configurations"].as_array().cloned().unwrap_or_default();
+    if i < confs.len() {
+        confs.remove(i);
+        save_configs(u, &p, confs, &crate::i18n::tr("Binding removed"));
+    }
+}
+
 // ---------------------------------------------------------------- binding dialog
 
 pub(crate) fn open_binding(u: &mut Ui, fixed: Option<Vec<(String, String)>>, existing: Option<usize>) {
@@ -770,6 +802,8 @@ pub(crate) fn open_binding(u: &mut Ui, fixed: Option<Vec<(String, String)>>, exi
         target: None,
         scroll_to: existing.is_some(),
         double: false,
+        waiting: None,
+        second: false,
     };
     if let Some(i) = existing {
         let c = &p["Configurations"][i];
@@ -797,6 +831,9 @@ fn start_recording(u: &mut Ui) {
     if let Some(b) = u.p.bd.as_mut() {
         b.from.clear();
         b.held.clear();
+        b.double = false;
+        b.waiting = None;
+        b.second = false;
         b.recording = true;
         engine().set_capture(true);
     }
@@ -812,6 +849,21 @@ pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
     let now = Instant::now();
     let recent = |t: Option<Instant>| t.is_some_and(|t| now.duration_since(t).as_millis() < 200);
     let mut finish = false;
+    if down && let Some(t) = b.waiting {
+        b.waiting = None;
+        if b.from.len() == 1 && b.from[0].0 == device && b.from[0].1 == key && now.duration_since(t).as_millis() <= DOUBLE_GAP_MS {
+            // Pressed again: a double press.
+            b.double = true;
+            b.second = true;
+            b.held.insert(id);
+            render_binding(u);
+        } else {
+            // Another key: the first one stays as it was.
+            u.stop_recording();
+            render_binding(u);
+        }
+        return;
+    }
     if down {
         // A side button that also reported as a learned button counts once.
         if is_x && recent(b.last_hw) {
@@ -836,13 +888,29 @@ pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
     } else {
         b.held.remove(&id);
         if b.held.is_empty() && !b.from.is_empty() {
-            finish = true;
+            if !b.second && can_double(&b.from) && !must_double(&b.from) {
+                // A second press soon makes it a double press.
+                b.waiting = Some(now);
+                slint::Timer::single_shot(std::time::Duration::from_millis(DOUBLE_GAP_MS as u64 + 20), move || {
+                    with(move |u| {
+                        if u.p.bd.as_ref().is_some_and(|b| b.waiting == Some(now)) {
+                            if let Some(b) = u.p.bd.as_mut() {
+                                b.waiting = None;
+                            }
+                            u.stop_recording();
+                            render_binding(u);
+                        }
+                    })
+                });
+            } else {
+                finish = true;
+            }
         }
     }
     if finish {
         // Ctrl, Shift or Alt alone would take the key from every shortcut: a double tap instead.
         if let Some(b) = u.p.bd.as_mut() {
-            b.double = can_double(&b.from);
+            b.double = b.second || must_double(&b.from);
         }
         u.stop_recording();
     }
@@ -999,8 +1067,17 @@ pub fn render_binding(u: &mut Ui) {
     s.set_bd_double_ok(double_ok);
 }
 
-/// Whether these keys can be a double tap: Ctrl, Shift or Alt on its own.
+/// How long after the first press a second one makes a double press.
+const DOUBLE_GAP_MS: u128 = 350;
+
+/// Whether these keys can be a double press: one key or mouse button (not
+/// the left button or the wheel).
 pub(crate) fn can_double(from: &[(String, String)]) -> bool {
+    from.len() == 1 && !(from[0].0 == "Mouse" && (from[0].1 == "LButton" || from[0].1.starts_with("Wheel")))
+}
+
+/// Ctrl, Shift or Alt on its own: only ever a double tap.
+pub(crate) fn must_double(from: &[(String, String)]) -> bool {
     from.len() == 1 && from[0].0 == "Keyboard" && matches!(from[0].1.as_str(), "16" | "17" | "18" | "160" | "161" | "162" | "163" | "164" | "165")
 }
 

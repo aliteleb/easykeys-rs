@@ -31,7 +31,7 @@ const PAD: f32 = 12.0;
 const WIDTH: f32 = 280.0;
 
 /// The shortcut set for a tool in the System profile, if any.
-fn keys_for(u: &super::Ui, name: &str) -> String {
+pub(super) fn keys_for(u: &super::Ui, name: &str) -> String {
     for p in u.profiles() {
         if p["Name"].as_str() != Some("System") {
             continue;
@@ -89,8 +89,11 @@ pub fn open(u: &super::Ui) {
                 let _ = ShowWindow(h, SW_HIDE);
             }
             hide();
-            // The screen redraws without it before the tool looks.
-            slint::Timer::single_shot(std::time::Duration::from_millis(250), move || run(&id));
+            // The screen redraws without it (one frame) before the tool looks.
+            unsafe {
+                let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+            }
+            run(&id);
         });
         win.on_dismiss(hide);
         TM.with(|c| *c.borrow_mut() = Some(Tm { win, open: false, watch: slint::Timer::default() }));
@@ -212,7 +215,7 @@ fn decorate(win: &TrayMenu, hwnd: isize) {
     }
 }
 
-fn run(id: &str) {
+pub(super) fn run(id: &str) {
     match id {
         "open" => super::with(|u| u.show()),
         "snip" => crate::tools::run("Snip", ""),
@@ -223,6 +226,7 @@ fn run(id: &str) {
         "mic" => super::with(|u| u.toggle_mic()),
         "awake" => crate::tools::run("Awake", ""),
         "monitor" => super::statsbar::toggle(),
+        "free" => crate::tools::run("FreeMem", ""),
         "pause" => {
             engine().set_paused(!engine().is_paused());
             super::with(|u| u.push_status());
