@@ -2648,3 +2648,27 @@ msgstr "‏إيقاف مؤقت"
 
 msgid "Running now"
 msgstr "‏يعمل الآن"
+
+msgid "The driver isn't running"
+msgstr "‏التعريف لا يعمل"
+
+msgid "Fix"
+msgstr "‏إصلاح"
+
+msgid "Fixing…"
+msgstr "‏جارٍ الإصلاح…"
+
+msgid "The driver runs now. Unplug the controller and plug it in again."
+msgstr "‏التعريف يعمل الآن. افصل الذراع ثم أعد توصيله."
+
+msgid "Windows didn't start the driver: {}"
+msgstr "‏لم يشغّل ويندوز التعريف: {}"
+
+msgid "Steam games may still use Steam's layout, because Steam reads the real controller itself. Hide the real controller above, or turn off Steam Input for the game (in Steam: the game's Properties › Controller)."
+msgstr "‏قد تظل ألعاب Steam تستخدم ترتيب Steam، لأن Steam يقرأ الذراع الحقيقي بنفسه. أخفِ الذراع الحقيقي من الأعلى، أو أوقف Steam Input للعبة (في Steam: خصائص اللعبة › وحدة التحكم)."
+
+msgid "Today"
+msgstr "‏اليوم"
+
+msgid "Yesterday"
+msgstr "‏أمس"

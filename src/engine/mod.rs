@@ -68,6 +68,9 @@ struct State {
     held_actions: HashMap<Key, Action>,
     /// Combo remap targets currently held down.
     held_targets: HashSet<Key>,
+    /// Keys that finished a shortcut: their press was kept from the app, so
+    /// their repeats and their release are too.
+    swallowed: HashSet<Key>,
     profile: String,
     /// A double-tap key pressed on its own, and when.
     tap_down: Option<(Key, Instant)>,
@@ -81,6 +84,10 @@ pub struct Engine {
 }
 
 static ENGINE: OnceLock<Engine> = OnceLock::new();
+
+/// An unassigned key, sent between a shortcut and Win/Alt being let go so
+/// Windows doesn't take that release as "Win alone" (Start) or "Alt alone".
+const MASK_VK: u16 = 0xE8;
 
 /// Set while a screen shows the mouse, so button presses are reported to it.
 pub static WATCH_MOUSE: AtomicBool = AtomicBool::new(false);
@@ -124,6 +131,7 @@ pub fn engine() -> &'static Engine {
                 bindings: Bindings::default(),
                 held_actions: HashMap::new(),
                 held_targets: HashSet::new(),
+                swallowed: HashSet::new(),
                 profile: String::new(),
                 tap_down: None,
                 last_tap: None,
@@ -337,10 +345,30 @@ impl Engine {
         if wheel {
             st.pressed.insert(key.clone());
         }
+        // The key that completes a shortcut is the shortcut's, not the app's
+        // (Ctrl+` opens the clipboard history, not the editor's terminal).
+        if down && !repeat {
+            st.swallowed.remove(&key);
+        }
+        if down && repeat && st.swallowed.contains(&key) {
+            verdict = Verdict::Block;
+        } else if !down && st.swallowed.remove(&key) {
+            verdict = Verdict::Block;
+        }
+        let mut mask = false;
         for combo in &mut st.bindings.combos {
             let all = combo.keys.iter().all(|k| st.pressed.contains(k));
             if all && !combo.active {
                 combo.active = true;
+                if down && !wheel && combo.keys.contains(&key) {
+                    verdict = Verdict::Block;
+                    st.swallowed.insert(key.clone());
+                    // Win or Alt let go alone right after would open Start
+                    // or an app's menu bar: a key nobody uses in between.
+                    mask |= combo.keys.iter().any(|k| matches!(k, Key::Kb(0x5B | 0x5C | 0x12 | 0xA4 | 0xA5)));
+                } else if wheel {
+                    mask |= combo.keys.iter().any(|k| matches!(k, Key::Kb(0x5B | 0x5C | 0x12 | 0xA4 | 0xA5)));
+                }
                 match &combo.action {
                     Action::Key(t) => {
                         st.held_targets.insert(t.clone());
@@ -358,6 +386,10 @@ impl Engine {
                     Action::Macro(r) => r.trigger(false, false),
                 }
             }
+        }
+        if mask {
+            let _ = self.remap_tx.send((Key::Kb(MASK_VK), true));
+            let _ = self.remap_tx.send((Key::Kb(MASK_VK), false));
         }
         if wheel {
             st.pressed.remove(&key);
@@ -380,6 +412,7 @@ impl Engine {
 
 /// Pausing: let go of everything InputForge is holding.
 fn release_all(st: &mut State, tx: &Sender<(Key, bool)>) {
+    st.swallowed.clear();
     for (_, action) in st.held_actions.drain() {
         match action {
             Action::Key(t) => {

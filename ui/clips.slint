@@ -22,6 +22,10 @@ export struct ClipRow {
     num: int,
     /// Written right to left (Arabic).
     rtl: bool,
+    /// The day's heading when it's the first clip of a day ("Today"…), else "".
+    day: string,
+    /// Where it starts in the list (px): rows with a heading are taller.
+    top: int,
 }
 
 /// A tab above the list: All, Pinned, or one of the groups.
@@ -259,12 +263,16 @@ export component ClipsWindow inherits Window {
     }
 
     property <length> row-h: 62px;
+    // The day heading above the first clip of a day (src/ui/clips.rs: row_height).
+    property <length> day-h: 30px;
     // Keeps the current row in view.
     changed scroll-tick => {
-        if (root.current * root.row-h < -list.viewport-y) {
-            list.viewport-y = -root.current * root.row-h;
-        } else if ((root.current + 1) * root.row-h > -list.viewport-y + list.visible-height) {
-            list.viewport-y = -((root.current + 1) * root.row-h - list.visible-height);
+        if (root.current >= root.rows.length) { return; }
+        // From its heading (if any) to its bottom.
+        if (root.rows[root.current].top * 1px < -list.viewport-y) {
+            list.viewport-y = -root.rows[root.current].top * 1px;
+        } else if (root.rows[root.current].top * 1px + root.row-h + (root.rows[root.current].day != "" ? root.day-h : 0px) > -list.viewport-y + list.visible-height) {
+            list.viewport-y = -(root.rows[root.current].top * 1px + root.row-h + (root.rows[root.current].day != "" ? root.day-h : 0px) - list.visible-height);
         }
     }
 
@@ -417,8 +425,28 @@ export component ClipsWindow inherits Window {
                                 }
                             }
                             for r[i] in root.rows: Rectangle {
-                              height: root.row-h;
+                              height: root.row-h + (r.day != "" ? root.day-h : 0px);
+                              if r.day != "": HorizontalLayout {
+                                  y: 0px;
+                                  height: root.day-h;
+                                  padding-left: 16px;
+                                  padding-right: 16px;
+                                  padding-top: 10px;
+                                  spacing: 8px;
+                                  Text {
+                                      transform-scale-x: Theme.flip;
+                                      horizontal-stretch: 0;
+                                      text: r.day;
+                                      color: Theme.text2;
+                                      font-size: 11px;
+                                      font-weight: 700;
+                                      vertical-alignment: center;
+                                  }
+                                  VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.line; } }
+                              }
                               Rectangle {
+                                y: r.day != "" ? root.day-h : 0px;
+                                height: root.row-h;
                                 Rectangle {
                                     rta := TouchArea {
                                         pointer-event(e) => {

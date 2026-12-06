@@ -993,10 +993,11 @@ export component GamepadPage inherits Page {
             icon: Icons.eye-off;
             tint: Theme.violet;
             title: @tr("Hide the real controller");
-            sub: State.gp-busy == "hidhide" ? @tr("Installing… Windows will ask for permission.") : State.gp-hidhide == 0 ? @tr("Needs a small driver: one click") : State.gp-hidhide == 1 ? @tr("Restart Windows to finish") : !State.gp-virtual ? @tr("Turn on the virtual controller first") : State.gp-hide ? @tr("Games see only the virtual one") : @tr("Games see both");
+            sub: State.gp-busy == "hidhide" ? @tr("Installing… Windows will ask for permission.") : State.gp-hidhide == 0 ? @tr("Needs a small driver: one click") : State.gp-hidhide == 1 ? @tr("Restart Windows to finish") : State.gp-hidhide == 3 ? @tr("The driver isn't running") : !State.gp-virtual ? @tr("Turn on the virtual controller first") : State.gp-hide ? @tr("Games see only the virtual one") : @tr("Games see both");
             good: State.gp-hidhide == 2 && (State.gp-hide || !State.gp-virtual);
             if State.gp-hidhide == 2: Toggle { on: State.gp-hide; toggled(v) => { Api.gp-set("hide", v ? 1 : 0); } }
             if State.gp-hidhide == 0: Btn { small: true; kind: 1; enabled: State.gp-busy == "" && State.gp-bus != 0; text: State.gp-busy == "hidhide" ? @tr("Installing…") : @tr("Set up"); clicked => { Api.gp-get("hidhide"); } }
+            if State.gp-hidhide == 3: Btn { small: true; kind: 1; enabled: State.gp-busy == ""; text: State.gp-busy == "hidhide" ? @tr("Fixing…") : @tr("Fix"); clicked => { Api.gp-get("hidhide-fix"); } }
         }
     }
     if State.gp-problem != "": Rectangle {
@@ -1045,6 +1046,12 @@ export component GamepadPage inherits Page {
                 spacing: 8px;
                 Icon { d: Icons.info; size: 15px; color: Theme.warn; }
                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Games get this layout through the virtual controller: turn it on above."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            // Steam reads the real controller on its own and sends games its layout.
+            if State.gp-virtual && !(State.gp-hidhide == 2 && State.gp-hide): HorizontalLayout {
+                spacing: 8px;
+                Icon { d: Icons.info; size: 15px; color: Theme.warn; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Steam games may still use Steam's layout, because Steam reads the real controller itself. Hide the real controller above, or turn off Steam Input for the game (in Steam: the game's Properties › Controller)."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
             }
             Rectangle { height: 1px; background: Theme.line; }
             HorizontalLayout {

@@ -371,7 +371,8 @@ impl Cw {
         let from = self.model.row_count();
         self.limit = want;
         for n in from..want {
-            let r = self.row(n);
+            let mut r = self.row(n);
+            r.top = self.model.row_data(n.wrapping_sub(1)).map(|p| p.top + row_height(&p)).unwrap_or(0);
             self.model.push(r);
         }
         self.load_thumbs();
@@ -415,12 +416,23 @@ impl Cw {
             selected: self.sel.contains(&c.id),
             num: n as i32 + 1,
             rtl: crate::overlay::rtl_first(&c.text),
+            // A heading above the first clip of each day.
+            day: if n == 0 || day_of(self.all[self.shown[n - 1]].time) != day_of(c.time) { day_name(c.time).into() } else { SharedString::new() },
+            top: 0,
         }
     }
 
     /// Everything: rows, tabs, counts, the preview.
     fn render(&mut self) {
-        let rows: Vec<ClipRow> = (0..self.shown.len().min(self.limit)).map(|n| self.row(n)).collect();
+        let mut y = 0;
+        let rows: Vec<ClipRow> = (0..self.shown.len().min(self.limit))
+            .map(|n| {
+                let mut r = self.row(n);
+                r.top = y;
+                y += row_height(&r);
+                r
+            })
+            .collect();
         self.model.set_vec(rows);
         let mut tabs = vec![
             ClipTab { id: ALL as i32, name: tr("All").into(), count: self.all.len() as i32 },
@@ -951,6 +963,52 @@ fn detail_of(c: &Clip) -> String {
     parts.join("  ·  ")
 }
 
+/// How tall a row is drawn (ui/clips.slint: row-h, plus the day heading).
+fn row_height(r: &ClipRow) -> i32 {
+    62 + if r.day.is_empty() { 0 } else { 30 }
+}
+
+/// The local date and time of a clip.
+fn local(t: i64) -> Option<windows::Win32::Foundation::SYSTEMTIME> {
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let ft = (t.max(0) as u64 + 11_644_473_600) * 10_000_000;
+    let f = FILETIME { dwLowDateTime: ft as u32, dwHighDateTime: (ft >> 32) as u32 };
+    let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe { (FileTimeToSystemTime(&f, &mut utc).is_ok() && SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_ok()).then_some(local) }
+}
+
+/// The local day a clip was copied on (year, month, day).
+fn day_of(t: i64) -> (u16, u16, u16) {
+    local(t).map(|l| (l.wYear, l.wMonth, l.wDay)).unwrap_or_default()
+}
+
+/// "Today", "Yesterday", or the date in the app's language ("Thursday, 3 December 2026").
+fn day_name(t: i64) -> String {
+    let d = day_of(t);
+    if d == day_of(now()) {
+        return tr("Today");
+    }
+    if d == day_of(now() - 86_400) {
+        return tr("Yesterday");
+    }
+    let Some(st) = local(t) else { return String::new() };
+    let arabic = crate::i18n::is_arabic();
+    let locale = windows::core::HSTRING::from(if arabic { "ar-EG" } else { "en-GB" });
+    let same_year = d.0 == day_of(now()).0;
+    let fmt = windows::core::HSTRING::from(match (arabic, same_year) {
+        (_, true) => "dddd، d MMMM",
+        (_, false) => "dddd، d MMMM yyyy",
+    });
+    let fmt = if arabic { fmt } else { windows::core::HSTRING::from(fmt.to_string().replace('،', ",")) };
+    let mut buf = [0u16; 128];
+    let n = unsafe { windows::Win32::Globalization::GetDateFormatEx(&locale, windows::Win32::Globalization::ENUM_DATE_FORMATS_FLAGS(0), Some(&st), &fmt, Some(&mut buf), None) };
+    if n <= 1 {
+        return format!("{}-{:02}-{:02}", d.0, d.1, d.2);
+    }
+    String::from_utf16_lossy(&buf[..n as usize - 1])
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -1036,6 +1094,15 @@ fn make_thumb(id: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore]
+    fn day_names() {
+        let t = super::now();
+        for d in [0, 1, 3, 400] {
+            println!("{}", super::day_name(t - d * 86_400));
+        }
+    }
+
     use super::change;
 
     #[test]
@@ -1080,6 +1147,7 @@ pub fn shot(out: String, arabic: bool) {
                 clip(6, Kind::Text, "Thanks for reaching out! I'll get back to you within a day.", "OUTLOOK", 7200, false, "Reply", 9),
                 clip(7, Kind::Text, "https://github.com/aliteleb/easykeys-rs", "msedge", 86400 * 2, false, "", 0),
             ];
+            c.all.sort_by(|a, b| b.time.cmp(&a.time));
             c.win.set_tabs(Rc::new(VecModel::from(vec![])).into());
             c.filter();
             c.render();

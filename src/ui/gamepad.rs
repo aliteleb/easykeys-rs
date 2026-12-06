@@ -115,16 +115,18 @@ fn install(u: &mut Ui, what: &str) {
     if !u.st().get_gp_busy().is_empty() {
         return;
     }
-    let which = if what == "hidhide" { Which::Hide } else { Which::Bus };
-    u.st().set_gp_busy(what.into());
+    let fix = what == "hidhide-fix";
+    let which = if what.starts_with("hidhide") { Which::Hide } else { Which::Bus };
+    u.st().set_gp_busy(if fix { "hidhide".into() } else { what.into() });
     super::spawn(
-        move || drivers::install(which),
+        move || if fix { drivers::fix_hide() } else { drivers::install(which) },
         move |u, r| {
             u.st().set_gp_busy("".into());
             check_drivers(u);
             match r {
                 Ok(Done::Ready) => {
-                    u.toast(&tr("Ready"), 1);
+                    // Controllers plugged in before it ran aren't covered yet.
+                    u.toast(&tr(if fix { "The driver runs now. Unplug the controller and plug it in again." } else { "Ready" }), 1);
                     // Turn on what it's for.
                     save(move |g| {
                         g["Virtual"] = json!(true);
@@ -133,6 +135,7 @@ fn install(u: &mut Ui, what: &str) {
                         }
                     });
                 }
+                Ok(Done::Restart) if fix => u.toast(&tr("The driver runs now. Unplug the controller and plug it in again."), 1),
                 Ok(Done::Restart) => u.toast(&tr("Installed. Restart Windows to finish."), 1),
                 Err(e) => u.toast(&e, 2),
             }
@@ -143,11 +146,17 @@ fn install(u: &mut Ui, what: &str) {
 /// Whether the two drivers are there.
 fn check_drivers(u: &mut Ui) {
     let s = u.st();
-    s.set_gp_hidhide(match gamepad::hidhide::state() {
+    let st = gamepad::hidhide::state();
+    s.set_gp_hidhide(match st {
         State::Missing => 0,
         State::NeedsRestart => 1,
         State::Ready => 2,
+        State::Broken => 3,
     });
+    if st == State::Broken {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| crate::log::warn(&format!("hiding driver not working: {}", gamepad::hidhide::diagnose())));
+    }
     s.set_gp_bus(if gamepad::bus_ready() { 1 } else { 0 });
 }
 

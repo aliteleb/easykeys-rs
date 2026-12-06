@@ -32,6 +32,9 @@ pub enum State {
     Missing,
     /// Installed, but Windows has to restart before it works.
     NeedsRestart,
+    /// Installed and Windows has restarted since, yet it isn't working (it
+    /// didn't start, or it isn't attached to controllers): `fix` repairs it.
+    Broken,
     Ready,
 }
 
@@ -65,16 +68,113 @@ fn open() -> Result<Driver, windows::core::Error> {
 }
 
 pub fn state() -> State {
-    match open() {
-        Ok(_) => State::Ready,
+    let there = match open() {
+        Ok(_) => true,
         // Busy (another program has it open): it's there.
-        Err(e) if e.code() != windows::Win32::Foundation::ERROR_FILE_NOT_FOUND.to_hresult() => State::Ready,
-        Err(_) => {
-            // The driver is installed but its device isn't running yet.
-            let sys = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
-            if sys.join(r"System32\drivers\HidHide.sys").is_file() { State::NeedsRestart } else { State::Missing }
+        Err(e) => e.code() != windows::Win32::Foundation::ERROR_FILE_NOT_FOUND.to_hresult(),
+    };
+    if there {
+        return if filters_missing().is_empty() { State::Ready } else { State::Broken };
+    }
+    let sys = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
+    let Ok(meta) = std::fs::metadata(sys.join(r"System32\drivers\HidHide.sys")) else { return State::Missing };
+    // Put there before Windows last started: it should be running by now.
+    let installed = meta.created().or_else(|_| meta.modified()).ok();
+    let up = std::time::Duration::from_millis(unsafe { windows::Win32::System::SystemInformation::GetTickCount64() });
+    let booted = std::time::SystemTime::now().checked_sub(up);
+    match (installed, booted) {
+        (Some(i), Some(b)) if i < b => State::Broken,
+        _ => State::NeedsRestart,
+    }
+}
+
+const CLASS_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Class\";
+
+/// A device class's UpperFilters, if the class is on this PC.
+fn upper_filters(class: &str) -> Option<Vec<String>> {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_MULTI_SZ, RegGetValueW};
+    let key = HSTRING::from(format!("{CLASS_KEY}{class}"));
+    let name = HSTRING::from("UpperFilters");
+    let mut buf = vec![0u16; 2048];
+    let mut size = (buf.len() * 2) as u32;
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &key, &name, RRF_RT_REG_MULTI_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut size)) };
+    if r.is_ok() {
+        buf.truncate(size as usize / 2);
+        return Some(buf.split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect());
+    }
+    // No value: the class is there but has no filters. No key: not on this PC.
+    class_exists(&key).then(Vec::new)
+}
+
+fn class_exists(key: &HSTRING) -> bool {
+    use windows::Win32::System::Registry::{HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegOpenKeyExW};
+    let mut h = HKEY::default();
+    let ok = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, None, KEY_READ, &mut h) }.is_ok();
+    if ok {
+        unsafe {
+            let _ = RegCloseKey(h);
         }
     }
+    ok
+}
+
+/// The controller classes the driver should sit on but doesn't (so nothing
+/// there gets hidden).
+fn filters_missing() -> Vec<&'static str> {
+    CLASSES.iter().copied().filter(|c| upper_filters(c).is_some_and(|f| !f.iter().any(|x| x.eq_ignore_ascii_case("HidHide")))).collect()
+}
+
+/// What's wrong, for the log.
+pub fn diagnose() -> String {
+    let filters: Vec<String> = CLASSES.iter().map(|c| format!("{c}={:?}", upper_filters(c))).collect();
+    format!("state {:?}, filters {}", state(), filters.join(" "))
+}
+
+/// Run as administrator (`--fix-hidhide`): starts the driver and, once it
+/// runs, puts it back on the controller classes. Returns a Windows error code
+/// (0 when it worked). The driver is started first, so a driver that can't
+/// run is never put in front of devices (they would stop working).
+pub fn fix() -> u32 {
+    use windows::Win32::System::Services::{CloseServiceHandle, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT, SERVICE_START, StartServiceW};
+    unsafe {
+        let Ok(scm) = OpenSCManagerW(None, None, SC_MANAGER_CONNECT) else { return windows::Win32::Foundation::GetLastError().0 };
+        let svc = OpenServiceW(scm, &HSTRING::from("HidHide"), SERVICE_START);
+        let code = match svc {
+            Err(e) => e.code().0 as u32 & 0xFFFF,
+            Ok(svc) => {
+                let r = StartServiceW(svc, None);
+                let _ = CloseServiceHandle(svc);
+                match r {
+                    Ok(()) => 0,
+                    Err(e) => match e.code().0 as u32 & 0xFFFF {
+                        1056 => 0, // already running
+                        c => c,
+                    },
+                }
+            }
+        };
+        let _ = CloseServiceHandle(scm);
+        if code != 0 {
+            return code;
+        }
+    }
+    for class in filters_missing() {
+        let mut list = upper_filters(class).unwrap_or_default();
+        list.push("HidHide".into());
+        let mut buf: Vec<u16> = Vec::new();
+        for s in &list {
+            buf.extend(s.encode_utf16());
+            buf.push(0);
+        }
+        buf.push(0);
+        use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, REG_MULTI_SZ, RegSetKeyValueW};
+        let key = HSTRING::from(format!("{CLASS_KEY}{class}"));
+        let r = unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &key, &HSTRING::from("UpperFilters"), REG_MULTI_SZ.0, Some(buf.as_ptr() as _), (buf.len() * 2) as u32) };
+        if r.is_err() {
+            return r.0;
+        }
+    }
+    0
 }
 
 impl Driver {
@@ -256,6 +356,7 @@ mod tests {
     #[test]
     #[ignore]
     fn print_state() {
+        println!("{}", super::diagnose());
         println!("{:?} real {:?} all {:?}", super::state(), super::gaming_devices(), super::controllers(true));
         println!("{:?}", super::device_path(&std::env::current_exe().unwrap()));
     }

@@ -28,6 +28,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
 
+    // `--fix-hidhide`: as administrator, start the hiding driver (drivers.rs).
+    if has("--fix-hidhide") {
+        std::process::exit(gamepad::hidhide::fix() as i32);
+    }
+
     // "InputForge Setup.exe", `--setup` or `--remove`: install or remove.
     if let Some(mode) = setup::mode(&args) {
         setup::run(mode);

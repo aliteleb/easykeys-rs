@@ -66,7 +66,7 @@ pub fn install(which: Which) -> Result<Done, String> {
         let _ = std::fs::remove_file(&exe);
         return Err(tr("The download isn't signed by its maker, so it wasn't run."));
     }
-    let code = run_elevated(&exe, "/quiet /norestart");
+    let code = run_elevated(&exe, "/quiet /norestart", true);
     let _ = std::fs::remove_file(&exe);
     let code = code?;
     crate::log::info(&format!("{} setup ended with {code}", which.repo()));
@@ -80,6 +80,29 @@ pub fn install(which: Which) -> Result<Done, String> {
         Which::Hide => super::hidhide::state() == super::hidhide::State::Ready,
     };
     Ok(if ready { Done::Ready } else { Done::Restart })
+}
+
+/// Repairs a hiding driver that's installed but not working: InputForge runs
+/// itself as administrator (`--fix-hidhide`) to start it and attach it to the
+/// controllers. Not repairable (it isn't really installed): installs it again.
+pub fn fix_hide() -> Result<Done, String> {
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    crate::log::info(&format!("hiding driver before the fix: {}", super::hidhide::diagnose()));
+    let code = run_elevated(&me, "--fix-hidhide", false)?;
+    crate::log::info(&format!("hiding driver fix ended with {code}: {}", super::hidhide::diagnose()));
+    match code {
+        0 => {}
+        // ERROR_SERVICE_DOES_NOT_EXIST, ERROR_FILE_NOT_FOUND
+        1060 | 2 => return install(Which::Hide),
+        c => {
+            let why = windows::core::HRESULT::from_win32(c).message();
+            return Err(crate::trf!("Windows didn't start the driver: {}", format!("{why} ({c})")));
+        }
+    }
+    Ok(match super::hidhide::state() {
+        super::hidhide::State::Ready => Done::Ready,
+        _ => Done::Restart,
+    })
 }
 
 /// Has a valid signature (Authenticode), so it is what its maker published.
@@ -110,7 +133,7 @@ fn signed(path: &Path) -> bool {
 }
 
 /// Runs a setup as administrator (Windows asks first) and waits for it.
-fn run_elevated(exe: &Path, args: &str) -> Result<u32, String> {
+fn run_elevated(exe: &Path, args: &str, visible: bool) -> Result<u32, String> {
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
     use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
     use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
@@ -125,7 +148,7 @@ fn run_elevated(exe: &Path, args: &str) -> Result<u32, String> {
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
-        nShow: SW_SHOWNORMAL.0,
+        nShow: if visible { SW_SHOWNORMAL.0 } else { windows::Win32::UI::WindowsAndMessaging::SW_HIDE.0 },
         ..Default::default()
     };
     unsafe {
