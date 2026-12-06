@@ -1,0 +1,22 @@
+[package]
+name = "inputforge-support"
+version = "0.1.0"
+edition = "2021"
+description = "Remote support for InputForge testers: run commands on a tester's PC with their consent."
+
+[[bin]]
+name = "support"
+path = "src/bin/support.rs"
+
+[[bin]]
+name = "inputforge-support"
+path = "src/bin/agent.rs"
+
+[dependencies]
+tiny_http = "0.12"
+ureq = "2"
+serde_json = "1"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.2"

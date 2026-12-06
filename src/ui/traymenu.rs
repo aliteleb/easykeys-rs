@@ -79,7 +79,7 @@ fn items(u: &super::Ui, win: &TrayMenu) -> Vec<TrayItem> {
 pub fn open(u: &super::Ui) {
     let exists = TM.with(|c| c.borrow().is_some());
     if !exists {
-        let Ok(win) = TrayMenu::new() else { return };
+        let Ok(win) = super::without_taskbar(TrayMenu::new) else { return };
         win.on_pick(|id| {
             let id = id.to_string();
             // Gone at once (no fade), so a screenshot doesn't catch it.

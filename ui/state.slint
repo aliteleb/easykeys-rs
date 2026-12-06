@@ -206,6 +206,8 @@ export global State {
     /// The driver being installed: "vigem", "hidhide" or "".
     in-out property <string> gp-busy;
     in property <bool> gp-hide;
+    /// Hiding is on, but the controller must be plugged in again first.
+    in property <bool> gp-replug;
     in property <string> gp-problem;
     /// The button waiting for a controller button (-1 none).
     in property <int> gp-listen: -1;
@@ -221,6 +223,9 @@ export global State {
     in property <bool> gp-inv-ly;
     in property <bool> gp-inv-ry;
     in property <int> gp-dz;
+    /// The light bar: a colour in the list (-1 the controller's own) and a brightness step.
+    in property <int> gp-light: -1;
+    in property <int> gp-light-level: 4;
     in property <[GuideCard]> guide-a;
     in property <[GuideCard]> guide-b;
     in property <int> guide-total;

@@ -262,14 +262,17 @@ fn controllers(with_virtual: bool) -> Vec<String> {
                 buf[..size as usize / 2].split(|c| *c == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf16_lossy(s).to_ascii_uppercase()).collect()
             };
             const CLASSGUID: u32 = 9; // CM_DRP_CLASSGUID
+            const HARDWAREID: u32 = 2; // CM_DRP_HARDWAREID
             const COMPATIBLEIDS: u32 = 3; // CM_DRP_COMPATIBLEIDS
             let class = prop(CLASSGUID).into_iter().next().unwrap_or_default().to_ascii_lowercase();
             let wanted = if class == CLASSES[1] || class == CLASSES[2] {
                 true
             } else if class == CLASSES[0] {
                 // A HID device that's a joystick or gamepad (or XInput's: "IG_").
-                id.to_ascii_uppercase().contains("IG_")
-                    || prop(COMPATIBLEIDS).iter().any(|c| c.contains("HID_DEVICE_SYSTEM_GAME") || c.contains("HID_DEVICE_UP:0001_U:0004") || c.contains("HID_DEVICE_UP:0001_U:0005"))
+                // Newer Windows (with its own "hidgamepad" driver) lists these
+                // among the hardware ids and leaves the compatible ids empty.
+                let game = |c: &String| c.contains("HID_DEVICE_SYSTEM_GAME") || c.contains("HID_DEVICE_UP:0001_U:0004") || c.contains("HID_DEVICE_UP:0001_U:0005");
+                id.to_ascii_uppercase().contains("IG_") || prop(COMPATIBLEIDS).iter().any(game) || prop(HARDWAREID).iter().any(game)
             } else {
                 false
             };
@@ -312,6 +315,66 @@ fn is_virtual(path: &str) -> bool {
         }
     }
     false
+}
+
+/// The drivers a device goes through ("\Driver\HidUsb"…), top first;
+/// None when Windows won't say.
+fn stack(id: &str) -> Option<Vec<String>> {
+    use windows::Win32::Devices::Properties::{DEVPKEY_Device_Stack, DEVPROPTYPE};
+    let wide: Vec<u16> = id.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let mut node = 0u32;
+        if CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS {
+            return None;
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut size = (buf.len() * 2) as u32;
+        let mut kind = DEVPROPTYPE::default();
+        if windows::Win32::Devices::DeviceAndDriverInstallation::CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_Stack, &mut kind, Some(buf.as_mut_ptr() as _), &mut size, 0) != CR_SUCCESS {
+            return None;
+        }
+        buf.truncate(size as usize / 2);
+        let list: Vec<String> = buf.split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect();
+        (!list.is_empty()).then_some(list)
+    }
+}
+
+/// Controllers the driver isn't attached to: plugged in before it was
+/// installed (or started), so it can't hide them until they're plugged in again.
+pub fn unattached() -> Vec<String> {
+    gaming_devices()
+        .into_iter()
+        .filter(|id| stack(id).is_some_and(|s| !s.iter().any(|d| d.to_ascii_lowercase().ends_with("\\hidhide"))))
+        .collect()
+}
+
+/// Starts a device again (as if plugged in again), so the driver attaches.
+/// Windows refuses while a program holds it; then the person has to.
+pub fn restart(id: &str) -> bool {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode};
+    let wide: Vec<u16> = id.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let mut node = 0u32;
+        if CM_Locate_DevNodeW(&mut node, PCWSTR(wide.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS {
+            return false;
+        }
+        if CM_Disable_DevNode(node, CM_DISABLE_UI_NOT_OK) != CR_SUCCESS {
+            return false;
+        }
+        // Always back on, whatever happens.
+        let mut on = false;
+        for _ in 0..10 {
+            if CM_Enable_DevNode(node, 0) == CR_SUCCESS {
+                on = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        if !on {
+            crate::log::warn(&format!("hiding: couldn't turn {id} back on"));
+        }
+        on
+    }
 }
 
 /// Hides the controllers from every program but InputForge, or shows them
@@ -357,7 +420,7 @@ mod tests {
     #[ignore]
     fn print_state() {
         println!("{}", super::diagnose());
-        println!("{:?} real {:?} all {:?}", super::state(), super::gaming_devices(), super::controllers(true));
+        println!("{:?} real {:?} all {:?} unattached {:?}", super::state(), super::gaming_devices(), super::controllers(true), super::unattached());
         println!("{:?}", super::device_path(&std::env::current_exe().unwrap()));
     }
 }

@@ -66,8 +66,15 @@ pub fn wire(api: &Api) {
             "invert-ly" => ("InvertLY", json!(v != 0)),
             "invert-ry" => ("InvertRY", json!(v != 0)),
             "deadzone" => ("Deadzone", json!(DEADZONES[(v.max(0) as usize).min(DEADZONES.len() - 1)])),
+            // -1: the controller's own colour.
+            "light" => ("Light", if v < 0 { serde_json::Value::Null } else { json!(v.min(gamepad::LIGHTS.len() as i32 - 1)) }),
+            "light-level" => ("LightLevel", json!(gamepad::LIGHT_LEVELS[(v.max(0) as usize).min(gamepad::LIGHT_LEVELS.len() - 1)])),
             _ => return,
         };
+        // Steam opened the real controller before it was hidden and keeps it until it restarts.
+        if key == "Hide" && v != 0 && steam_running() {
+            with(|u| u.toast(&tr("Hidden. Steam is open: close it fully (right-click its icon by the clock › Exit) and open it again, so it uses the virtual controller."), 1));
+        }
         save(move |g| {
             g[key] = value;
             // Hidden with no virtual controller in its place, games would see none.
@@ -219,6 +226,8 @@ pub fn render(u: &mut Ui) {
     let dz = (c.deadzone * 100.0).round() as i64;
     s.set_gp_dz(DEADZONES.iter().position(|d| *d == dz).unwrap_or(0) as i32);
     s.set_gp_held(HELD.with(|h| ModelRc::from(h.clone())));
+    s.set_gp_light(c.light_pick.map_or(-1, |i| i as i32));
+    s.set_gp_light_level(gamepad::LIGHT_LEVELS.iter().position(|l| *l == c.light_level).unwrap_or(gamepad::LIGHT_LEVELS.len() - 1) as i32);
 }
 
 /// The controller now: what's held, the sticks, the triggers.
@@ -241,7 +250,7 @@ fn live(u: &mut Ui) {
     }
     let same = LAST.with(|p| {
         p.borrow().as_ref().is_some_and(|o| {
-            o.connected == l.connected && o.model == l.model && o.mask == l.mask && o.lt == l.lt && o.rt == l.rt && o.lx == l.lx && o.ly == l.ly && o.rx == l.rx && o.ry == l.ry && o.battery == l.battery && o.virtual_on == l.virtual_on && o.problem == l.problem && o.bus == l.bus
+            o.connected == l.connected && o.model == l.model && o.mask == l.mask && o.lt == l.lt && o.rt == l.rt && o.lx == l.lx && o.ly == l.ly && o.rx == l.rx && o.ry == l.ry && o.battery == l.battery && o.virtual_on == l.virtual_on && o.problem == l.problem && o.bus == l.bus && o.replug == l.replug
         })
     });
     if same {
@@ -259,6 +268,7 @@ fn live(u: &mut Ui) {
     }
     .into());
     s.set_gp_virtual_on(l.virtual_on);
+    s.set_gp_replug(l.replug);
     if l.bus != 0 {
         s.set_gp_bus(1);
     }
@@ -297,4 +307,25 @@ fn live(u: &mut Ui) {
     if kind_changed {
         render(u);
     }
+}
+
+/// Steam is running (it reads controllers on its own).
+fn steam_running() -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::EnumProcesses;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    let mut pids = vec![0u32; 4096];
+    let mut got = 0u32;
+    if unsafe { EnumProcesses(pids.as_mut_ptr(), (pids.len() * 4) as u32, &mut got) }.is_err() {
+        return false;
+    }
+    pids.truncate(got as usize / 4);
+    pids.into_iter().any(|pid| unsafe {
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let mut buf = [0u16; 520];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let _ = CloseHandle(h);
+        ok && String::from_utf16_lossy(&buf[..len as usize]).to_ascii_lowercase().ends_with("\\steam.exe")
+    })
 }

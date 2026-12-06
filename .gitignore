@@ -5,3 +5,7 @@
 *.log.old
 /WebView2
 /dist
+
+# Remote support tool
+support/target/
+support/bin/

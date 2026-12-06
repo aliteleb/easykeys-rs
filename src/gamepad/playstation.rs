@@ -5,7 +5,7 @@
 //! virtual controller) works the same as for an Xbox one.
 
 use crate::hardware::hid::{self, Device, Info};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use windows::Win32::UI::Input::XboxController::{XINPUT_GAMEPAD, XINPUT_GAMEPAD_BUTTON_FLAGS, XINPUT_STATE};
 
@@ -170,8 +170,10 @@ pub struct Pad {
     latest: Arc<Mutex<Option<Reading>>>,
     alive: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    /// Over Bluetooth (rumble isn't sent then).
     bluetooth: bool,
+    out: Mutex<Out>,
+    /// Bluetooth DualSense reports are numbered.
+    seq: AtomicU8,
 }
 
 impl Pad {
@@ -227,7 +229,7 @@ impl Pad {
                 .ok()?;
         }
         crate::log::info(&format!("gamepad: {name} ({:04x}:{:04x}){}", info.vid, info.pid, if bluetooth { " over Bluetooth" } else { "" }));
-        Some(Pad { kind, name, dev, latest, alive, stop, bluetooth })
+        Some(Pad { kind, name, dev, latest, alive, stop, bluetooth, out: Mutex::new(Out::default()), seq: AtomicU8::new(0) })
     }
 
     /// The latest state; None once it's gone (unplugged, switched off).
@@ -242,20 +244,102 @@ impl Pad {
         self.bluetooth
     }
 
-    /// Rumble (0–255 each), over a cable. Over Bluetooth the report needs a
-    /// checksum and other settings, so it's left out.
+    /// Rumble (0–255 each).
     pub fn rumble(&self, large: u8, small: u8) {
-        if self.bluetooth {
-            return;
-        }
-        let report: Vec<u8> = match self.kind {
-            // 0x05: flags (0x01 rumble), two spare, small then large motor.
-            Kind::Ds4 => vec![0x05, 0x01, 0x00, 0x00, small, large],
-            // 0x02: flags (0x01|0x02 rumble like a DualShock 4), spare, small then large.
-            Kind::DualSense => vec![0x02, 0x03, 0x00, small, large],
-        };
+        let mut o = self.out.lock().unwrap();
+        o.large = large;
+        o.small = small;
+        self.send(&o);
+    }
+
+    /// The light bar's colour; None leaves it to the controller.
+    pub fn light(&self, rgb: Option<[u8; 3]>) {
+        let mut o = self.out.lock().unwrap();
+        o.light = rgb;
+        self.send(&o);
+    }
+
+    fn send(&self, o: &Out) {
+        let report = output_report(self.kind, self.bluetooth, o, &self.seq);
         let _ = self.dev.write(&report);
     }
+}
+
+/// What the controller is told: both motors and the light bar.
+#[derive(Clone, Copy, Default)]
+struct Out {
+    large: u8,
+    small: u8,
+    light: Option<[u8; 3]>,
+}
+
+/// One output report with all of `o` (each report sets everything it flags).
+/// Over Bluetooth it ends in a CRC-32 of 0xA2 and the report.
+fn output_report(kind: Kind, bluetooth: bool, o: &Out, seq: &AtomicU8) -> Vec<u8> {
+    let rgb = o.light.unwrap_or_default();
+    let mut r = match (kind, bluetooth) {
+        // 0x05: flags (0x01 rumble, 0x02 light), two spare, small and large motor, red, green, blue.
+        (Kind::Ds4, false) => {
+            let mut r = vec![0u8; 32];
+            r[0] = 0x05;
+            r[1] = 0x01 | if o.light.is_some() { 0x02 } else { 0 };
+            r[4] = o.small;
+            r[5] = o.large;
+            r[6..9].copy_from_slice(&rgb);
+            return r;
+        }
+        // 0x11: like 0x05 two bytes further on, after "HID + CRC".
+        (Kind::Ds4, true) => {
+            let mut r = vec![0u8; 78];
+            r[0] = 0x11;
+            r[1] = 0xC0;
+            r[3] = 0x01 | if o.light.is_some() { 0x02 } else { 0 };
+            r[6] = o.small;
+            r[7] = o.large;
+            r[8..11].copy_from_slice(&rgb);
+            r
+        }
+        (Kind::DualSense, bt) => {
+            // USB 0x02; Bluetooth 0x31 with a sequence number and a tag in front.
+            let (mut r, at) = if bt {
+                let mut r = vec![0u8; 78];
+                r[0] = 0x31;
+                r[1] = (seq.fetch_add(1, Ordering::Relaxed) & 0x0F) << 4;
+                r[2] = 0x10;
+                (r, 3)
+            } else {
+                let mut r = vec![0u8; 63];
+                r[0] = 0x02;
+                (r, 1)
+            };
+            // Rumble like a DualShock 4 (0x01|0x02).
+            r[at] = 0x03;
+            r[at + 2] = o.small;
+            r[at + 3] = o.large;
+            if o.light.is_some() {
+                r[at + 1] = 0x04; // light bar colour
+                r[at + 38] = 0x02; // light bar setup: end the blue start-up glow
+                r[at + 41] = 0x02;
+                r[at + 44..at + 47].copy_from_slice(&rgb);
+            }
+            r
+        }
+    };
+    let n = r.len() - 4;
+    let crc = crc32(&[&[0xA2], &r[..n]]);
+    r[n..].copy_from_slice(&crc.to_le_bytes());
+    r
+}
+
+fn crc32(parts: &[&[u8]]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for b in parts.iter().flat_map(|p| p.iter()) {
+        c ^= *b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+        }
+    }
+    !c
 }
 
 impl Drop for Pad {

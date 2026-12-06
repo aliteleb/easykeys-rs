@@ -2826,3 +2826,33 @@ msgstr "‏خلفية سوداء خلف النص، مفيدة مع خلفية ش
 
 msgid "Background"
 msgstr "‏الخلفية"
+
+msgid "Light bar colour"
+msgstr "‏لون شريط الإضاءة"
+
+msgid "The controller's own colour. Pick one to set it."
+msgstr "‏لون اليد الأصلي. اختر لونًا لتغييره."
+
+msgid "Set by InputForge whenever the controller connects."
+msgstr "‏يضبطه InputForge كلما اتصلت اليد."
+
+msgid "Light bar brightness"
+msgstr "‏سطوع شريط الإضاءة"
+
+msgid "Pick a colour first."
+msgstr "‏اختر لونًا أولًا."
+
+msgid "Less light saves the battery."
+msgstr "‏الإضاءة الأقل توفّر البطارية."
+
+msgid "Plug the controller in again"
+msgstr "‏أعد توصيل اليد"
+
+msgid "One more step: unplug the controller and plug it in again"
+msgstr "‏خطوة أخيرة: افصل اليد ثم أعد توصيلها"
+
+msgid "Until then games still see the real controller. Wireless? Switch it off and on again. This message goes away by itself."
+msgstr "‏حتى ذلك الحين ستظل الألعاب ترى اليد الحقيقية. إن كانت لاسلكية فأطفئها ثم شغّلها من جديد. ستختفي هذه الرسالة تلقائيًا."
+
+msgid "Hidden. Steam is open: close it fully (right-click its icon by the clock › Exit) and open it again, so it uses the virtual controller."
+msgstr "‏أُخفيت اليد. Steam مفتوح: أغلقه تمامًا (انقر بزر الفأرة الأيمن على أيقونته بجوار الساعة › Exit) ثم افتحه من جديد ليستخدم اليد الافتراضية."

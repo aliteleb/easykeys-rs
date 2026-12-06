@@ -76,7 +76,6 @@ export component StatsBar inherits Window {
         }
     }
     if root.backing > 0: Rectangle {
-        border-radius: 6px;
         background: #000000.with-alpha(root.backing);
     }
     Rectangle {
@@ -86,17 +85,6 @@ export component StatsBar inherits Window {
             padding-right: 2px;
             spacing: 4px;
             for it in root.items: Reading { it: it; }
-            // Free memory: the one thing here that lights up under the mouse.
-            Rectangle {
-                width: 24px;
-                height: 20px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 6px;
-                background: fa.pressed ? #b8a6ff55 : fa.has-hover ? #b8a6ff33 : transparent;
-                animate background { duration: 110ms; }
-                fa := TouchArea { mouse-cursor: pointer; clicked => { if (!root.freeing) { root.free(); } } }
-                Icon { d: Icons.broom; size: 15px; color: root.freeing ? #b8a6ff70 : #b8a6ff; }
-            }
         }
     }
 }

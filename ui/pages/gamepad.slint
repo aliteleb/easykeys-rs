@@ -127,6 +127,31 @@ component PadOption inherits Rectangle {
     if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
+/// One colour for the light bar; `own` is the controller's own colour.
+component Swatch inherits Rectangle {
+    in property <color> tint;
+    in property <bool> on;
+    in property <bool> own;
+    in property <string> tip;
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: transparent;
+    border-width: 2px;
+    border-color: root.on ? Theme.accent : ta.has-hover ? Theme.line : transparent;
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.own ? @linear-gradient(135deg, #3b6cff 0%, #12c8ff 100%) : root.tint;
+        border-width: 1px;
+        border-color: #ffffff30;
+        if root.own: Text { text: "A"; color: #ffffff; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 /// A button to send instead, in the picker beside the picture.
 component Choice inherits Rectangle {
     in property <string> text;
@@ -993,11 +1018,36 @@ export component GamepadPage inherits Page {
             icon: Icons.eye-off;
             tint: Theme.violet;
             title: @tr("Hide the real controller");
-            sub: State.gp-busy == "hidhide" ? @tr("Installing… Windows will ask for permission.") : State.gp-hidhide == 0 ? @tr("Needs a small driver: one click") : State.gp-hidhide == 1 ? @tr("Restart Windows to finish") : State.gp-hidhide == 3 ? @tr("The driver isn't running") : !State.gp-virtual ? @tr("Turn on the virtual controller first") : State.gp-hide ? @tr("Games see only the virtual one") : @tr("Games see both");
-            good: State.gp-hidhide == 2 && (State.gp-hide || !State.gp-virtual);
+            sub: State.gp-busy == "hidhide" ? @tr("Installing… Windows will ask for permission.") : State.gp-hidhide == 0 ? @tr("Needs a small driver: one click") : State.gp-hidhide == 1 ? @tr("Restart Windows to finish") : State.gp-hidhide == 3 ? @tr("The driver isn't running") : !State.gp-virtual ? @tr("Turn on the virtual controller first") : State.gp-hide && State.gp-replug ? @tr("Plug the controller in again") : State.gp-hide ? @tr("Games see only the virtual one") : @tr("Games see both");
+            good: State.gp-hidhide == 2 && (State.gp-hide || !State.gp-virtual) && !(State.gp-hide && State.gp-replug);
             if State.gp-hidhide == 2: Toggle { on: State.gp-hide; toggled(v) => { Api.gp-set("hide", v ? 1 : 0); } }
             if State.gp-hidhide == 0: Btn { small: true; kind: 1; enabled: State.gp-busy == "" && State.gp-bus != 0; text: State.gp-busy == "hidhide" ? @tr("Installing…") : @tr("Set up"); clicked => { Api.gp-get("hidhide"); } }
             if State.gp-hidhide == 3: Btn { small: true; kind: 1; enabled: State.gp-busy == ""; text: State.gp-busy == "hidhide" ? @tr("Fixing…") : @tr("Fix"); clicked => { Api.gp-get("hidhide-fix"); } }
+        }
+    }
+    // Hiding can't reach a controller plugged in before the driver: one plain step.
+    if State.gp-hide && State.gp-replug && State.gp-hidhide == 2: Rectangle {
+        border-radius: 12px * Theme.round;
+        background: Theme.warn.with-alpha(0.10);
+        border-width: 1px;
+        border-color: Theme.warn.with-alpha(0.40);
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: Theme.warn.with-alpha(0.18);
+                Icon { d: Icons.gamepad; size: 18px; color: Theme.warn; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                alignment: center;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("One more step: unplug the controller and plug it in again"); color: Theme.text; font-size: 13px; font-weight: 700; wrap: word-wrap; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Until then games still see the real controller. Wireless? Switch it off and on again. This message goes away by itself."); color: Theme.text2; font-size: 12px; wrap: word-wrap; }
+            }
         }
     }
     if State.gp-problem != "": Rectangle {
@@ -1098,6 +1148,36 @@ export component GamepadPage inherits Page {
                     items: [{ text: "0%", icon: "" }, { text: "5%", icon: "" }, { text: "10%", icon: "" }, { text: "15%", icon: "" }, { text: "20%", icon: "" }, { text: "25%", icon: "" }];
                     current: State.gp-dz;
                     picked(i) => { Api.gp-set("deadzone", i); }
+                }
+            }
+        }
+    }
+
+    // The light bar (DualShock 4 and DualSense).
+    if State.gp-ps: Rectangle { height: 4px; }
+    if State.gp-ps: Card {
+        VerticalLayout {
+            PadOption {
+                title: @tr("Light bar colour");
+                desc: State.gp-light < 0 ? @tr("The controller's own colour. Pick one to set it.") : @tr("Set by InputForge whenever the controller connects.");
+                HorizontalLayout {
+                    spacing: 4px;
+                    Swatch { own: true; on: State.gp-light < 0; clicked => { Api.gp-set("light", -1); } }
+                    for c[i] in [#000000, #0050ff, #00d2ff, #00ff46, #ffc800, #ff5a00, #ff0019, #ff0096, #8c28ff, #ffffff]: Swatch {
+                        tint: c;
+                        on: State.gp-light == i;
+                        clicked => { Api.gp-set("light", i); }
+                    }
+                }
+            }
+            PadOption {
+                last: true;
+                title: @tr("Light bar brightness");
+                desc: State.gp-light < 0 ? @tr("Pick a colour first.") : @tr("Less light saves the battery.");
+                Seg {
+                    items: [{ text: "10%", icon: "" }, { text: "25%", icon: "" }, { text: "50%", icon: "" }, { text: "75%", icon: "" }, { text: "100%", icon: "" }];
+                    current: State.gp-light-level;
+                    picked(i) => { Api.gp-set("light-level", i); }
                 }
             }
         }

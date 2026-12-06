@@ -107,7 +107,7 @@ pub fn sync() {
     }
     let exists = SB.with(|c| c.borrow().is_some());
     if !exists {
-        let (Ok(bar), Ok(panel)) = (StatsBar::new(), StatsPanel::new()) else { return };
+        let (Ok(bar), Ok(panel)) = super::without_taskbar(|| (StatsBar::new(), StatsPanel::new())) else { return };
         bar.on_open_panel(|| toggle_panel());
         bar.on_start_drag(start_drag);
         bar.on_free(|| free(false));
@@ -144,7 +144,12 @@ pub fn sync() {
         s.bar.set_backing(c.backing as f32 / 100.0);
         if !s.covered {
             let _ = s.bar.show();
-            decorate(hwnd_of(s.bar.window()), false);
+            decorate(s.bar.window(), false);
+            // A new side takes effect at once, not with the next new reading.
+            let shown: Vec<String> = s.bar.get_items().iter().map(|i| i.id.to_string()).collect();
+            if !shown.is_empty() {
+                place_bar(s, &shown);
+            }
         }
     });
     monitor::run(true, c.rate, tick);
@@ -313,16 +318,19 @@ fn update() {
         if panel_open {
             s.panel.set_items(ModelRc::new(VecModel::from(panel)));
         }
+        let mut back = false;
         if full != s.covered {
             s.covered = full;
             if full {
                 let _ = s.bar.hide();
             } else {
                 let _ = s.bar.show();
-                decorate(hwnd_of(s.bar.window()), false);
+                decorate(s.bar.window(), false);
+                back = true;
             }
         }
-        if (size_changed || !s.bar.window().is_visible()) && !s.covered {
+        // Shown again after a full-screen app: put it back in its place too.
+        if (size_changed || back || !s.bar.window().is_visible()) && !s.covered {
             place_bar(s, &shown);
         }
     });
@@ -338,7 +346,7 @@ use slint::Model;
 /// Its size for these readings (ui/statsbar.slint: Reading, the free button).
 fn bar_size(ids: &[String]) -> (f32, f32) {
     let readings: f32 = ids.iter().map(|id| if id == "down" || id == "up" { 91.0 } else { 63.0 }).sum();
-    (readings + ids.len() as f32 * 4.0 + 24.0 + 4.0, BAR_H)
+    (readings + ids.len() as f32 * 4.0 + 4.0, BAR_H)
 }
 
 fn monitor_of(at: POINT) -> (RECT, f32) {
@@ -359,14 +367,14 @@ fn place_bar(s: &Sb, ids: &[String]) {
     let probe = s.cfg.pos.map(|(x, y)| POINT { x, y }).unwrap_or(POINT { x: i32::MIN, y: 0 });
     let (wa, scale) = monitor_of(probe);
     let (w, h) = ((lw * scale) as i32, (lh * scale) as i32);
-    let gap = (6.0 * scale) as i32;
     let (x, y) = match s.cfg.pos {
         Some((x, y)) => (x.clamp(wa.left, (wa.right - w).max(wa.left)), y.clamp(wa.top, (wa.bottom - h).max(wa.top))),
         None => {
             let x = match s.cfg.place {
-                0 => wa.left + gap,
+                // Right against the screen's edge.
+                0 => wa.left,
                 1 => (wa.left + wa.right - w) / 2,
-                _ => wa.right - w - gap,
+                _ => wa.right - w,
             };
             // Right on the taskbar's edge, like its own text.
             (x, wa.bottom - h)
@@ -384,7 +392,12 @@ fn hwnd_of(w: &slint::Window) -> isize {
 }
 
 /// No taskbar button, rounded, a thin edge; the bar never takes the focus.
-fn decorate(hwnd: isize, focusable: bool) {
+fn decorate(win: &slint::Window, focusable: bool) {
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_030::winit::platform::windows::WindowExtWindows;
+    // The style alone doesn't take back a button the taskbar already shows.
+    win.with_winit_window(|w| w.set_skip_taskbar(true));
+    let hwnd = hwnd_of(win);
     if hwnd == 0 {
         return;
     }
@@ -488,8 +501,8 @@ fn toggle_panel() {
         s.panel.window().set_size(slint::LogicalSize::new(PANEL_W, lh));
         s.panel.window().set_position(slint::PhysicalPosition::new(x, y));
         let _ = s.panel.show();
+        decorate(s.panel.window(), true);
         let hwnd = hwnd_of(s.panel.window());
-        decorate(hwnd, true);
         unsafe {
             let _ = SetForegroundWindow(HWND(hwnd as _));
         }

@@ -226,12 +226,29 @@ fn take_shot() {
     });
 }
 
+thread_local! {
+    static NO_TASKBAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes windows that never get a taskbar button, not even for a moment as
+/// they first appear (the bar, its panel, the clipboard, the tray menu).
+pub(crate) fn without_taskbar<T>(make: impl FnOnce() -> T) -> T {
+    NO_TASKBAR.with(|n| n.set(true));
+    let made = make();
+    NO_TASKBAR.with(|n| n.set(false));
+    made
+}
+
 pub fn run(start_hidden: bool) -> ! {
     {
         use slint::winit_030::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
         let mut b = EventLoop::<slint::winit_030::SlintEvent>::with_user_event();
         b.with_msg_hook(|msg| own_key(msg as *const windows::Win32::UI::WindowsAndMessaging::MSG));
-        if let Err(e) = slint::BackendSelector::new().backend_name("winit".into()).with_winit_event_loop_builder(b).select() {
+        let sel = slint::BackendSelector::new().backend_name("winit".into()).with_winit_event_loop_builder(b).with_winit_window_attributes_hook(|a| {
+            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+            if NO_TASKBAR.with(|n| n.get()) { a.with_skip_taskbar(true) } else { a }
+        });
+        if let Err(e) = sel.select() {
             crate::log::warn(&format!("winit backend: {e}"));
         }
     }

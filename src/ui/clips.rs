@@ -155,7 +155,7 @@ fn saved_place() -> ((f32, f32), Option<POINT>) {
 fn show(target: isize, at: POINT) {
     let exists = CW.with(|c| c.borrow().is_some());
     if !exists {
-        let Ok(win) = ClipsWindow::new() else { return };
+        let Ok(win) = super::without_taskbar(ClipsWindow::new) else { return };
         wire(&win);
         let model = Rc::new(VecModel::default());
         win.set_rows(model.clone().into());

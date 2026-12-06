@@ -71,13 +71,35 @@ pub struct Config {
     pub invert_ry: bool,
     /// Stick dead zone, 0.0–0.5 of the way out.
     pub deadzone: f32,
+    /// A PlayStation controller's light bar, brightness applied; None leaves it be.
+    pub light: Option<[u8; 3]>,
+    /// The colour picked (an index in LIGHTS) and the brightness (percent), as saved.
+    pub light_pick: Option<usize>,
+    pub light_level: i64,
 }
 
 impl Default for Config {
     fn default() -> Config {
-        Config { virtual_pad: false, hide: false, map: HashMap::new(), swap_sticks: false, invert_ly: false, invert_ry: false, deadzone: 0.0 }
+        Config { virtual_pad: false, hide: false, map: HashMap::new(), swap_sticks: false, invert_ly: false, invert_ry: false, deadzone: 0.0, light: None, light_pick: None, light_level: 100 }
     }
 }
+
+/// Light bar colours offered (Settings › Gamepad › Light is the index).
+pub const LIGHTS: [[u8; 3]; 10] = [
+    [0, 0, 0],       // off
+    [0, 80, 255],    // blue
+    [0, 210, 255],   // cyan
+    [0, 255, 70],    // green
+    [255, 200, 0],   // yellow
+    [255, 90, 0],    // orange
+    [255, 0, 25],    // red
+    [255, 0, 150],   // pink
+    [140, 40, 255],  // purple
+    [255, 255, 255], // white
+];
+
+/// Light bar brightness choices (percent).
+pub const LIGHT_LEVELS: [i64; 5] = [10, 25, 50, 75, 100];
 
 /// Dead zone choices offered (percent).
 pub const DEADZONES: [i64; 6] = [0, 5, 10, 15, 20, 25];
@@ -97,6 +119,12 @@ impl Config {
             invert_ly: v["InvertLY"].as_bool().unwrap_or(false),
             invert_ry: v["InvertRY"].as_bool().unwrap_or(false),
             deadzone: v["Deadzone"].as_i64().unwrap_or(0).clamp(0, 50) as f32 / 100.0,
+            light_pick: v["Light"].as_i64().filter(|i| (0..LIGHTS.len() as i64).contains(i)).map(|i| i as usize),
+            light_level: v["LightLevel"].as_i64().unwrap_or(100).clamp(1, 100),
+            light: v["Light"].as_i64().filter(|i| (0..LIGHTS.len() as i64).contains(i)).map(|i| {
+                let level = v["LightLevel"].as_i64().unwrap_or(100).clamp(1, 100) as u32;
+                LIGHTS[i as usize].map(|c| (c as u32 * level / 100) as u8)
+            }),
         }
     }
 
@@ -132,6 +160,9 @@ pub struct Live {
     pub bus: i32,
     /// Something went wrong (shown on the page), else empty.
     pub problem: String,
+    /// Hiding is on, but the driver isn't attached to the controller yet: it
+    /// has to be unplugged and plugged in again (or switched off and on).
+    pub replug: bool,
 }
 
 struct Shared {
@@ -190,11 +221,40 @@ pub fn apply_hiding() {
     let c = config();
     let on = c.hide && c.virtual_pad;
     std::thread::spawn(move || {
+        // One at a time (a controller plugged in while the page turns it on).
+        static BUSY: Mutex<()> = Mutex::new(());
+        let _one = BUSY.lock();
         if hidhide::state() != hidhide::State::Ready {
+            shared().live.lock().unwrap().replug = false;
             return;
         }
         let r = hidhide::set_hidden(on);
+        // A controller plugged in before the driver came can't be hidden
+        // until it's plugged in again: try that for the person, else ask.
+        let mut loose = if on && r.is_ok() { hidhide::unattached() } else { Vec::new() };
+        if !loose.is_empty() {
+            crate::log::info(&format!("hiding: not attached to {loose:?}; starting them again"));
+            // Once each: starting it again unplugs it for a moment, and it's found again.
+            static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+            let fresh: Vec<String> = {
+                let mut t = TRIED.lock().unwrap();
+                let fresh: Vec<String> = loose.iter().filter(|id| !t.contains(id)).cloned().collect();
+                t.extend(fresh.iter().cloned());
+                fresh
+            };
+            for id in &fresh {
+                hidhide::restart(id);
+            }
+            if !fresh.is_empty() {
+                std::thread::sleep(Duration::from_millis(1500));
+                loose = hidhide::unattached();
+            }
+            if !loose.is_empty() {
+                crate::log::info("hiding: still not attached; asking to plug the controller in again");
+            }
+        }
         let mut l = shared().live.lock().unwrap();
+        l.replug = !loose.is_empty();
         match r {
             Ok(()) => {
                 if l.problem.starts_with("Hiding: ") {
@@ -413,6 +473,8 @@ fn run() {
     let mut taken = 0u32;
     let mut rumble = 0u32;
     let mut last_sent: Option<vigem_client::XGamepad> = None;
+    // The light bar as last set on this controller (None: not yet).
+    let mut lit: Option<Option<[u8; 3]>> = None;
     loop {
         let g = s.config_gen.load(Ordering::Relaxed);
         if g != seen {
@@ -463,6 +525,7 @@ fn run() {
             slot = (0..4).filter(|n| Some(*n) != own).find(|n| read(*n).is_some());
             if slot.is_none() {
                 ps = playstation::Pad::find();
+                lit = None;
             }
             if slot.is_none() && ps.is_none() {
                 continue;
@@ -471,6 +534,9 @@ fn run() {
                 crate::log::info(&format!("gamepad: controller in slot {n}"));
             }
             last_battery = Instant::now() - Duration::from_secs(60);
+            if config.hide && config.virtual_pad {
+                apply_hiding();
+            }
             let mut l = s.live.lock().unwrap();
             l.connected = true;
             l.slot = slot.unwrap_or(0);
@@ -491,9 +557,19 @@ fn run() {
             slot = None;
             ps = None;
             let mut l = s.live.lock().unwrap();
-            *l = Live { battery: -1, bus: l.bus, problem: l.problem.clone(), virtual_on: l.virtual_on, ..Default::default() };
+            *l = Live { battery: -1, bus: l.bus, problem: l.problem.clone(), virtual_on: l.virtual_on, replug: l.replug, ..Default::default() };
             continue;
         };
+
+        if let Some(p) = &ps
+            && lit != Some(config.light)
+        {
+            // Left alone when not set; once set, "not set" means back to the default blue.
+            if config.light.is_some() || lit.is_some_and(|l| l.is_some()) {
+                p.light(Some(config.light.unwrap_or([0, 0, 64])));
+            }
+            lit = Some(config.light);
+        }
 
         // Presses and releases go to the engine like keys.
         let now = mask_of(&st) | extra;
