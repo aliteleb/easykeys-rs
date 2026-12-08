@@ -2877,3 +2877,780 @@ msgstr "‏قفل {}؟"
 
 msgid "InputForge will keep using it in every app and won't switch profiles by itself until you unlock it."
 msgstr "‏سيستمر InputForge في استخدامه في كل البرامج، ولن يبدّل الملفات الشخصية تلقائيًا حتى تفتح القفل."
+
+msgid "There's nothing to start this game with."
+msgstr "‏لا توجد طريقة لتشغيل هذه اللعبة."
+
+msgid "The game's file isn't there anymore. It may have been moved or uninstalled."
+msgstr "‏ملف اللعبة لم يعد موجودًا. ربما نُقل أو أُزيلت اللعبة."
+
+msgid "{} didn't open. Is it installed?"
+msgstr "‏لم يُفتح {}. هل هو مثبّت؟"
+
+msgid "The game didn't start."
+msgstr "‏لم تبدأ اللعبة."
+
+msgid "This game isn't in the library anymore."
+msgstr "‏هذه اللعبة لم تعد في المكتبة."
+
+msgid "About the game"
+msgstr "‏عن اللعبة"
+
+msgid "Add a game"
+msgstr "‏أضف لعبة"
+
+msgid "Add to favorites"
+msgstr "‏أضف إلى المفضلة"
+
+msgid "Added by you"
+msgstr "‏أضفتها أنت"
+
+msgid "A–Z"
+msgstr "‏أ–ي"
+
+msgid "Favorite"
+msgstr "‏في المفضلة"
+
+msgid "Favorites"
+msgstr "‏المفضلة"
+
+msgid "From"
+msgstr "‏من"
+
+msgid "Game added"
+msgstr "‏أُضيفت اللعبة"
+
+msgid "Games"
+msgstr "‏الألعاب"
+
+msgid "Games in your library: {}"
+msgstr "‏الألعاب في مكتبتك: {}"
+
+msgid "Hidden"
+msgstr "‏المخفية"
+
+msgid "Hidden. You can find it under Hidden."
+msgstr "‏أُخفيت. تجدها في «المخفية»."
+
+msgid "Installed"
+msgstr "‏المثبتة"
+
+msgid "Keys for this game"
+msgstr "‏مفاتيح هذه اللعبة"
+
+msgid "Last played"
+msgstr "‏آخر لعب"
+
+msgid "Look again"
+msgstr "‏ابحث مجددًا"
+
+msgid "Looking for your games…"
+msgstr "‏جارٍ البحث عن ألعابك…"
+
+msgid "Looking…"
+msgstr "‏جارٍ البحث…"
+
+msgid "Made by"
+msgstr "‏المطوّر"
+
+msgid "Most played"
+msgstr "‏الأكثر لعبًا"
+
+msgid "No description yet. It shows here once InputForge finds the game on Steam."
+msgstr "‏لا يوجد وصف بعد. سيظهر هنا عندما يجد InputForge اللعبة على Steam."
+
+msgid "No favorites yet. Open a game and add it to your favorites."
+msgstr "‏لا توجد ألعاب مفضلة بعد. افتح لعبة وأضفها إلى المفضلة."
+
+msgid "No games found yet. Install a game from Steam, Epic, GOG or another launcher, or add one by its .exe file."
+msgstr "‏لم يُعثر على ألعاب بعد. ثبّت لعبة من Steam أو Epic أو GOG أو غيرها، أو أضف لعبة بملف التشغيل الخاص بها (exe)."
+
+msgid "No hidden games."
+msgstr "‏لا توجد ألعاب مخفية."
+
+msgid "No installed games."
+msgstr "‏لا توجد ألعاب مثبتة."
+
+msgid "Not installed"
+msgstr "‏غير مثبتة"
+
+msgid "Not yet"
+msgstr "‏ليس بعد"
+
+msgid "Now"
+msgstr "‏الآن"
+
+msgid "Pick the game's .exe file"
+msgstr "‏اختر ملف تشغيل اللعبة (exe)"
+
+msgid "Play"
+msgstr "‏العب"
+
+msgid "Play time"
+msgstr "‏وقت اللعب"
+
+msgid "Played in total: {}"
+msgstr "‏إجمالي وقت اللعب: {}"
+
+msgid "Played {}"
+msgstr "‏لعبت {}"
+
+msgid "Playing"
+msgstr "‏قيد اللعب"
+
+msgid "Playing now"
+msgstr "‏تلعبها الآن"
+
+msgid "Recent"
+msgstr "‏الأحدث"
+
+msgid "Released"
+msgstr "‏الإصدار"
+
+msgid "Search games"
+msgstr "‏ابحث في الألعاب"
+
+msgid "Show again"
+msgstr "‏أظهرها مجددًا"
+
+msgid "Starting {}…"
+msgstr "‏جارٍ تشغيل {}…"
+
+msgid "Take {} out of your library? Its play time is lost."
+msgstr "‏هل تريد إزالة {} من مكتبتك؟ سيضيع وقت اللعب المسجل لها."
+
+msgid "Times played"
+msgstr "‏مرات اللعب"
+
+msgid "Under a minute"
+msgstr "‏أقل من دقيقة"
+
+msgid "{} days ago"
+msgstr "‏منذ {} يوم"
+
+msgid "{} h"
+msgstr "‏{} ساعة"
+
+msgid "{} min"
+msgstr "‏{} دقيقة"
+
+msgid "All games ({})"
+msgstr "‏كل الألعاب ({})"
+
+msgid "Big Picture"
+msgstr "‏وضع الشاشة الكبيرة"
+
+msgid "Continue playing"
+msgstr "‏تابع اللعب"
+
+msgid "No games yet. Add them from the Games page in InputForge."
+msgstr "‏لا توجد ألعاب بعد. أضفها من صفحة الألعاب في InputForge."
+
+msgid "Remove from favorites"
+msgstr "‏أزل من المفضلة"
+
+msgid "Action"
+msgstr "‏حركة"
+
+msgid "Add"
+msgstr "‏إضافة"
+
+msgid "Adventure"
+msgstr "‏مغامرة"
+
+msgid "Casual"
+msgstr "‏ألعاب خفيفة"
+
+msgid "Collections"
+msgstr "‏المجموعات"
+
+msgid "Collections…"
+msgstr "‏المجموعات…"
+
+msgid "Early Access"
+msgstr "‏وصول مبكر"
+
+msgid "Free to Play"
+msgstr "‏مجانية"
+
+msgid "Indie"
+msgstr "‏مستقلة"
+
+msgid "Installed: {}"
+msgstr "‏المثبتة: {}"
+
+msgid "Make a collection to group games your way, like \"Play with friends\" or \"Finish later\"."
+msgstr "‏أنشئ مجموعة لتنظيم ألعابك بطريقتك، مثل «ألعب مع الأصدقاء» أو «أكملها لاحقًا»."
+
+msgid "Massively Multiplayer"
+msgstr "‏جماعية عبر الإنترنت"
+
+msgid "New collection"
+msgstr "‏مجموعة جديدة"
+
+msgid "Opening {} to install {}…"
+msgstr "‏جارٍ فتح {} لتثبيت {}…"
+
+msgid "RPG"
+msgstr "‏تقمص أدوار"
+
+msgid "Racing"
+msgstr "‏سباق"
+
+msgid "Simulation"
+msgstr "‏محاكاة"
+
+msgid "Sports"
+msgstr "‏رياضة"
+
+msgid "Strategy"
+msgstr "‏استراتيجية"
+
+msgid "Violent"
+msgstr "‏عنف"
+
+msgid "Add a folder of games"
+msgstr "‏أضف مجلد ألعاب"
+
+msgid "Change…"
+msgstr "‏تغيير…"
+
+msgid "Choose a folder of games"
+msgstr "‏اختر مجلد ألعاب"
+
+msgid "Choose its file…"
+msgstr "‏اختر ملفه…"
+
+msgid "Choose the console first."
+msgstr "‏اختر الجهاز أولًا."
+
+msgid "Console"
+msgstr "‏الجهاز"
+
+msgid "Counting games…"
+msgstr "‏جارٍ عدّ الألعاب…"
+
+msgid "Emulator"
+msgstr "‏المحاكي"
+
+msgid "Emulators"
+msgstr "‏المحاكيات"
+
+msgid "Emulators on this PC"
+msgstr "‏المحاكيات على هذا الجهاز"
+
+msgid "Folder"
+msgstr "‏المجلد"
+
+msgid "Folder saved. Its games are being added to your library."
+msgstr "‏حُفظ المجلد. تُضاف ألعابه إلى مكتبتك الآن."
+
+msgid "Games found: {}"
+msgstr "‏الألعاب الموجودة: {}"
+
+msgid "How it starts (for experts)"
+msgstr "‏طريقة التشغيل (للمتمرسين)"
+
+msgid "Looking for emulators…"
+msgstr "‏جارٍ البحث عن المحاكيات…"
+
+msgid "No emulator for {} was found on this PC. Install one, like {}, or choose its file."
+msgstr "‏لم يُعثر على محاكٍ لـ {} على هذا الجهاز. ثبّت واحدًا مثل {}، أو اختر ملفه."
+
+msgid "No games for this console in this folder"
+msgstr "‏لا ألعاب لهذا الجهاز في هذا المجلد"
+
+msgid "None found yet. Install one, like RetroArch (it plays many consoles), or choose its file when you add a folder."
+msgstr "‏لم يُعثر على أي محاكٍ بعد. ثبّت واحدًا مثل RetroArch (يشغّل أجهزة كثيرة)، أو اختر ملفه عند إضافة مجلد."
+
+msgid "Play console games on your PC. Add a folder of games and choose the emulator that plays them: they show up in your library with covers, and start full screen."
+msgstr "‏العب ألعاب أجهزة الألعاب على حاسوبك. أضف مجلد ألعاب واختر المحاكي الذي يشغّلها: تظهر في مكتبتك بأغلفتها، وتعمل بملء الشاشة."
+
+msgid "Take the games in {} out of your library? Their files stay where they are."
+msgstr "‏أتريد إخراج ألعاب {} من مكتبتك؟ تبقى ملفاتها في مكانها."
+
+msgid "{} · Games: {}"
+msgstr "‏{} · الألعاب: {}"
+
+msgid "Last used"
+msgstr "‏آخر استخدام"
+
+msgid "Date added"
+msgstr "‏تاريخ الإضافة"
+
+msgid "Clipboard picture"
+msgstr "‏صورة من الحافظة"
+
+msgid "Can't reach the store. Check the internet connection, then search again."
+msgstr "‏تعذّر الوصول إلى المتجر. تحقّق من اتصال الإنترنت، ثم ابحث مجددًا."
+
+msgid "Find it online"
+msgstr "‏ابحث عنها على الإنترنت"
+
+msgid "Find the game online"
+msgstr "‏ابحث عن اللعبة على الإنترنت"
+
+msgid "Getting its pictures and details…"
+msgstr "‏جارٍ جلب صورها وتفاصيلها…"
+
+msgid "Not now"
+msgstr "‏ليس الآن"
+
+msgid "Nothing found with that name. Try a shorter one, or how the store writes it."
+msgstr "‏لم يُعثر على شيء بهذا الاسم. جرّب اسمًا أقصر، أو اكتبه كما يكتبه المتجر."
+
+msgid "Pick your game to get its pictures and details. Not the right name? Write it as the store has it."
+msgstr "‏اختر لعبتك لتحصل على صورها وتفاصيلها. الاسم غير صحيح؟ اكتبه كما هو في المتجر."
+
+msgid "Searching…"
+msgstr "‏جارٍ البحث…"
+
+msgid "The game's name"
+msgstr "‏اسم اللعبة"
+
+msgid "A last look"
+msgstr "‏نظرة أخيرة"
+
+msgid "Add to library"
+msgstr "‏أضف إلى المكتبة"
+
+msgid "Added to your library"
+msgstr "‏أُضيفت إلى مكتبتك"
+
+msgid "Adding…"
+msgstr "‏جارٍ الإضافة…"
+
+msgid "Choose its pictures"
+msgstr "‏اختر صورها"
+
+msgid "Choose where you have the game."
+msgstr "‏اختر أين تملك اللعبة."
+
+msgid "Cover"
+msgstr "‏الغلاف"
+
+msgid "From a file…"
+msgstr "‏من ملف…"
+
+msgid "Getting its pictures…"
+msgstr "‏جارٍ جلب صورها…"
+
+msgid "In your library"
+msgstr "‏في مكتبتك"
+
+msgid "It's added as yours there; Play installs it from that store. On this PC without a store? Choose its file."
+msgstr "‏تُضاف كلعبة تملكها هناك، وزر التشغيل يثبّتها من ذلك المتجر. موجودة على جهازك دون متجر؟ اختر ملفها."
+
+msgid "Its name instead"
+msgstr "‏اسمها بدلًا منه"
+
+msgid "Logo"
+msgstr "‏الشعار"
+
+msgid "Next"
+msgstr "‏التالي"
+
+msgid "On this PC"
+msgstr "‏على هذا الجهاز"
+
+msgid "On this PC, without a store (choose its file)"
+msgstr "‏على هذا الجهاز دون متجر (اختر ملفها)"
+
+msgid "Pictures (*.jpg, *.png)"
+msgstr "‏الصور (*.jpg, *.png)"
+
+msgid "Saved"
+msgstr "‏حُفظ"
+
+msgid "Where do you have it?"
+msgstr "‏أين تملكها؟"
+
+msgid "Write the game's name and pick it from the results: its pictures and details come with it."
+msgstr "‏اكتب اسم اللعبة واخترها من النتائج: تأتي صورها وتفاصيلها معها."
+
+msgid "{} (yours there)"
+msgstr "‏{} (تملكها هناك)"
+
+msgid "Game file: "
+msgstr "‏ملف اللعبة: "
+
+msgid "Start from the game's file"
+msgstr "‏ابدأ من ملف اللعبة"
+
+msgid "Add without pictures"
+msgstr "‏أضفها دون صور"
+
+msgid "All games"
+msgstr "‏كل الألعاب"
+
+msgid "Choose the game's .exe file"
+msgstr "‏اختر ملف ‎.exe‏ الخاص باللعبة"
+
+msgid "Find it"
+msgstr "‏ابحث عنها"
+
+msgid "How it will look"
+msgstr "‏كيف ستبدو"
+
+msgid "It's added as yours there; Play installs it from that store."
+msgstr "‏تُضاف على أنك تملكها هناك، وزر «العب» يثبّتها من ذلك المتجر."
+
+msgid "Its name in your library"
+msgstr "‏اسمها في مكتبتك"
+
+msgid "Its pictures"
+msgstr "‏صورها"
+
+msgid "Library"
+msgstr "‏المكتبة"
+
+msgid "On this PC without a store? Choose its .exe file; its pictures are found by its name."
+msgstr "‏على هذا الجهاز بلا متجر؟ اختر ملف ‎.exe‏ الخاص بها، وسنجد صورها من اسمها."
+
+msgid "On this PC, without a store"
+msgstr "‏على هذا الجهاز، بلا متجر"
+
+msgid "Open a game and put it in a collection to group your games."
+msgstr "‏افتح لعبة وضعها في مجموعة لتنظيم ألعابك."
+
+msgid "Where they're from"
+msgstr "‏مصدرها"
+
+msgid "Where you have it"
+msgstr "‏أين تملكها"
+
+msgid "You can change them later with \"Find it online\" on the game's page."
+msgstr "‏يمكنك تغييرها لاحقًا من «ابحث عنها على الإنترنت» في صفحة اللعبة."
+
+msgid "You have it on"
+msgstr "‏تملكها على"
+
+msgid "Your games ({})"
+msgstr "‏ألعابك ({})"
+
+msgid "or"
+msgstr "‏أو"
+
+msgid "Add to a collection"
+msgstr "‏أضفها إلى مجموعة"
+
+msgid "All sources"
+msgstr "‏كل المصادر"
+
+msgid "Change game"
+msgstr "‏غيّر اللعبة"
+
+msgid "Developer"
+msgstr "‏المطوّر"
+
+msgid "From {}: pick the game so its pictures and details come with it."
+msgstr "‏من {}: اختر اللعبة لتأتي صورها وتفاصيلها معها."
+
+msgid "Game page"
+msgstr "‏صفحة اللعبة"
+
+msgid "Hide from library"
+msgstr "‏أخفها من المكتبة"
+
+msgid "In favorites"
+msgstr "‏في المفضلة"
+
+msgid "Installed on this PC"
+msgstr "‏مثبّتة على هذا الجهاز"
+
+msgid "Its keys turn on by themselves whenever you play."
+msgstr "‏تعمل مفاتيحها وحدها كلما لعبت."
+
+msgid "Last look"
+msgstr "‏نظرة أخيرة"
+
+msgid "Last played: {}"
+msgstr "‏آخر لعب: {}"
+
+msgid "Look for new games on this PC"
+msgstr "‏ابحث عن ألعاب جديدة على هذا الجهاز"
+
+msgid "Make its keys"
+msgstr "‏اصنع مفاتيحها"
+
+msgid "Name in your library"
+msgstr "‏اسمها في مكتبتك"
+
+msgid "No collections yet. Open a game and put it in one."
+msgstr "‏لا مجموعات بعد. افتح لعبة وضعها في مجموعة."
+
+msgid "No game by that name. Try a shorter one, or how the store writes it."
+msgstr "‏لا لعبة بهذا الاسم. جرّب اسمًا أقصر، أو كما يكتبه المتجر."
+
+msgid "No profile for it yet. Make one and it turns on by itself whenever you play."
+msgstr "‏لا ملف تعريف لها بعد. اصنع واحدًا ليعمل وحده كلما لعبت."
+
+msgid "On this PC without a store? Choose its .exe and its pictures are found by its name."
+msgstr "‏على جهازك بلا متجر؟ اختر ملف ‎.exe‎ الخاص بها لتُجلب صورها باسمها."
+
+msgid "Open its keys"
+msgstr "‏افتح مفاتيحها"
+
+msgid "Open the game's folder"
+msgstr "‏افتح مجلد اللعبة"
+
+msgid "Pick"
+msgstr "‏اختر"
+
+msgid "Pictures"
+msgstr "‏الصور"
+
+msgid "Search your library"
+msgstr "‏ابحث في مكتبتك"
+
+msgid "Start typing the game's name"
+msgstr "‏ابدأ بكتابة اسم اللعبة"
+
+msgid "Status"
+msgstr "‏الحالة"
+
+msgid "Suggestions show as you type. Pick your game and its pictures and details come with it."
+msgstr "‏تظهر الاقتراحات أثناء الكتابة. اختر لعبتك لتأتي صورها وتفاصيلها معها."
+
+msgid "This is how the game's page will look. You can change the pictures later with \"Find it online\"."
+msgstr "‏هكذا ستبدو صفحة اللعبة. يمكنك تغيير الصور لاحقًا من «ابحث عنها على الإنترنت»."
+
+msgid "Type the game's name…"
+msgstr "‏اكتب اسم اللعبة…"
+
+msgid "Where you own it"
+msgstr "‏أين تملكها"
+
+msgid "You own it on"
+msgstr "‏تملكها على"
+
+msgid "from {}"
+msgstr "‏من {}"
+
+msgid "{} games in your library"
+msgstr "‏{} لعبة في مكتبتك"
+
+msgid "{} installed"
+msgstr "‏{} مثبّتة"
+
+msgid "{} played"
+msgstr "‏{} لعب"
+
+msgid "Play time: {}"
+msgstr "‏وقت اللعب: {}"
+
+msgid "Where to play {} from"
+msgstr "‏من أين تريد تشغيل {}"
+
+msgid "Suggested"
+msgstr "‏مقترح"
+
+msgid "Ask every time. When off, the suggested store opens."
+msgstr "‏اسأل في كل مرة. عند إيقافه يُفتح المتجر المقترح."
+
+msgid "Total play time"
+msgstr "‏إجمالي وقت اللعب"
+
+msgid "Ask which store to play from"
+msgstr "‏السؤال عن المتجر عند التشغيل"
+
+msgid "For a game you own on more than one store, Play asks which copy to open, with the best one suggested. When off, the best one opens."
+msgstr "‏للعبة تملكها في أكثر من متجر، يسألك زر التشغيل عن النسخة التي تريد فتحها ويقترح الأنسب. عند إيقافه تُفتح الأنسب مباشرة."
+
+msgid "FOR GAMING AND CREATING"
+msgstr "‏للعب وصناعة المحتوى"
+
+msgid "MORE TOOLS"
+msgstr "‏أدوات أخرى"
+
+msgid "Add a mouse button"
+msgstr "‏إضافة زر من الماوس"
+
+msgid "No extra buttons yet. Add a DPI or side button from your mouse."
+msgstr "‏لا أزرار إضافية بعد. أضف زر DPI أو زرًا جانبيًا من ماوسك."
+
+msgid "Add a button"
+msgstr "‏أضف زرًا"
+
+msgid "Add your mouse's DPI and side buttons to bind them to anything."
+msgstr "‏أضف أزرار DPI والأزرار الجانبية في ماوسك لتربطها بأي أمر."
+
+msgid "All tools"
+msgstr "‏كل الأدوات"
+
+msgid "CONTINUE PLAYING"
+msgstr "‏تابع اللعب"
+
+msgid "Click to open"
+msgstr "‏انقر للفتح"
+
+msgid "Click to take one"
+msgstr "‏انقر لالتقاط واحدة"
+
+msgid "Edit profile"
+msgstr "‏تعديل الملف"
+
+msgid "Extra mouse buttons?"
+msgstr "‏أزرار إضافية في الماوس؟"
+
+msgid "GPU"
+msgstr "‏كرت الشاشة"
+
+msgid "LIBRARY"
+msgstr "‏المكتبة"
+
+msgid "Make one per game so your buttons switch by themselves when it starts."
+msgstr "‏أنشئ ملفًا لكل لعبة لتتبدل أزرارك تلقائيًا عند تشغيلها."
+
+msgid "Make profiles"
+msgstr "‏أنشئ الملفات"
+
+msgid "Nothing played yet"
+msgstr "‏لم تلعب بعد"
+
+msgid "Nothing yet"
+msgstr "‏لا شيء بعد"
+
+msgid "Open library"
+msgstr "‏افتح المكتبة"
+
+msgid "PLAYING NOW"
+msgstr "‏تلعب الآن"
+
+msgid "QUICK TOOLS"
+msgstr "‏أدوات سريعة"
+
+msgid "RECENTLY PLAYED"
+msgstr "‏لعبت مؤخرًا"
+
+msgid "Readings show while the system monitor is on."
+msgstr "‏تظهر القراءات أثناء تشغيل مراقب النظام."
+
+msgid "SUGGESTIONS"
+msgstr "‏مقترحات"
+
+msgid "See all ({})"
+msgstr "‏عرض الكل ({})"
+
+msgid "Start a game from your library and what you played and for how long shows here."
+msgstr "‏شغّل لعبة من مكتبتك وسيظهر هنا ما لعبته ومدة اللعب."
+
+msgid "THIS PC NOW"
+msgstr "‏الجهاز الآن"
+
+msgid "This week"
+msgstr "‏هذا الأسبوع"
+
+msgid "Turn it on"
+msgstr "‏شغّله"
+
+msgid "games"
+msgstr "‏لعبة"
+
+msgid "h played"
+msgstr "‏ساعة لعب"
+
+msgid "installed"
+msgstr "‏مثبتة"
+
+msgid "{} installed games have no profile"
+msgstr "‏{} ألعاب مثبتة بلا ملف تعريف"
+
+msgid "{} macros · {} bindings"
+msgstr "‏{} ماكرو · {} ربط"
+
+msgid "{} of {} GB free"
+msgstr "‏{} من {} جيجا متاحة"
+
+msgid "{} profiles made"
+msgstr "‏تم إنشاء {} ملفات تعريف"
+
+msgid "Sun"
+msgstr "‏ح"
+
+msgid "Mon"
+msgstr "‏ن"
+
+msgid "Tue"
+msgstr "‏ث"
+
+msgid "Wed"
+msgstr "‏ر"
+
+msgid "Thu"
+msgstr "‏خ"
+
+msgid "Fri"
+msgstr "‏ج"
+
+msgid "Sat"
+msgstr "‏س"
+
+msgid "Find my games"
+msgstr "‏ابحث عن ألعابي"
+
+msgid "Link a copy on this PC…"
+msgstr "‏ربط نسخة على هذا الجهاز…"
+
+msgid "Linked. Play now asks which copy to start."
+msgstr "‏تم الربط. سيسألك زر التشغيل الآن عن النسخة التي تريد تشغيلها."
+
+msgid "Soon"
+msgstr "‏قريبًا"
+
+msgid "That file belongs to {}'s copy already."
+msgstr "‏هذا الملف تابع لنسخة {} بالفعل."
+
+msgid "That file is this game's own already."
+msgstr "‏هذا الملف هو ملف اللعبة نفسها بالفعل."
+
+msgid "This PC"
+msgstr "‏هذا الجهاز"
+
+msgid "Unlink"
+msgstr "‏إلغاء الربط"
+
+msgid "Unlink the copy on this PC"
+msgstr "‏إلغاء ربط النسخة التي على هذا الجهاز"
+
+msgid "Unlink the copy on this PC? The game stays in your library, and the time played on that copy is lost."
+msgstr "‏هل تريد إلغاء ربط النسخة التي على هذا الجهاز؟ ستبقى اللعبة في مكتبتك، لكن وقت اللعب المسجّل على تلك النسخة سيُحذف."
+
+msgid "Your library is empty. Find the games installed on this PC, from Steam, Epic, GOG and other launchers, or add one by its .exe file."
+msgstr "‏مكتبتك فارغة. ابحث عن الألعاب المثبتة على هذا الجهاز من Steam وEpic وGOG وغيرها، أو أضف لعبة من ملف exe الخاص بها."
+
+msgid "Clear library"
+msgstr "‏مسح المكتبة"
+
+msgid "Clear library…"
+msgstr "‏مسح المكتبة…"
+
+msgid "Clear your game library? Every game, its play time and its pictures go, and InputForge won't look for games until you ask it to. A copy of the library is kept in the data folder (library-previous)."
+msgstr "‏هل تريد مسح مكتبة الألعاب؟ ستُحذف كل الألعاب ووقت اللعب والصور، ولن يبحث InputForge عن الألعاب حتى تطلب منه ذلك. ستُحفظ نسخة من المكتبة في مجلد البيانات (library-previous)."
+
+msgid "Empty it to start again from nothing: games, play time and pictures."
+msgstr "‏أفرغها لتبدأ من الصفر: الألعاب ووقت اللعب والصور."
+
+msgid "Game library"
+msgstr "‏مكتبة الألعاب"
+
+msgid "Library cleared."
+msgstr "‏تم مسح المكتبة."
+
+msgid "Client ID"
+msgstr "‏Client ID"
+
+msgid "Client Secret"
+msgstr "‏Client Secret"
+
+msgid "Find it online also searches IGDB, for games Steam and Epic don't have. It needs a free key: make an app at dev.twitch.tv/console and copy its Client ID and Client Secret here."
+msgstr "‏يبحث «ابحث عنها على الإنترنت» في IGDB أيضًا، عن الألعاب غير الموجودة في Steam وEpic. يحتاج ذلك إلى مفتاح مجاني: أنشئ تطبيقًا في dev.twitch.tv/console وانسخ Client ID وClient Secret الخاصين به هنا."
+
+msgid "Game database (IGDB)"
+msgstr "‏قاعدة بيانات الألعاب (IGDB)"
+
+msgid "IGDB didn't accept the key. Check the Client ID and Client Secret in Settings."
+msgstr "‏لم يقبل IGDB المفتاح. تحقق من Client ID وClient Secret في الإعدادات."
+
+msgid "The server answered {}"
+msgstr "‏ردّ الخادم بالرمز {}"

@@ -475,6 +475,7 @@ fn run() {
     let mut last_sent: Option<vigem_client::XGamepad> = None;
     // The light bar as last set on this controller (None: not yet).
     let mut lit: Option<Option<[u8; 3]>> = None;
+    let mut nav = Nav::default();
     loop {
         let g = s.config_gen.load(Ordering::Relaxed);
         if g != seen {
@@ -571,8 +572,17 @@ fn run() {
             lit = Some(config.light);
         }
 
-        // Presses and releases go to the engine like keys.
+        // Presses and releases go to the engine like keys; while Big Picture
+        // is in front they drive it instead.
         let now = mask_of(&st) | extra;
+        if nav.active() {
+            if held != 0 {
+                release(held);
+                taken = 0;
+            }
+            held = now;
+            nav.step(now, st.Gamepad.sThumbLX, st.Gamepad.sThumbLY);
+        }
         let diff = now ^ held;
         if diff != 0 {
             for (name, b) in BUTTONS {
@@ -631,6 +641,89 @@ fn run() {
             }
         }
         std::thread::sleep(Duration::from_millis(4));
+    }
+}
+
+/// The Big Picture window while it's open (its HWND), else 0.
+pub static NAV_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Big Picture's controller: presses, and the d-pad or left stick held
+/// repeating like a key.
+#[derive(Default)]
+struct Nav {
+    prev: u32,
+    dirs: u32,
+    next: Option<Instant>,
+    checked: Option<Instant>,
+    front: bool,
+}
+
+impl Nav {
+    /// Big Picture is open and in front (asked of Windows every 50 ms).
+    fn active(&mut self) -> bool {
+        let h = NAV_HWND.load(Ordering::Relaxed);
+        if h == 0 {
+            self.front = false;
+            return false;
+        }
+        if self.checked.is_none_or(|t| t.elapsed() > Duration::from_millis(50)) {
+            self.checked = Some(Instant::now());
+            let fg = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            let front = fg.0 as isize == h;
+            if front && !self.front {
+                // Coming in: what's held now doesn't count as pressed.
+                self.prev = u32::MAX;
+            }
+            self.front = front;
+        }
+        self.front
+    }
+
+    fn step(&mut self, mask: u32, lx: i16, ly: i16) {
+        const STICK: i16 = 16000;
+        let mut m = mask;
+        if lx > STICK {
+            m |= bit("Right");
+        } else if lx < -STICK {
+            m |= bit("Left");
+        }
+        if ly > STICK {
+            m |= bit("Up");
+        } else if ly < -STICK {
+            m |= bit("Down");
+        }
+        if self.prev == u32::MAX {
+            self.prev = m;
+            self.dirs = m & 0xF;
+            self.next = Some(Instant::now() + Duration::from_millis(400));
+        }
+        let pressed = m & !self.prev & !0xF;
+        for (name, b) in BUTTONS {
+            if pressed & b != 0 {
+                crate::events::emit(crate::events::Event::Nav(name));
+            }
+        }
+        let dirs = m & 0xF;
+        let now = Instant::now();
+        if dirs != self.dirs {
+            let new = dirs & !self.dirs;
+            self.dirs = dirs;
+            if new != 0 {
+                Self::dir(new);
+                self.next = Some(now + Duration::from_millis(380));
+            }
+        } else if dirs != 0 && self.next.is_some_and(|t| now >= t) {
+            Self::dir(dirs);
+            self.next = Some(now + Duration::from_millis(110));
+        }
+        self.prev = m;
+    }
+
+    fn dir(bits: u32) {
+        let low = bits & bits.wrapping_neg();
+        if let Some((name, _)) = BUTTONS.iter().find(|(_, b)| *b == low) {
+            crate::events::emit(crate::events::Event::Nav(name));
+        }
     }
 }
 

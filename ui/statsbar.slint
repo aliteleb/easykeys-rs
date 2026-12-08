@@ -1,6 +1,6 @@
-// The system monitor: a small bar above the taskbar with live readings, and
-// the panel it opens with every reading in detail and "free memory".
-// Rust (src/ui/statsbar.rs) fills them, places them and moves them.
+// The system monitor's panel, with every reading in detail and "free
+// memory". The bar above the taskbar isn't Slint: src/ui/monbar.rs draws it
+// on its own thread. Rust (src/ui/statsbar.rs) fills and places both.
 
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
@@ -19,74 +19,6 @@ export struct StatItem {
     /// The last minute, as path commands sized for where it's drawn.
     line: string,
     area: string,
-}
-
-/// One reading in the bar: plain text over whatever is behind, with a dark
-/// edge so it reads on a light wallpaper too. Fixed widths, so nothing moves
-/// as the numbers change.
-component Reading inherits HorizontalLayout {
-    in property <StatItem> it;
-    spacing: 5px;
-    padding-left: 6px;
-    padding-right: 6px;
-    Icon { d: root.it.icon; size: 14px; color: root.it.tint; }
-    Text {
-        transform-scale-x: Theme.flip;
-        min-width: root.it.id == "down" || root.it.id == "up" ? 60px : 32px;
-        horizontal-alignment: Theme.rtl ? right : left;
-        vertical-alignment: center;
-        text: root.it.value;
-        color: root.it.level == 2 ? #ff7a87 : root.it.level == 1 ? #ffc95c : #f4f5f7;
-        stroke: #000000b0;
-        stroke-width: 2px;
-        stroke-style: outside;
-        font-size: 12px;
-        font-weight: 600;
-        font-family: "Segoe UI Variable Text";
-    }
-}
-
-export component StatsBar inherits Window {
-    title: "InputForge monitor";
-    no-frame: true;
-    always-on-top: true;
-    background: transparent;
-    default-font-family: Theme.font;
-    in property <[StatItem]> items;
-    in property <bool> freeing;
-    /// A black backing behind the text, 0 (none) to 1 (solid).
-    in property <float> backing;
-    callback open-panel();
-    callback start-drag();
-    callback free();
-    // The readings: click for the details, drag to move.
-    ta := TouchArea {
-        property <bool> moved-far;
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { self.moved-far = false; }
-        }
-        moved => {
-            if (self.pressed && !self.moved-far && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
-                self.moved-far = true;
-                root.start-drag();
-            }
-        }
-        clicked => {
-            if (!self.moved-far) { root.open-panel(); }
-        }
-    }
-    if root.backing > 0: Rectangle {
-        background: #000000.with-alpha(root.backing);
-    }
-    Rectangle {
-        transform-scale-x: Theme.flip;
-        HorizontalLayout {
-            padding-left: 2px;
-            padding-right: 2px;
-            spacing: 4px;
-            for it in root.items: Reading { it: it; }
-        }
-    }
 }
 
 /// One reading in the panel: name, big value, details, the last minute.

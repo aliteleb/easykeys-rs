@@ -55,6 +55,11 @@ struct Cw {
     anchor: usize,
     tab: i64,
     kind: i32,
+    /// Newest added first, instead of last used first.
+    by_added: bool,
+    /// Since it opened: it came to the front, and how often it was asked to.
+    front_seen: bool,
+    front_tries: u8,
     query: String,
     preview: bool,
     thumbs: HashMap<u64, SharedPixelBuffer<Rgba8Pixel>>,
@@ -128,6 +133,23 @@ unsafe fn anchor(target: HWND) -> POINT {
     }
 }
 
+/// Puts the window in front, taking the focus from the app that has it.
+fn bring_front(hwnd: isize) {
+    if hwnd == 0 {
+        return;
+    }
+    unsafe {
+        // A key press of our own first: Windows only lets the app that had the
+        // last input take the focus.
+        let nothing = [
+            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), ..Default::default() } } },
+            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: KEYEVENTF_KEYUP, ..Default::default() } } },
+        ];
+        SendInput(&nothing, size_of::<INPUT>() as i32);
+        let _ = SetForegroundWindow(HWND(hwnd as _));
+    }
+}
+
 fn hwnd_of(win: &ClipsWindow) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match win.window().window_handle().window_handle().map(|h| h.as_raw()) {
@@ -173,6 +195,9 @@ fn show(target: isize, at: POINT) {
             anchor: 0,
             tab: ALL,
             kind: 0,
+            by_added: false,
+            front_seen: false,
+            front_tries: 0,
             query: String::new(),
             preview: crate::app::app().store.lock().unwrap().setting_bool("ClipPreview", true),
             thumbs: HashMap::new(),
@@ -210,6 +235,8 @@ impl Cw {
         self.query.clear();
         self.tab = ALL;
         self.kind = 0;
+        self.by_added = crate::app::app().store.lock().unwrap().setting_str("ClipSort") == "Added";
+        self.win.set_sort(self.by_added as i32);
         self.sel.clear();
         self.cur = 0;
         self.anchor = 0;
@@ -217,7 +244,7 @@ impl Cw {
         self.win.set_editing(false);
         self.win.set_naming(false);
         self.win.set_preview_on(self.preview);
-        self.all = crate::clips::list();
+        self.all = crate::clips::list(self.by_added);
         self.filter();
         // The rows from last time go: what's copied since sits on top now.
         self.render();
@@ -253,23 +280,39 @@ impl Cw {
         if SHOOTING.with(|s| s.get()) {
             return;
         }
-        self.decorate();
-        unsafe {
-            // Lets this window take the focus from the app in front.
-            let nothing = [
-                INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), ..Default::default() } } },
-                INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: KEYEVENTF_KEYUP, ..Default::default() } } },
-            ];
-            SendInput(&nothing, size_of::<INPUT>() as i32);
-            let _ = SetForegroundWindow(HWND(self.hwnd as _));
+        if self.hwnd != 0 {
+            self.decorate();
         }
+        bring_front(self.hwnd);
         self.win.invoke_focus_search();
-        // A click in another app closes it.
+        // A click in another app closes it. But first it must have come to the
+        // front: the very first time, the window is still being made (no
+        // handle yet, or Windows hasn't let it take the focus), and it closed
+        // itself at once, so the shortcut seemed to do nothing.
+        self.front_seen = false;
+        self.front_tries = 0;
         self.watch.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(150), || {
             with(|c| {
-                if c.open && !ours(unsafe { GetForegroundWindow() }) {
-                    c.hide();
+                if !c.open {
+                    return;
                 }
+                if ours(unsafe { GetForegroundWindow() }) {
+                    c.front_seen = true;
+                    return;
+                }
+                if !c.front_seen && c.front_tries < 8 {
+                    c.front_tries += 1;
+                    if c.hwnd == 0 {
+                        c.hwnd = hwnd_of(&c.win);
+                        if c.hwnd != 0 {
+                            c.decorate();
+                        }
+                    }
+                    bring_front(c.hwnd);
+                    c.win.invoke_focus_search();
+                    return;
+                }
+                c.hide();
             })
         });
     }
@@ -318,7 +361,7 @@ impl Cw {
 
     fn reload(&mut self) {
         let cur_id = self.current().map(|c| c.id);
-        self.all = crate::clips::list();
+        self.all = crate::clips::list(self.by_added);
         let ids: HashSet<u64> = self.all.iter().map(|c| c.id).collect();
         self.sel.retain(|id| ids.contains(id));
         self.filter();
@@ -378,6 +421,26 @@ impl Cw {
         self.load_thumbs();
     }
 
+    /// The time the list is in order of: added, or last used.
+    fn when(&self, c: &Clip) -> i64 {
+        if self.by_added { c.created } else { c.time }
+    }
+
+    /// Last used first, or newest added first; saved for next time.
+    fn set_sort(&mut self, by_added: bool) {
+        if by_added == self.by_added {
+            return;
+        }
+        self.by_added = by_added;
+        self.win.set_sort(by_added as i32);
+        self.reload();
+        self.pick(0, false, false);
+        let _ = crate::api::edit(move |doc| {
+            doc["Settings"]["ClipSort"] = serde_json::json!(if by_added { "Added" } else { "Used" });
+            Ok(())
+        });
+    }
+
     fn current(&self) -> Option<&Clip> {
         self.shown.get(self.cur).map(|&i| &self.all[i])
     }
@@ -407,7 +470,7 @@ impl Cw {
                 Kind::Files => 2,
             },
             title: title_of(c).into(),
-            detail: detail_of(c).into(),
+            detail: detail_of(c, self.when(c)).into(),
             note: c.note.clone().into(),
             group: groups.iter().find(|g| g.id == c.group).map(|g| g.name.clone()).unwrap_or_default().into(),
             thumb,
@@ -417,7 +480,7 @@ impl Cw {
             num: n as i32 + 1,
             rtl: crate::overlay::rtl_first(&c.text),
             // A heading above the first clip of each day.
-            day: if n == 0 || day_of(self.all[self.shown[n - 1]].time) != day_of(c.time) { day_name(c.time).into() } else { SharedString::new() },
+            day: if n == 0 || day_of(self.when(&self.all[self.shown[n - 1]])) != day_of(self.when(c)) { day_name(self.when(c)).into() } else { SharedString::new() },
             top: 0,
         }
     }
@@ -473,7 +536,7 @@ impl Cw {
         w.set_pv_any(true);
         w.set_pv_pinned(c.pinned);
         w.set_pv_note(c.note.clone().into());
-        let when = full_time(c.time);
+        let when = full_time(self.when(&c));
         let from = if c.app.is_empty() { String::new() } else { format!("{}  ·  ", c.app) };
         match c.kind {
             Kind::Text => {
@@ -720,6 +783,7 @@ impl Cw {
             (c, true)
         };
         let target = if how == "copy" { 0 } else { self.target };
+        crate::clips::used(&picked.iter().map(|c| c.id).collect::<Vec<_>>());
         self.hide();
         std::thread::spawn(move || {
             if target == 0 {
@@ -729,6 +793,42 @@ impl Cw {
                 std::thread::sleep(std::time::Duration::from_millis(40));
                 crate::clips::paste(&clip, plain, HWND(target as _));
             }
+        });
+    }
+
+    /// Row `n` is dragged out of the window (with the others picked, if
+    /// it's one of them): pictures and files as files, else the text.
+    fn drag_out(&mut self, n: usize) {
+        let Some(id) = self.shown.get(n).map(|&i| self.all[i].id) else { return };
+        if !self.sel.contains(&id) {
+            self.pick(n, false, false);
+        }
+        let picked = self.picked();
+        let mut files = Vec::new();
+        for c in &picked {
+            match c.kind {
+                Kind::Image => files.extend(drag_file(c)),
+                Kind::Files => files.extend(c.text.lines().map(std::path::PathBuf::from)),
+                Kind::Text => {}
+            }
+        }
+        let what = if files.is_empty() {
+            let parts: Vec<&str> = picked.iter().map(|c| c.text.as_str()).collect();
+            super::dragout::Payload::Text(parts.join("\n"))
+        } else {
+            super::dragout::Payload::Files(files)
+        };
+        let ids: Vec<u64> = picked.iter().map(|c| c.id).collect();
+        let picture = drag_picture(&picked, self.win.window().scale_factor());
+        super::dragout::start(HWND(self.hwnd as _), what, picture, move |dropped| {
+            with(move |c| {
+                // Windows took the button's release: the list must not think it's still held.
+                c.win.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+                if dropped {
+                    crate::clips::used(&ids);
+                    c.reload();
+                }
+            })
         });
     }
 
@@ -747,7 +847,7 @@ impl Cw {
         let at = self.cur;
         crate::clips::remove(&ids);
         self.sel.clear();
-        self.all = crate::clips::list();
+        self.all = crate::clips::list(self.by_added);
         self.filter();
         self.render();
         self.pick(at, false, false);
@@ -786,7 +886,7 @@ impl Cw {
             Naming::New(ids) => {
                 let id = crate::clips::new_group(&name, &ids);
                 self.win.set_naming(false);
-                self.all = crate::clips::list();
+                self.all = crate::clips::list(self.by_added);
                 self.set_tab(id as i64);
             }
             Naming::Rename(id) => {
@@ -870,6 +970,8 @@ fn wire(win: &ClipsWindow) {
         let n = c.limit;
         c.more(n);
     }));
+    win.on_row_drag(|n| with(move |c| c.drag_out(n.max(0) as usize)));
+    win.on_set_sort(|v| with(move |c| c.set_sort(v == 1)));
     win.on_row_double(|n| {
         with(move |c| {
             c.pick(n.max(0) as usize, false, false);
@@ -943,12 +1045,12 @@ fn title_of(c: &Clip) -> String {
     }
 }
 
-fn detail_of(c: &Clip) -> String {
+fn detail_of(c: &Clip, t: i64) -> String {
     let mut parts = Vec::new();
     if !c.app.is_empty() {
         parts.push(c.app.clone());
     }
-    parts.push(ago(c.time));
+    parts.push(ago(t));
     match c.kind {
         Kind::Text => {
             let n = c.text.lines().count();
@@ -961,6 +1063,84 @@ fn detail_of(c: &Clip) -> String {
         }
     }
     parts.join("  ·  ")
+}
+
+/// The text icon (ui/icons.slint: text-doc).
+const TEXT_ICON: &str = "M14,17H7V15H14M17,13H7V11H17M17,9H7V7H17M19,3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3Z";
+
+/// What shows under the pointer while clips are dragged: a card with the
+/// picture (or the text icon), and a second card behind it when there are several.
+fn drag_picture(picked: &[Clip], k: f32) -> Option<super::dragout::Picture> {
+    use tiny_skia::{Color, FillRule, FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Stroke, Transform};
+    let first = picked.first()?;
+    let k = k.max(1.0);
+    let card = (76.0 * k).round();
+    let back = if picked.len() > 1 { (8.0 * k).round() } else { 0.0 };
+    let size = (card + back + 2.0 * k).ceil() as u32;
+    let mut pm = Pixmap::new(size, size)?;
+    let r = 13.0 * k;
+    let paint = |c: Color| {
+        let mut p = Paint::default();
+        p.set_color(c);
+        p.anti_alias = true;
+        p
+    };
+    let edge = Stroke { width: 1.0 * k, ..Default::default() };
+    let panel = Color::from_rgba8(0x23, 0x26, 0x2e, 0xf2);
+    let line = Color::from_rgba8(0xff, 0xff, 0xff, 0x30);
+    let (x0, y0) = (k, k + back);
+    if back > 0.0 {
+        let p = crate::overlay::rounded(x0 + back, k, card, card, r)?;
+        pm.fill_path(&p, &paint(Color::from_rgba8(0x1b, 0x1e, 0x25, 0xe6)), FillRule::Winding, Transform::identity(), None);
+        pm.stroke_path(&p, &paint(line), &edge, Transform::identity(), None);
+    }
+    let front = crate::overlay::rounded(x0, y0, card, card, r)?;
+    pm.fill_path(&front, &paint(panel), FillRule::Winding, Transform::identity(), None);
+    let picture = (first.kind == Kind::Image).then(|| thumb(first.id)).flatten().and_then(|mut px| {
+        // tiny-skia draws premultiplied colors.
+        for p in px.chunks_exact_mut(4) {
+            let a = p[3] as u16;
+            for c in &mut p[..3] {
+                *c = (*c as u16 * a / 255) as u8;
+            }
+        }
+        Pixmap::from_vec(px, tiny_skia::IntSize::from_wh(THUMB, THUMB)?)
+    });
+    if let Some(t) = picture {
+        let s = card / THUMB as f32;
+        let mut p = Paint::default();
+        p.anti_alias = true;
+        p.shader = Pattern::new(t.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, 1.0, Transform::from_scale(s, s).post_translate(x0, y0));
+        pm.fill_path(&front, &p, FillRule::Winding, Transform::identity(), None);
+    } else if let Some(icon) = crate::overlay::svg::parse(TEXT_ICON) {
+        let s = 34.0 * k / 24.0;
+        let at = Transform::from_scale(s, s).post_translate(x0 + (card - 34.0 * k) / 2.0, y0 + (card - 34.0 * k) / 2.0);
+        pm.fill_path(&icon, &paint(Color::from_rgba8(0x3f, 0xa9, 0xff, 0xff)), FillRule::Winding, at, None);
+    }
+    pm.stroke_path(&front, &paint(line), &edge, Transform::identity(), None);
+    let at = ((x0 + card / 2.0) as i32, (y0 + card / 2.0) as i32);
+    Some(super::dragout::Picture { w: size, h: size, rgba: pm.take(), at })
+}
+
+/// A picture as a file to drop somewhere, named by when it was copied
+/// ("Clipboard picture 2026-12-06 14.05.09.png") in a folder of our own
+/// under Temp: the file the history keeps is named by number.
+fn drag_file(c: &Clip) -> Option<std::path::PathBuf> {
+    let src = crate::clips::image_path(c.id);
+    if !src.exists() {
+        return None;
+    }
+    let dir = std::env::temp_dir().join("InputForge").join("Drag");
+    let _ = std::fs::create_dir_all(&dir);
+    let t = local(c.created).unwrap_or_default();
+    let mut name = format!("{} {:04}-{:02}-{:02} {:02}.{:02}.{:02}", tr("Clipboard picture"), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    // Not a character Windows refuses in a file name, nor the right-to-left mark.
+    name.retain(|ch| !"<>:\"/\\|?*\u{200F}".contains(ch));
+    let out = dir.join(format!("{name}.png"));
+    if !out.exists() || std::fs::metadata(&out).map(|m| m.len()).ok() != std::fs::metadata(&src).map(|m| m.len()).ok() {
+        std::fs::copy(&src, &out).ok()?;
+    }
+    Some(out)
 }
 
 /// How tall a row is drawn (ui/clips.slint: row-h, plus the day heading).
@@ -1094,6 +1274,19 @@ fn make_thumb(id: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    /// Saves the drag pictures (one text clip, several) to look at.
+    #[test]
+    #[ignore]
+    fn drag_pictures() {
+        use crate::clips::{Clip, Kind};
+        let c = Clip { id: 0, kind: Kind::Text, text: "hi".into(), html: None, rtf: None, w: 0, h: 0, time: 0, created: 0, pinned: false, app: String::new(), hash: 0, note: String::new(), group: 0 };
+        let dir = std::env::var("SHOT_DIR").unwrap_or_else(|_| ".".into());
+        for (n, list) in [(1, vec![c.clone()]), (3, vec![c.clone(), c.clone(), c])] {
+            let p = super::drag_picture(&list, 1.5).unwrap();
+            let png = crate::sysinfo::encode_png(p.w, p.h, &p.rgba);
+            std::fs::write(format!("{dir}/drag{n}.png"), png).unwrap();
+        }
+    }
     #[test]
     #[ignore]
     fn day_names() {
@@ -1132,6 +1325,7 @@ pub fn shot(out: String, arabic: bool) {
                 w: 1920,
                 h: 1080,
                 time: t - ago,
+                created: t - ago,
                 pinned,
                 app: app.into(),
                 hash: 0,

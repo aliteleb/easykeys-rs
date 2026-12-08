@@ -1,9 +1,9 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, Tag, Toggle, Field, Dialog, Seg, Words } from "../widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, Tag, Toggle, Field, Dialog, Seg, Words, TextBox } from "../widgets.slint";
 import { State, Api, MacroRow, StepRow, SectionRow } from "../state.slint";
 import { PickGrid } from "profile.slint";
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export global MacroTypes {
     out property <[string]> ids: ["NoRepeat", "RepeatTimes", "Repeat", "Toggle", "Advanced"];
@@ -139,7 +139,7 @@ export component MacrosPage inherits Page {
         }
         VerticalLayout {
             alignment: center;
-            LineEdit { transform-scale-x: Theme.flip; width: 200px; placeholder-text: @tr("Search macros"); edited(t) => { Api.macro-search(t); } }
+            TextBox { width: 200px; icon: Icons.search; placeholder-text: @tr("Search macros"); edited(t) => { Api.macro-search(t); } }
         }
         VerticalLayout {
             alignment: center;
@@ -223,7 +223,7 @@ export component NewMacroDialog inherits Dialog {
         spacing: 18px;
         Field {
             label: @tr("Name");
-            LineEdit { transform-scale-x: Theme.flip; text <=> State.nm-name; placeholder-text: @tr("e.g. Copy and paste"); accepted => { Api.nm-create(); } }
+            TextBox { autofocus: true; text <=> State.nm-name; placeholder-text: @tr("e.g. Copy and paste"); accepted => { Api.nm-create(); } }
         }
         Field {
             label: @tr("How it runs");
@@ -637,7 +637,7 @@ component StepLine inherits Rise {
         if s.kind == 7: VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            LineEdit { transform-scale-x: Theme.flip; height: 30px; text: s.args; placeholder-text: "chrome.exe, code.exe"; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "apps", t); } }
+            TextBox { height: 30px; text: s.args; placeholder-text: "chrome.exe, code.exe"; enabled: !root.ro; edited(t) => { Api.me-field(s.id, "apps", t); } }
         }
         if s.kind == 3: VerticalLayout {
             alignment: center;
@@ -648,7 +648,7 @@ component StepLine inherits Rise {
         if s.kind == 4: VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            LineEdit { transform-scale-x: Theme.flip; height: 30px; text: s.args; placeholder-text: @tr("arguments"); enabled: !root.ro; edited(t) => { Api.me-field(s.id, "args", t); } }
+            TextBox { height: 30px; text: s.args; placeholder-text: @tr("arguments"); enabled: !root.ro; edited(t) => { Api.me-field(s.id, "args", t); } }
         }
         Rectangle { horizontal-stretch: s.kind == 4 || s.kind == 7 ? 0 : 1; }
         // Quick moves, shown on hover. Always laid out (just hidden), so the
@@ -868,7 +868,7 @@ export component MacroPage inherits VerticalLayout {
                 alignment: center;
                 spacing: 2px;
                 if State.me-ro: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.me-name; font-size: 22px; font-weight: 700; color: #ffffff; }
-                if !State.me-ro: LineEdit { transform-scale-x: Theme.flip; text <=> State.me-name; font-size: 18px; edited => { Api.me-name-edited(); } }
+                if !State.me-ro: TextBox { text <=> State.me-name; font-size: 18px; edited => { Api.me-name-edited(); } }
                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.me-sub; color: Theme.muted; font-size: 12px; }
             }
             VerticalLayout { alignment: center; Btn { text: @tr("Test"); icon: Icons.play; clicked => { Api.me-test(); } } }
@@ -1116,7 +1116,7 @@ export component KeyPickDialog inherits Dialog {
         padding: 20px;
         padding-top: 8px;
         spacing: 12px;
-        LineEdit { transform-scale-x: Theme.flip; placeholder-text: @tr("Search keys"); edited(t) => { Api.kp-query(t); } }
+        TextBox { autofocus: true; icon: Icons.search; placeholder-text: @tr("Search keys"); edited(t) => { Api.kp-query(t); } }
         Rectangle {
             height: 380px;
             border-radius: 12px * Theme.round;

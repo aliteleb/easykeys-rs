@@ -35,20 +35,57 @@ export struct SectionRow {
 /// An entry in a picker: a header spans the row; others sit at row/col.
 export struct PickItem { id: string, text: string, tag: string, icon: string, kind: int, selected: bool, header: bool, row: int, col: int }
 export struct WinRow { title: string, sub: string, letter: string, icon: image, has-icon: bool, selected: bool }
-export struct DeviceRow {
-    name: string, sub: string, mapped: int,
-    has-dpi: bool, dpi-values: [int], dpi-index: int,
-    has-lighting: bool, lighting: int,
-}
-// own: can its own job be turned off (see hw-learn-own); keep: it keeps doing it.
-export struct MapRow { name: string, sub: string, short: string, down: bool, kind: string, own: int, keep: bool }
 export struct SettingRow { key: string, title: string, desc: string, icon: string, on: bool }
 export struct ToastRow { id: int, text: string, kind: int }
 export struct FindRow { kind: int, name: string, sub: string, letter: string, glyph: string, color: color, icon: image, has-icon: bool }
 
+/// A game in the Games page's grid. sub: play time, or why it can't be played.
+export struct GameCard {
+    id: string, name: string, sub: string, tint: color, cover: image, has-cover: bool,
+    installed: bool, running: bool, favorite: bool,
+    // The cover in grey, for a game that isn't installed.
+    gray: image, has-gray: bool,
+    // Its name and the line under it drawn once, in white (the card tints them).
+    name-pic: image, sub-pic: image, has-label: bool,
+    // The line starts with a timer (its play time); the store's mark ends it.
+    timed: bool, store-pic: image, has-store: bool,
+    // Its picture and details are being looked up now: it shimmers.
+    loading: bool,
+    // Its name is written right to left (Arabic).
+    name-rtl: bool,
+}
+
+/// A collection in the collections window: is the game in it.
+export struct CollRow { name: string, on: bool }
+export struct SideRow { key: string, name: string, count: int, on: bool, letter: string, tint: color }
+/// A game in the spotlight ("Continue playing"): its background big, a small
+/// copy with cut corners for the strip, its logo, and what the spotlight says.
+export struct ShelfCard {
+    id: string, name: string, sub: string, tint: color, hero: image, has-hero: bool, cover: image, has-cover: bool, running: bool,
+    thumb: image, has-thumb: bool, logo: image, has-logo: bool, installed: bool, last: string, time: string, store: string,
+}
+export struct OwnedOn { id: string, name: string, on: bool, letter: string, tint: color, logo: image, time: string }
+/// A copy of a game to play, in the window asking which store: its store,
+/// how it stands ("Installed · 12 h"), and whether it's the one suggested.
+/// One part of the line under the library title: its icon (0 games,
+/// 1 installed, 2 time played) and its text, with the number apart to show bold.
+export struct HeadStat { kind: int, pre: string, num: string, post: string }
+/// A day on the home page's week: its letter, its share of the busiest day
+/// (0–1), whether it's today, and the time played ("2.5 h").
+export struct WeekDay { name: string, part: float, today: bool, time: string }
+export struct PickRow { id: string, name: string, sub: string, logo: image, best: bool, installed: bool }
+export struct EmFolder { title: string, sub: string }
+/// A game found online. pre, mid, post: its name around what was typed (lit).
+export struct FindHit { name: string, year: string, cover: image, has-cover: bool, owned: bool, owned-id: string, meta: string, pre: string, mid: string, post: string }
+export struct StoreRow { name: string, note: string, exe: bool, letter: string, tint: color }
+export struct PicChoice { img: image, on: bool }
+
 export global State {
     // status
     in property <string> page: "home";
+    // False for a moment when a page opens, so it fades in (set from Rust:
+    // a timer in the page itself can start late on a page's first opening).
+    in property <bool> page-in: true;
     in property <string> active;
     in property <bool> paused;
     in property <string> pinned;
@@ -82,6 +119,26 @@ export global State {
     // home + profiles
     in property <ProfileRow> current;
     in property <[ProfileRow]> home-profiles;
+    // Home page: the last games played (the first is shown big), the library's
+    // numbers, the week, suggestions and the PC's readings.
+    in property <[ShelfCard]> hm-games;
+    in property <int> hm-total;
+    in property <int> hm-installed;
+    in property <string> hm-hours;
+    in property <[WeekDay]> hm-week;
+    in property <string> hm-week-total;
+    // Installed games no profile follows.
+    in property <int> hm-bare;
+    in property <int> hm-more-profiles;
+    in property <bool> hm-no-buttons;
+    in property <string> hm-shot-keys;
+    in property <string> hm-clip-keys;
+    in property <bool> hm-has-mon;
+    in property <float> hm-cpu;
+    // -1: no graphics reading.
+    in property <float> hm-gpu;
+    in property <float> hm-ram;
+    in property <string> hm-ram-text;
     in property <[ProfileRow]> profiles;
     in property <bool> searching-profiles;
     in property <int> n-profiles;
@@ -284,8 +341,6 @@ export global State {
     in property <string> kp-title: @tr("Add a key");
 
     // hardware
-    in property <bool> hw-loading;
-    in property <[DeviceRow]> hw-devices;
     in property <int> hw-learn;
     in property <string> hw-learn-info;
     // Seconds left to press a button while listening.
@@ -299,8 +354,6 @@ export global State {
     // The learned button being renamed.
     in-out property <string> hw-renaming;
     in-out property <string> hw-name;
-    in property <[MapRow]> hw-maps;
-    in property <string> hw-log;
 
     // settings
     in property <[SettingRow]> set-general;
@@ -325,6 +378,124 @@ export global State {
     in property <[SettingRow]> set-ind;
     in property <int> set-position;
 
+    // games page
+    in property <[GameCard]> games;
+    in-out property <string> gm-query;
+    in property <int> gm-filter;
+    in property <int> gm-sort;
+    // The line under the title: games, installed, time played.
+    in property <[HeadStat]> gm-stats;
+    in property <string> gm-empty;
+    in property <bool> gm-scanning;
+    in property <int> gm-total;
+    // Collections: all of them, and the one shown ("" for none).
+    in property <[string]> gm-colls;
+    in property <string> gm-coll;
+    in property <string> gm-title;
+    in property <string> gm-all-title;
+    in property <[SideRow]> gm-shelves;
+    in property <[SideRow]> gm-sources;
+    in property <[SideRow]> gm-coll-rows;
+    in property <[ShelfCard]> gm-continue;
+    // The store or launcher shown ("" for all).
+    in property <string> gm-source-name;
+    in property <[OwnedOn]> gd-owned;
+    in property <[string]> gd-colls;
+    in property <[CollRow]> cd-rows;
+    in-out property <string> cd-new;
+    // The emulators window: game folders, the emulators found, and a folder being set up.
+    in property <[EmFolder]> em-folders;
+    in property <[string]> em-found;
+    in property <bool> em-looking;
+    in property <bool> em-edit;
+    in property <string> ed-dir;
+    in property <[string]> ed-platforms;
+    in property <int> ed-platform;
+    in property <[string]> ed-emus;
+    in property <int> ed-emu;
+    in-out property <string> ed-args;
+    in property <string> ed-count;
+    in property <string> ed-hint;
+    in property <bool> ed-ok;
+    // Finding a game online (its pictures and details).
+    in property <bool> gd-findable;
+    // Adding a game: 0 search, 1 where you have it, 2 pictures, 3 a last look.
+    in property <int> ag-step;
+    in property <bool> ag-edit;
+    in-out property <string> ag-query;
+    in property <[FindHit]> ag-hits;
+    in property <bool> ag-busy;
+    in property <string> ag-note;
+    in property <image> ag-cover;
+    in property <bool> ag-has-cover;
+    in-out property <string> ag-name;
+    in property <string> ag-year;
+    in property <[StoreRow]> ag-stores;
+    in property <bool> ag-pics-busy;
+    in property <[PicChoice]> ag-covers;
+    in property <[PicChoice]> ag-heroes;
+    in property <image> ag-logo;
+    in property <bool> ag-has-logo;
+    in property <bool> ag-logo-on;
+    in property <image> ag-hero;
+    in property <bool> ag-has-hero;
+    in property <string> ag-from;
+    in property <string> ag-developer;
+    in property <string> ag-desc;
+    in property <bool> ag-adding;
+    // Started from a game file: its name.
+    in property <string> ag-file;
+    // The store chosen in the where step (-1 none; the last row is "On this PC").
+    in property <int> ag-store-on: -1;
+    // The game's file chosen there.
+    in property <string> ag-exe-name;
+    // The game picked: "2018 · Rockstar Games".
+    in property <string> ag-meta;
+    // one game
+    in property <GameCard> gd;
+    in property <image> gd-hero;
+    in property <bool> gd-has-hero;
+    in property <image> gd-logo;
+    in property <bool> gd-has-logo;
+    in property <string> gd-source;
+    in property <string> gd-playtime;
+    // "Play time", or "Total play time" for a game owned on several stores.
+    in property <string> gd-playtime-label;
+    // Which copy to play: the game, its copies, and whether to ask every time.
+    in property <string> pk-name;
+    in property <[PickRow]> pk-rows;
+    in-out property <bool> pk-ask;
+    in property <string> gd-last;
+    in property <string> gd-plays;
+    in property <string> gd-desc;
+    in property <[string]> gd-genres;
+    in property <string> gd-developer;
+    in property <string> gd-year;
+    in property <string> gd-dir;
+    in property <bool> gd-hidden;
+    in property <bool> gd-manual;
+    /// A copy on this PC linked to the game shown (its id), or none.
+    in property <string> gd-local;
+    in property <bool> gd-can-link;
+    /// The user's IGDB key (a Twitch app's Client ID and Client Secret).
+    in-out property <string> set-igdb-id;
+    in-out property <string> set-igdb-secret;
+    in property <string> gd-error;
+    // Its backgrounds taking turns, and each one flipped and blurred under the page.
+    in property <[image]> gd-slides;
+    in property <[image]> gd-mirrors;
+    // Its cover with cut corners and a thin frame, for the top of the page.
+    in property <image> gd-cover-cut;
+    in property <bool> gd-has-cover-cut;
+    // Its cover small and blurred, shown while its backgrounds are read.
+    in property <image> gd-blur;
+    in property <bool> gd-has-blur;
+    // Where it installs from ("Steam"), and whether it has keys of its own.
+    in property <string> gd-store;
+    // Its studio, short ("Rockstar Games").
+    in property <string> gd-studio;
+    in property <bool> gd-has-keys;
+
     // confirm
     in property <string> confirm-text;
     in property <string> confirm-yes;
@@ -340,6 +511,9 @@ export global Api {
     callback set-paused(bool);
     callback pin(string);
     callback toggle-mic();
+    // A quick tool on the home page: "mic", "monitor" or a tool's name.
+    callback home-tool(string);
+    callback home-make-profiles();
     callback close-modal();
 
     callback profile-search(string);
@@ -437,16 +611,14 @@ export global Api {
     callback kp-query(string);
     callback kp-pick(string);
 
-    callback hw-refresh();
-    callback hw-dpi(int, int);
-    callback hw-light(int);
+    // The + next to "Extra buttons": the window to learn a button.
+    callback hw-learn-open();
     callback hw-learn-start();
     callback hw-learn-stop();
     callback hw-save-map();
     callback hw-remove(string);
     callback hw-learn-again();
     callback hw-rename(string, string);
-    callback hw-keep-own(string);
 
     callback setting(string, bool);
     callback language(int);
@@ -460,6 +632,57 @@ export global Api {
     callback theme(int);
     callback open-data();
     callback confirm(bool);
+
+    // games
+    callback game-search(string);
+    callback game-filter(int);
+    callback game-sort(int);
+    /// The grid's cards on screen now: from, to (not included).
+    callback games-view(int, int);
+    callback game-play(string);
+    // A copy chosen in the window asking which store; asking every time on or off.
+    callback game-pick(string);
+    callback game-pick-ask(bool);
+    callback game-add();
+    callback game-scan();
+    callback game-fav(string);
+    callback game-hide(string);
+    callback clear-library();
+    callback set-igdb(string, string);
+    callback game-link-exe(string);
+    callback game-unlink(string);
+    callback game-folder(string);
+    callback game-profile(string);
+    callback game-big();
+    callback game-coll(string);
+    callback game-source(string);
+    callback game-colls-open();
+    callback game-coll-toggle(string);
+    callback game-coll-new();
+    callback game-find-open();
+    callback ag-search();
+    callback ag-typed();
+    callback ag-pick(int);
+    callback ag-store(int);
+    callback ag-file-only();
+    callback ag-file-plain();
+    callback ag-cover(int);
+    callback ag-hero(int);
+    callback ag-logo(bool);
+    callback ag-own-picture(int);
+    callback ag-next();
+    callback ag-back();
+    callback ag-add();
+    callback ag-open(string);
+    callback ag-restart();
+    callback emu-open();
+    callback emu-add();
+    callback emu-remove(int);
+    callback emu-platform(int);
+    callback emu-emulator(int);
+    callback emu-exe();
+    callback emu-save();
+    callback emu-back();
 
     // title bar
     callback win-min();

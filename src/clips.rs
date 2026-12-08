@@ -43,8 +43,11 @@ pub struct Clip {
     /// Picture size.
     pub w: u32,
     pub h: u32,
-    /// When it was (last) copied, Unix seconds.
+    /// When it was last used (copied, pasted from the history, dragged
+    /// out), Unix seconds.
     pub time: i64,
+    /// When it was first copied.
+    pub created: i64,
     pub pinned: bool,
     /// The program it came from ("chrome").
     pub app: String,
@@ -188,6 +191,8 @@ fn load() -> Clips {
                 w: v["W"].as_u64().unwrap_or(0) as u32,
                 h: v["H"].as_u64().unwrap_or(0) as u32,
                 time: v["Time"].as_i64().unwrap_or(0),
+                // Kept from before there was a date added: the last use stands in.
+                created: v["Created"].as_i64().or(v["Time"].as_i64()).unwrap_or(0),
                 pinned: v["Pinned"].as_bool().unwrap_or(false),
                 app: v["App"].as_str().unwrap_or("").to_string(),
                 hash: v["Hash"].as_u64().unwrap_or(0),
@@ -221,7 +226,7 @@ fn save(c: &Clips) {
         .map(|c| {
             json!({
                 "Id": c.id, "Kind": format!("{:?}", c.kind), "Text": c.text, "Html": b64(&c.html), "Rtf": b64(&c.rtf),
-                "W": c.w, "H": c.h, "Time": c.time, "Pinned": c.pinned, "App": c.app, "Hash": c.hash,
+                "W": c.w, "H": c.h, "Time": c.time, "Created": c.created, "Pinned": c.pinned, "App": c.app, "Hash": c.hash,
                 "Note": c.note, "Group": c.group,
             })
         })
@@ -282,9 +287,21 @@ fn trim_to(c: &mut Clips, days: i64) {
 
 // ---------------------------------------------------------------- the list, for the popup and the page
 
-pub fn list() -> Vec<Clip> {
-    // Newest first (the pinned ones have their own tab).
-    newest()
+/// Last used first, or newest added first (the pinned ones have their own tab).
+pub fn list(by_added: bool) -> Vec<Clip> {
+    let mut v = clips().lock().unwrap().list.clone();
+    if by_added {
+        v.sort_by(|a, b| b.created.cmp(&a.created).then(b.id.cmp(&a.id)));
+    } else {
+        v.sort_by(|a, b| b.time.cmp(&a.time));
+    }
+    v
+}
+
+/// Clips used from the history (pasted, copied, dragged out): they count as used now.
+pub fn used(ids: &[u64]) {
+    let t = now();
+    change(|c| c.list.iter_mut().filter(|x| ids.contains(&x.id)).for_each(|x| x.time = t));
 }
 
 /// The newest first, whatever is pinned (for "paste the one before").
@@ -385,6 +402,7 @@ fn add(mut clip: Clip) {
     if let Some(i) = c.list.iter().position(|x| x.kind == clip.kind && x.text == clip.text && x.hash == clip.hash) {
         let old = c.list.remove(i);
         clip.id = old.id;
+        clip.created = old.created;
         clip.pinned = old.pinned;
         clip.note = old.note;
         clip.group = old.group;
@@ -479,7 +497,7 @@ unsafe fn read_open() -> Option<Clip> {
         if skipped(&app) {
             return None;
         }
-        let base = Clip { id: 0, kind: Kind::Text, text: String::new(), html: None, rtf: None, w: 0, h: 0, time: now(), pinned: false, app, hash: 0, note: String::new(), group: 0 };
+        let base = Clip { id: 0, kind: Kind::Text, text: String::new(), html: None, rtf: None, w: 0, h: 0, time: now(), created: now(), pinned: false, app, hash: 0, note: String::new(), group: 0 };
         // Copied files aren't kept: only text and pictures.
         if IsClipboardFormatAvailable(15).is_ok() {
             return None;

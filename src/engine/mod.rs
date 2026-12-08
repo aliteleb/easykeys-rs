@@ -96,11 +96,17 @@ pub static WATCH_MOUSE: AtomicBool = AtomicBool::new(false);
 /// the page, which lights the shortcuts they make.
 pub static WATCH_KEYS: AtomicBool = AtomicBool::new(false);
 
+/// The main window (or a dialog it owns) is in front. Not InputForge's
+/// other windows: with the clipboard history in front, shortcuts such as the
+/// screenshot tool still work, and keys typed there don't light the guide.
 fn app_in_front() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
-    pid == std::process::id()
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor, GetForegroundWindow};
+    let main = crate::ui::main_hwnd();
+    if main.is_invalid() {
+        return false;
+    }
+    let fg = unsafe { GetForegroundWindow() };
+    fg == main || unsafe { GetAncestor(fg, GA_ROOTOWNER) } == main
 }
 
 /// Set while a profile or macro is open for editing. Bindings then don't fire

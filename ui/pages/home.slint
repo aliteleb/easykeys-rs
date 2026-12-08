@@ -1,205 +1,438 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, Toggle, Icon, Card, Rise, Page, PageHead, SectionTitle, AppIcon, Tag, Swatches, Field, Dialog, Seg, Words } from "../widgets.slint";
-import { State, Api, ProfileRow } from "../state.slint";
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Btn, Toggle, Icon, Card, Rise, Page, PageHead, SectionTitle, AppIcon, Tag, Swatches, Field, Dialog, Seg, Words, TextBox } from "../widgets.slint";
+import { State, Api, ProfileRow, ShelfCard } from "../state.slint";
+import { ScrollView } from "std-widgets.slint";
+import { CBtn, PlayBtn } from "cyber.slint";
 
-component ToggleRow inherits Rectangle {
-    in property <string> title;
-    in property <string> desc;
-    in property <bool> on;
-    callback toggled(bool);
-    height: 58px;
-    border-radius: 12px * Theme.round;
-    background: #ffffff08;
+/// A box on the home page: only slightly rounded.
+component HCard inherits Rise {
+    border-radius: 6px * Theme.round;
+    background: Theme.panel;
     border-width: 1px;
-    border-color: #ffffff0d;
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: Theme.text; font-weight: 600; font-size: 13px; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; overflow: elide; }
+    border-color: Theme.line;
+}
+
+/// A box's heading, with a link to its page at the end.
+component HHead inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> link;
+    callback clicked;
+    height: 22px;
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; horizontal-stretch: 1; }
+    // The pointer area lies over the words and the arrow (a TouchArea in a
+    // layout would take a slot of its own beside them).
+    if root.link != "": Rectangle {
+        horizontal-stretch: 0;
+        width: ll.preferred-width;
+        ll := HorizontalLayout {
+            spacing: 4px;
+            Text { transform-scale-x: Theme.flip; text: root.link; color: lta.has-hover ? #ffffff : Theme.text2; font-size: 12px; vertical-alignment: center; }
+            Icon { d: Icons.arrow-right; size: 13px; color: lta.has-hover ? #ffffff : Theme.text2; transform-scale-x: Theme.flip; }
         }
-        VerticalLayout {
-            alignment: center;
-            Toggle { on: root.on; toggled(v) => { root.toggled(v); } }
-        }
+        lta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
 }
 
-component Stat inherits Card {
-    in property <string> icon;
-    in property <color> tint;
+/// A number with what it counts, on the library box.
+component HNum inherits Rectangle {
     in property <string> value;
     in property <string> label;
-    callback clicked;
-    height: 76px;
+    in property <color> tint: #ffffff;
+    border-radius: 4px * Theme.round;
+    background: Theme.panel2;
+    height: 58px;
     horizontal-stretch: 1;
-    TouchArea { clicked => { root.clicked(); } }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.value; color: root.tint; font-size: 20px; font-weight: 700; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.label; color: Theme.muted; font-size: 11.5px; overflow: elide; }
+    }
+}
+
+/// A quick tool: click to use it or switch it.
+component HTool inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint;
+    in property <string> title;
+    in property <string> sub;
+    in property <color> sub-color: Theme.muted;
+    callback clicked;
+    height: 60px;
+    horizontal-stretch: 1;
+    border-radius: 5px * Theme.round;
+    background: qta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: qta.has-hover ? Theme.line2 : #00000000;
+    animate background { duration: 120ms; }
+    qta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
-        padding: 16px;
-        spacing: 14px;
-        Rectangle {
-            width: 42px;
-            height: 42px;
-            border-radius: 12px * Theme.round;
-            background: root.tint.with-alpha(0.14);
-            Icon { d: root.icon; color: root.tint; size: 21px; }
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 5px * Theme.round;
+                background: root.tint.with-alpha(0.15);
+                Icon { d: root.icon; size: 19px; color: root.tint; }
+            }
         }
         VerticalLayout {
             alignment: center;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.value; font-size: 20px; font-weight: 700; color: #ffffff; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.label; font-size: 12px; color: Theme.muted; }
+            horizontal-stretch: 1;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.sub; color: root.sub-color; font-size: 11.5px; overflow: elide; }
         }
     }
 }
 
-component PItem inherits Rise {
-    in property <ProfileRow> p;
-    border-radius: 12px * Theme.round;
-    background: ta.has-hover ? Theme.panel2 : Theme.panel;
-    border-width: 1px;
-    border-color: p.active ? p.color.with-alpha(0.7) : Theme.line;
-    animate background { duration: 120ms; }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Api.pin(p.pinned ? "" : p.name); }
-    }
+/// A reading of the PC: name, value and a bar.
+component HBar inherits VerticalLayout {
+    in property <string> label;
+    in property <float> part;
+    in property <color> tint;
+    spacing: 6px;
     HorizontalLayout {
-        padding: 10px;
-        padding-left: 12px;
-        spacing: 12px;
-        AppIcon { size: 38px; icon: p.icon; has-icon: p.has-icon; letter: p.letter; glyph: p.glyph; tint: p.color; }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(p.name); color: Theme.text; font-weight: 650; overflow: elide; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: p.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
-        }
-        VerticalLayout {
-            alignment: center;
-            if p.pinned: Tag { text: @tr("Locked"); icon: Icons.lock; kind: 2; }
-            if !p.pinned && p.active && !ta.has-hover: Tag { text: @tr("Active"); kind: 1; }
-            // Hovered: a faint lock, as a click locks it.
-            if !p.pinned && ta.has-hover: HorizontalLayout {
-                spacing: 6px;
-                Text { transform-scale-x: Theme.flip; text: @tr("Lock"); color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                Icon { d: Icons.lock; size: 15px; color: Theme.muted; }
-            }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.label; color: Theme.text2; font-size: 12px; horizontal-stretch: 1; }
+        Text { transform-scale-x: Theme.flip; text: Math.round(root.part * 100) + "%"; color: #ffffff; font-size: 12px; font-weight: 700; }
+    }
+    Rectangle {
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.panel3;
+        Rectangle {
+            x: 0px;
+            width: parent.width * max(0, min(1, root.part));
+            border-radius: 2.5px;
+            background: root.tint;
+            animate width { duration: 400ms; easing: ease-out; }
         }
     }
 }
 
 export component HomePage inherits Page {
-    Rectangle {
-        border-radius: 20px * Theme.round;
-        background: State.paused ? @linear-gradient(120deg, #3a2c12 0%, #17181f 65%) : @linear-gradient(120deg, #1a2a52 0%, #1e1b3a 40%, #17181f 75%);
-        border-width: 1px;
-        border-color: Theme.line;
+    property <bool> has-game: State.hm-games.length > 0;
+    property <ShelfCard> top: has-game ? State.hm-games[0] : { };
+    // What runs now: the profile in front, and the two switches.
+    HCard {
         HorizontalLayout {
-            padding: 26px;
-            spacing: 24px;
+            padding: 12px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 14px;
             VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 16px;
                 alignment: center;
-                HorizontalLayout {
-                    spacing: 9px;
+                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: State.paused ? Theme.warn : Theme.ok; }
+            }
+            AppIcon { size: 38px; icon: State.current.icon; has-icon: State.current.has-icon; letter: State.current.letter; glyph: State.current.glyph; tint: State.current.color; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(State.current.name); color: #ffffff; font-size: 15px; font-weight: 700; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: (State.paused ? @tr("Paused — press Insert to resume") : State.pinned != "" ? @tr("Running · profile locked") : @tr("Running · following the app in front")) + " · " + Words.bindings(State.current.bindings);
+                    color: State.paused ? Theme.warn : Theme.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            for sw[k] in [{ t: @tr("InputForge enabled"), on: !State.paused }, { t: @tr("Follow the app in front"), on: State.pinned == "" }]: Rectangle {
+                height: 34px;
+                width: swl.preferred-width + 20px;
+                border-radius: 5px * Theme.round;
+                background: Theme.panel2;
+                swl := HorizontalLayout {
+                    x: 10px;
+                    width: self.preferred-width;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Toggle { on: sw.on; toggled(v) => { if (k == 0) { Api.set-paused(!v); } else { Api.pin(v ? "" : State.active); } } } }
+                    Text { transform-scale-x: Theme.flip; text: sw.t; color: Theme.text2; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+            VerticalLayout { alignment: center; Btn { small: true; text: @tr("Edit profile"); icon: Icons.edit; clicked => { Api.go("profile", State.active); } } }
+        }
+    }
+    Rectangle { height: 14px; }
+    HorizontalLayout {
+        spacing: 14px;
+        // The last game played, big.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-height: 300px;
+            border-radius: 6px * Theme.round;
+            background: #0b0c0e;
+            border-width: 1px;
+            border-color: Theme.line;
+            clip: true;
+            if root.has-game && root.top.has-hero: Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.top.hero;
+                image-fit: cover;
+            }
+            if root.has-game && !root.top.has-hero: Rectangle { background: @linear-gradient(135deg, root.top.tint.darker(0.3) 0%, #0b0c0e 80%); }
+            if root.has-game: Rectangle { background: @linear-gradient(90deg, #000000e0 0%, #00000080 45%, #00000000 75%); }
+            if root.has-game: Rectangle { background: @linear-gradient(0deg, #000000c8 0%, #00000000 55%); }
+            if root.has-game: VerticalLayout {
+                padding: 22px;
+                spacing: 10px;
+                alignment: end;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.top.running ? @tr("PLAYING NOW") : @tr("CONTINUE PLAYING"); color: root.top.running ? Theme.ok : #9fdcff; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                if root.top.has-logo: HorizontalLayout {
                     alignment: start;
+                    Image { source: root.top.logo; height: 76px; width: min(320px, self.height * root.top.logo.width / max(1, root.top.logo.height)); image-fit: contain; transform-scale-x: Theme.flip; }
+                }
+                if !root.top.has-logo: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.top.name; color: #ffffff; font-size: 30px; font-weight: 800; overflow: elide; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    if root.top.time != "": HorizontalLayout {
+                        spacing: 6px;
+                        Icon { d: Icons.timer; size: 14px; color: #9fdcff; }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Play time: {}", root.top.time); color: #d5d6da; font-size: 12.5px; vertical-alignment: center; }
+                    }
+                    if !root.top.running: HorizontalLayout {
+                        spacing: 6px;
+                        Icon { d: Icons.calendar; size: 14px; color: #9fdcff; }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Last played: {}", root.top.last); color: #d5d6da; font-size: 12.5px; vertical-alignment: center; }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    PlayBtn {
+                        installed: root.top.installed;
+                        running: root.top.running;
+                        store: root.top.store;
+                        clicked => { Api.game-play(root.top.id); }
+                    }
                     VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            width: 9px;
-                            height: 9px;
-                            border-radius: 4.5px;
-                            background: State.paused ? Theme.warn : Theme.ok;
+                        CBtn { kind: 0; height: 46px; icon: Icons.info; icon-size: 17px; text: @tr("Game page"); clicked => { Api.go("game", root.top.id); } }
+                    }
+                }
+            }
+            if !root.has-game: VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                padding: 30px;
+                HorizontalLayout { alignment: center; Icon { d: Icons.gamepad; size: 42px; color: Theme.line2; } }
+                Text { transform-scale-x: Theme.flip; text: @tr("Nothing played yet"); color: #ffffff; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+                Text { transform-scale-x: Theme.flip; text: @tr("Start a game from your library and what you played and for how long shows here."); color: Theme.muted; font-size: 12.5px; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout { alignment: center; Btn { kind: 1; text: @tr("Open library"); icon: Icons.gamepad; clicked => { Api.go("games", ""); } } }
+            }
+        }
+        VerticalLayout {
+            width: 340px;
+            spacing: 14px;
+            // The library: numbers and the week.
+            HCard {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    HHead { text: @tr("LIBRARY"); link: @tr("Open library"); clicked => { Api.go("games", ""); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        HNum { value: State.hm-total; label: @tr("games"); }
+                        HNum { value: State.hm-installed; label: @tr("installed"); tint: Theme.ok; }
+                        HNum { value: State.hm-hours; label: @tr("h played"); }
+                    }
+                    HorizontalLayout {
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("This week"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                        Text { transform-scale-x: Theme.flip; text: State.hm-week-total == "" ? @tr("Nothing yet") : State.hm-week-total; color: State.hm-week-total == "" ? Theme.muted : #ffffff; font-size: 12px; font-weight: 700; }
+                    }
+                    HorizontalLayout {
+                        height: 70px;
+                        spacing: 6px;
+                        for d in State.hm-week: VerticalLayout {
+                            spacing: 4px;
+                            alignment: end;
+                            horizontal-stretch: 1;
+                            Rectangle {
+                                height: max(3px, 48px * d.part);
+                                border-radius: 2px;
+                                background: d.today ? Theme.accent : Theme.accent.with-alpha(0.35);
+                                TouchArea { }
+                            }
+                            Text { transform-scale-x: Theme.flip; text: d.name; color: Theme.muted; font-size: 10px; horizontal-alignment: center; }
                         }
                     }
-                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                        text: State.paused ? @tr("Paused — press Insert to resume") : State.pinned != "" ? @tr("Running · profile locked") : @tr("Running · following the app in front");
-                        color: State.paused ? Theme.warn : Theme.ok;
-                        font-size: 13px;
-                        font-weight: 600;
-                    }
                 }
-                HorizontalLayout {
-                    spacing: 16px;
-                    alignment: start;
-                    AppIcon {
-                        size: 60px;
-                        icon: State.current.icon;
-                        has-icon: State.current.has-icon;
-                        letter: State.current.letter;
-                        glyph: State.current.glyph;
-                        tint: State.current.color;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 4px;
-                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(State.current.name); font-size: 28px; font-weight: 750; color: #ffffff; overflow: elide; }
-                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.current.sub + " · " + Words.bindings(State.current.bindings); color: Theme.text2; overflow: elide; }
+            }
+            // The other games played lately.
+            if State.hm-games.length > 1: HCard {
+                VerticalLayout {
+                    padding: 16px;
+                    padding-bottom: 10px;
+                    spacing: 4px;
+                    HHead { text: @tr("RECENTLY PLAYED"); }
+                    for g[i] in State.hm-games: Rectangle {
+                        visible: i > 0;
+                        height: i > 0 ? 56px : 0px;
+                        border-radius: 4px * Theme.round;
+                        background: rta.has-hover ? Theme.panel2 : #00000000;
+                        rta := TouchArea { mouse-cursor: pointer; clicked => { Api.go("game", g.id); } }
+                        HorizontalLayout {
+                            padding: 6px;
+                            spacing: 10px;
+                            Rectangle {
+                                width: 76px;
+                                border-radius: 3px * Theme.round;
+                                background: g.tint.darker(0.4);
+                                clip: true;
+                                if g.has-thumb: Image { width: parent.width; height: parent.height; source: g.thumb; image-fit: cover; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: g.name; color: Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: g.sub; color: g.running ? Theme.ok : Theme.muted; font-size: 11.5px; overflow: elide; }
+                            }
+                            if rta.has-hover && g.installed && !g.running: VerticalLayout {
+                                alignment: center;
+                                Btn { kind: 1; small: true; icon: Icons.play; clicked => { Api.game-play(g.id); } }
+                            }
+                        }
                     }
                 }
             }
-            VerticalLayout {
-                width: 300px;
+        }
+    }
+    Rectangle { height: 14px; }
+    // Quick tools: for playing and making videos.
+    HCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HHead { text: @tr("QUICK TOOLS"); link: @tr("All tools"); clicked => { Api.go("tools", ""); } }
+            HorizontalLayout {
                 spacing: 10px;
-                alignment: center;
-                ToggleRow {
-                    title: @tr("InputForge enabled");
-                    desc: @tr("Insert pauses anywhere");
-                    on: !State.paused;
-                    toggled(v) => { Api.set-paused(!v); }
+                HTool {
+                    icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
+                    tint: State.mic == 1 ? Theme.danger : Theme.ok;
+                    title: @tr("Microphone");
+                    sub: State.mic == -1 ? @tr("Checking…") : State.mic == 1 ? @tr("Muted") : @tr("On");
+                    sub-color: State.mic == 1 ? Theme.danger : Theme.muted;
+                    clicked => { Api.home-tool("mic"); }
                 }
-                ToggleRow {
-                    title: @tr("Follow the app in front");
-                    desc: State.pinned != "" ? @tr("Locked to {}", Words.profile(State.pinned)) : @tr("Profiles switch on their own");
-                    on: State.pinned == "";
-                    toggled(v) => { Api.pin(v ? "" : State.active); }
+                HTool { icon: Icons.screenshot; tint: Theme.accent; title: @tr("Screenshot"); sub: State.hm-shot-keys == "" ? @tr("Click to take one") : State.hm-shot-keys; clicked => { Api.home-tool("Screenshot"); } }
+                HTool {
+                    icon: Icons.pulse;
+                    tint: Theme.accent;
+                    title: @tr("System monitor");
+                    sub: State.mon-on ? @tr("On now") : @tr("Off");
+                    sub-color: State.mon-on ? Theme.ok : Theme.muted;
+                    clicked => { Api.home-tool("monitor"); }
                 }
-                Btn {
-                    text: @tr("Edit this profile");
-                    icon: Icons.edit;
-                    clicked => { Api.go("profile", State.active); }
+                HTool { icon: Icons.clipboard; tint: Theme.violet; title: @tr("Clipboard history"); sub: State.hm-clip-keys == "" ? @tr("Click to open") : State.hm-clip-keys; clicked => { Api.home-tool("Clipboard History"); } }
+                HTool {
+                    icon: Icons.monitor;
+                    tint: Theme.warn;
+                    title: @tr("Keep awake");
+                    sub: State.awake-on ? @tr("On now") : @tr("Off");
+                    sub-color: State.awake-on ? Theme.ok : Theme.muted;
+                    clicked => { Api.home-tool("Keep Awake"); }
                 }
             }
         }
     }
+    Rectangle { height: 14px; }
     HorizontalLayout {
-        padding-top: 16px;
         spacing: 14px;
-        Stat { icon: Icons.profiles; tint: #7fb0ff; value: State.n-profiles; label: @tr("Profiles"); clicked => { Api.go("profiles", ""); } }
-        Stat { order: 1; icon: Icons.macro; tint: #b8a6ff; value: State.n-macros; label: @tr("Macros"); clicked => { Api.go("macros", ""); } }
-        Stat { order: 2; icon: Icons.keyboard; tint: #ffb766; value: State.n-bindings; label: @tr("Bindings"); }
-        Stat {
-            order: 3;
-            icon: State.mic == 1 ? Icons.mic-off : Icons.mic;
-            tint: State.mic == 1 ? Theme.danger : Theme.ok;
-            value: State.mic == -1 ? @tr("Microphone") : State.mic == 1 ? @tr("Muted") : @tr("On");
-            label: State.mic == -1 ? @tr("Checking…") : State.mic == 1 ? @tr("Click to unmute") : @tr("Click to mute");
-            clicked => { Api.toggle-mic(); }
+        // The profiles last used.
+        HCard {
+            horizontal-stretch: 5;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 4px;
+                alignment: start;
+                HHead { text: @tr("PROFILES"); link: @tr("See all ({})", State.hm-more-profiles); clicked => { Api.go("profiles", ""); } }
+                for p in State.home-profiles: Rectangle {
+                    height: 50px;
+                    border-radius: 4px * Theme.round;
+                    background: pta.has-hover ? Theme.panel2 : #00000000;
+                    pta := TouchArea { mouse-cursor: pointer; clicked => { Api.go("profile", p.name); } }
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 10px;
+                        AppIcon { size: 32px; icon: p.icon; has-icon: p.has-icon; letter: p.letter; glyph: p.glyph; tint: p.color; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(p.name); color: Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: p.sub; color: Theme.muted; font-size: 11.5px; overflow: elide; }
+                        }
+                        if p.active: VerticalLayout { alignment: center; Tag { text: @tr("Active"); kind: 1; } }
+                    }
+                }
+                Rectangle { height: 6px; }
+                Rectangle { height: 1px; background: Theme.line; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("{} macros · {} bindings", State.n-macros, State.n-bindings); color: Theme.muted; font-size: 12px; }
+            }
         }
-    }
-    SectionTitle {
-        text: @tr("PROFILES");
-        Rectangle { horizontal-stretch: 1; }
-        Btn { kind: 3; small: true; text: @tr("Manage"); icon: Icons.arrow-right; clicked => { Api.go("profiles", ""); } }
-    }
-    grid := Rectangle {
-        property <int> cols: max(1, Math.floor((self.width + 10px) / 270px));
-        property <length> cw: (self.width - (cols - 1) * 10px) / cols;
-        height: max(0px, Math.ceil(State.home-profiles.length / cols) * 70px - 10px);
-        for p[i] in State.home-profiles: PItem {
-            order: 4 + i;
-            x: Math.mod(i, grid.cols) * (grid.cw + 10px);
-            y: Math.floor(i / grid.cols) * 70px;
-            width: grid.cw;
-            height: 60px;
-            p: p;
+        // Suggestions, when there are any.
+        if State.hm-bare > 0 || State.hm-no-buttons: HCard {
+            horizontal-stretch: 4;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                alignment: start;
+                HHead { text: @tr("SUGGESTIONS"); }
+                for sg[k] in [
+                    { on: State.hm-bare > 0, icon: Icons.spark, tint: Theme.warn, title: @tr("{} installed games have no profile", State.hm-bare), sub: @tr("Make one per game so your buttons switch by themselves when it starts."), btn: @tr("Make profiles") },
+                    { on: State.hm-no-buttons, icon: Icons.plus, tint: Theme.teal, title: @tr("Extra mouse buttons?"), sub: @tr("Add your mouse's DPI and side buttons to bind them to anything."), btn: @tr("Add a button") }]: Rectangle {
+                    visible: sg.on;
+                    height: sg.on ? sgl.preferred-height : 0px;
+                    border-radius: 5px * Theme.round;
+                    background: Theme.panel2;
+                    sgl := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 5px * Theme.round;
+                                background: sg.tint.with-alpha(0.15);
+                                Icon { d: sg.icon; size: 16px; color: sg.tint; }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: sg.title; color: Theme.text; font-size: 12.5px; font-weight: 650; wrap: word-wrap; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: sg.sub; color: Theme.muted; font-size: 11.5px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                alignment: start;
+                                padding-top: 4px;
+                                Btn { small: true; text: sg.btn; clicked => { if (k == 0) { Api.home-make-profiles(); } else { Api.go("profile", "Desktop"); Api.hw-learn-open(); } } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // How busy the PC is.
+        HCard {
+            horizontal-stretch: 3;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+                HHead { text: @tr("THIS PC NOW"); }
+                if State.hm-has-mon: HBar { label: @tr("CPU"); part: State.hm-cpu; tint: Theme.accent; }
+                if State.hm-has-mon && State.hm-gpu >= 0: HBar { label: @tr("GPU"); part: State.hm-gpu; tint: Theme.ok; }
+                if State.hm-has-mon: HBar { label: @tr("Memory"); part: State.hm-ram; tint: Theme.violet; }
+                if State.hm-has-mon: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hm-ram-text; color: Theme.muted; font-size: 11.5px; }
+                if !State.hm-has-mon: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Readings show while the system monitor is on."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                if !State.hm-has-mon: HorizontalLayout { alignment: start; Btn { small: true; text: @tr("Turn it on"); icon: Icons.pulse; clicked => { Api.home-tool("monitor"); } } }
+            }
         }
     }
     Rectangle { height: 14px; }
@@ -209,7 +442,6 @@ export component HomePage inherits Page {
         font-size: 12px;
         wrap: word-wrap;
     }
-    Rectangle { height: 0px; }
 }
 
 component PCard inherits Rise {
@@ -261,9 +493,9 @@ export component ProfilesPage inherits Page {
         sub: @tr("Each app can have its own keys. The last matching profile wins.");
         VerticalLayout {
             alignment: center;
-            LineEdit { transform-scale-x: Theme.flip;
+            TextBox {
                 width: 220px;
-                placeholder-text: @tr("Search profiles");
+                icon: Icons.search; placeholder-text: @tr("Search profiles");
                 edited(t) => { Api.profile-search(t); }
             }
         }
@@ -423,7 +655,7 @@ export component NewProfileDialog inherits Dialog {
             }
             Field {
                 label: @tr("Name");
-                LineEdit { transform-scale-x: Theme.flip; text <=> State.np-name; placeholder-text: @tr("Profile name"); }
+                TextBox { autofocus: true; text <=> State.np-name; placeholder-text: @tr("Profile name"); }
             }
             Field {
                 label: @tr("Color");

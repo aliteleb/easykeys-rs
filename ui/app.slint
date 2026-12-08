@@ -8,28 +8,33 @@ import { LineEdit } from "std-widgets.slint";
 import { HomePage, ProfilesPage, NewProfileDialog } from "pages/home.slint";
 import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
 import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
-import { HardwarePage, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/other.slint";
+import { LearnDialog, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/other.slint";
 import { ToolsPage } from "pages/tools.slint";
 import { GamepadPage } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
+import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, AddGameDialog, PickStoreDialog } from "pages/games.slint";
 
 import { SetupWindow } from "setup.slint";
 
 import { ClipsWindow, ClipRow, ClipTab } from "clips.slint";
 import { TrayMenu, TrayItem } from "traymenu.slint";
-import { StatsBar, StatsPanel, StatItem } from "statsbar.slint";
-export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, TrayMenu, TrayItem, StatsBar, StatsPanel, StatItem }
+import { StatsPanel, StatItem } from "statsbar.slint";
+import { BigWindow, BigRow, BigCard } from "big.slint";
+export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, TrayMenu, TrayItem, StatsPanel, StatItem, BigWindow, BigRow, BigCard }
 
 /// A side menu button: the icon with its name under it.
 component NavItem inherits Rectangle {
     in property <string> text;
     in property <string> icon;
     in property <bool> on;
+    // The lit colour (the Games pages have their own red).
+    in property <color> tint: Theme.accent;
     callback clicked;
     height: 58px;
-    border-radius: 12px * Theme.round;
-    background: on ? Theme.accent.with-alpha(0.12) : nta.pressed ? #ffffff10 : nta.has-hover ? #ffffff08 : #ffffff00;
+    // Edge to edge, with a line at the window's side when it's the page shown.
+    background: on ? #12161c : nta.pressed ? #ffffff10 : nta.has-hover ? #ffffff08 : #ffffff00;
     animate background { duration: 120ms; }
+    if on: Rectangle { x: 0; width: 3px; background: root.tint; }
     nta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -39,13 +44,13 @@ component NavItem inherits Rectangle {
         spacing: 4px;
         HorizontalLayout {
             alignment: center;
-            Icon { d: root.icon; size: 20px; color: on ? Theme.accent : nta.has-hover ? Theme.text : Theme.text2; }
+            Icon { d: root.icon; size: 20px; color: on ? root.tint : nta.has-hover ? Theme.text : Theme.text2; }
         }
         Text { transform-scale-x: Theme.flip;
             text: root.text;
             horizontal-alignment: center;
             wrap: word-wrap;
-            color: on ? #d6e5ff : nta.has-hover ? Theme.text : Theme.muted;
+            color: on ? #ffffff : nta.has-hover ? Theme.text : Theme.muted;
             font-size: 11px;
             font-weight: 600;
         }
@@ -123,45 +128,6 @@ component TitleBar inherits Rectangle {
                 max-width: 320px;
             }
             Rectangle { horizontal-stretch: 1; }
-            VerticalLayout {
-                alignment: center;
-                padding-right: 10px;
-                Rectangle {
-                    width: 230px;
-                    height: 28px;
-                    border-radius: 8px * Theme.round;
-                    background: Theme.panel;
-                    border-width: 1px;
-                    border-color: fe.has-focus ? Theme.accent : Theme.line2;
-                    HorizontalLayout {
-                        padding-left: 9px;
-                        padding-right: 4px;
-                        spacing: 4px;
-                        VerticalLayout { alignment: center; Icon { d: Icons.search; size: 14px; color: Theme.muted; } }
-                        fe := TextInput { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                            text <=> State.find-text;
-                            color: Theme.text;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            single-line: true;
-                            edited => { Api.find(self.text); }
-                            accepted => { if State.find-rows.length > 0 { Api.find-pick(0); } }
-                        }
-                        if State.find-text != "": Rectangle {
-                            width: 22px;
-                            xta := TouchArea { mouse-cursor: pointer; clicked => { State.find-text = ""; Api.find(""); } }
-                            Icon { d: Icons.close; size: 12px; color: xta.has-hover ? Theme.text : Theme.muted; }
-                        }
-                    }
-                    if State.find-text == "" && !fe.has-focus: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                        x: 30px;
-                        text: @tr("Find a profile or macro");
-                        color: Theme.muted;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                }
-            }
             CapBtn { icon: Icons.minimize; clicked => { Api.win-min(); } }
             CapBtn { icon: State.maximized ? Icons.restore : Icons.maximize; hover-in: State.max-hover; pressed-in: State.max-pressed; clicked => { Api.win-max(); } }
             CapBtn { icon: Icons.close; danger: true; clicked => { Api.win-close(); } }
@@ -235,7 +201,7 @@ export component AppWindow inherits Window {
     // The resize edges come from Windows (src/ui/caption.rs).
     resize-border-width: 0px;
 
-    property <string> root-page: State.page == "profile" ? "profiles" : State.page == "macro" ? "macros" : State.page;
+    property <string> root-page: State.page == "profile" ? "profiles" : State.page == "macro" ? "macros" : State.page == "game" ? "games" : State.page;
 
     property <length> side-width: Theme.rtl ? 92px : 76px;
 
@@ -251,15 +217,14 @@ export component AppWindow inherits Window {
             animate width { duration: 200ms; easing: ease-out; }
             Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
             VerticalLayout {
-                padding: 8px;
                 padding-top: 10px;
                 padding-bottom: 10px;
                 spacing: 4px;
                 NavItem { text: @tr("Home"); icon: Icons.home; on: root-page == "home"; clicked => { Api.go("home", ""); } }
+                NavItem { text: @tr("Games"); icon: Icons.gamepad; tint: #ff2a45; on: root-page == "games"; clicked => { Api.go("games", ""); } }
                 NavItem { text: @tr("Profiles"); icon: Icons.profiles; on: root-page == "profiles"; clicked => { Api.go("profiles", ""); } }
                 NavItem { text: @tr("Macros"); icon: Icons.macro; on: root-page == "macros"; clicked => { Api.go("macros", ""); } }
-                NavItem { text: @tr("Mouse"); icon: Icons.mouse; on: root-page == "hardware"; clicked => { Api.go("hardware", ""); } }
-                NavItem { text: @tr("Gamepad"); icon: Icons.gamepad; on: root-page == "gamepad"; clicked => { Api.go("gamepad", ""); } }
+                NavItem { text: @tr("Gamepad"); icon: Icons.joystick; on: root-page == "gamepad"; clicked => { Api.go("gamepad", ""); } }
                 NavItem { text: @tr("Tools"); icon: Icons.tools; on: root-page == "tools"; clicked => { Api.go("tools", ""); } }
                 NavItem { text: @tr("Guide"); icon: Icons.keyboard; on: root-page == "guide"; clicked => { Api.go("guide", ""); } }
                 Rectangle { vertical-stretch: 1; }
@@ -306,21 +271,27 @@ export component AppWindow inherits Window {
             if State.page == "profile": ProfilePage { }
             if State.page == "macros": MacrosPage { }
             if State.page == "macro": MacroPage { }
-            if State.page == "hardware": HardwarePage { }
             if State.page == "settings": SettingsPage { }
             if State.page == "tools": ToolsPage { }
             if State.page == "gamepad": GamepadPage { }
             if State.page == "guide": GuidePage { }
+            if State.page == "games": GamesPage { }
+            if State.page == "game": GamePage { }
         }
     }
 
     if State.modal == "new-profile": NewProfileDialog { }
+    if State.modal == "learn-button": LearnDialog { }
     if State.modal == "details": DetailsDialog { }
     if State.modal == "binding": BindingDialog { }
     if State.modal == "new-macro": NewMacroDialog { }
     if State.modal == "keys": KeyPickDialog { }
     if State.modal == "confirm": ConfirmDialog { }
     if State.modal == "update": UpdateDialog { }
+    if State.modal == "collections": CollectionsDialog { }
+    if State.modal == "pick-store": PickStoreDialog { }
+    if State.modal == "emulators": EmulatorsDialog { }
+    if State.modal == "add-game": AddGameDialog { }
 
     // Toasts, newest at the bottom.
     VerticalLayout {

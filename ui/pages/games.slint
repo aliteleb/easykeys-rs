@@ -1,0 +1,2547 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon, Btn, Seg, Tag, PageHead, Dialog, Toggle, TextBox } from "../widgets.slint";
+import { State, Api, GameCard, CollRow, EmFolder, FindHit, StoreRow, PicChoice, SideRow, ShelfCard, OwnedOn } from "../state.slint";
+import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Cy, Cut, CutCorners, Hex, StoreMark, CBtn, PlayBtn, CTag, Pill, MenuRow, MenuPanel, MenuLine, CField, FactRow, Spinner } from "cyber.slint";
+
+// ================================================================ the library
+
+/// A card in the grid: the cover in a frame with cut corners that lights up
+/// on hover, a hexagon Play (or Install) in its middle, its name under it.
+component GameTile inherits Rectangle {
+    in property <GameCard> g;
+    // The framed cover's height.
+    in property <length> cover-h;
+    property <bool> hot: ta.has-hover || pa.has-hover;
+    // The frame's colour, faded as one: its straight edges and the bands
+    // along its cut corners change together.
+    property <color> frame: g.running ? Cy.ok : hot ? Cy.accent : #161616;
+    animate frame { duration: 200ms; easing: ease-out; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.go("game", g.id); }
+    }
+    // Hover: grows a little from its bottom edge (a transform, so it moves
+    // smoothly and not a pixel at a time).
+    Rectangle {
+        y: 0;
+        height: root.cover-h;
+        transform-origin: { x: self.width / 2, y: self.height };
+        transform-scale-x: root.hot ? 1.045 : 1;
+        transform-scale-y: root.hot ? 1.045 : 1;
+        animate transform-scale-x, transform-scale-y { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        Rectangle {
+            background: root.frame;
+        }
+        pic := Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            clip: true;
+            background: @linear-gradient(160deg, g.tint 0%, g.tint.darker(70%) 100%);
+            property <float> zoom: root.hot ? 1.06 : 1;
+            animate zoom { duration: 420ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            if !g.has-cover: Text {
+                transform-scale-x: Theme.flip;
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                text: g.name;
+                color: #ffffffd0;
+                font-size: max(13px, parent.width / 10);
+                font-weight: 700;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            // Being looked up: a light sweeps across it.
+            if g.loading && !g.has-cover: Rectangle {
+                property <float> t: Math.mod(animation-tick() / 1ms, 1500) / 1500;
+                x: (t * 1.8 - 0.6) * parent.width;
+                width: parent.width * 0.6;
+                height: parent.height;
+                background: @linear-gradient(100deg, #ffffff00 0%, #ffffff1c 50%, #ffffff00 100%);
+            }
+            // How much of the grey copy shows (not installed: grey and darker
+            // until the pointer is on it).
+            property <float> gray-o: root.hot ? 0 : 1;
+            animate gray-o { duration: 240ms; easing: ease-out; }
+            property <bool> grey: !g.installed && g.has-gray;
+            // Under a fully shown grey copy the cover isn't drawn at all.
+            if g.has-cover && (!pic.grey || pic.gray-o < 0.99): Image {
+                transform-scale-x: Theme.flip * pic.zoom;
+                transform-scale-y: pic.zoom;
+                width: parent.width;
+                height: parent.height;
+                source: g.cover;
+                image-fit: cover;
+            }
+            // The grey copy comes darkened already.
+            if pic.grey: Image {
+                transform-scale-x: Theme.flip * pic.zoom;
+                transform-scale-y: pic.zoom;
+                width: parent.width;
+                height: parent.height;
+                source: g.gray;
+                image-fit: cover;
+                opacity: pic.gray-o;
+            }
+            if !g.installed && !g.has-gray: Rectangle {
+                background: #0000004d;
+                opacity: root.hot ? 0 : 1;
+                animate opacity { duration: 240ms; easing: ease-out; }
+            }
+            Rectangle {
+                background: @radial-gradient(circle, #00000080 0%, #00000030 60%, #00000010 100%);
+                opacity: root.hot ? 1 : 0;
+                // Not drawn at all while hidden (cheaper scrolling).
+                visible: self.opacity > 0.01;
+                animate opacity { duration: 240ms; easing: ease-out; }
+            }
+            if g.favorite: Cut {
+                x: parent.width - 34px;
+                y: 8px;
+                width: 26px;
+                height: 26px;
+                cut: 5px;
+                fill: #000000b0;
+                Icon { d: Icons.star; size: 14px; color: Cy.warn; }
+            }
+            if g.running: CTag {
+                x: 8px;
+                y: 8px;
+                kind: 1;
+                icon: Icons.play;
+                text: @tr("Playing");
+            }
+            Hex {
+                width: 64px;
+                height: 58px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                opacity: root.hot && !g.running ? 1 : 0;
+                visible: self.opacity > 0.01;
+                transform-scale-x: pa.has-hover ? 1.06 : root.hot ? 1 : 0.85;
+                transform-scale-y: pa.has-hover ? 1.06 : root.hot ? 1 : 0.85;
+                fill: g.installed ? (pa.has-hover ? Cy.green-hover : Cy.green) : (pa.has-hover ? Cy.red-hover : Cy.red);
+                animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                Icon {
+                    d: g.installed ? Icons.play : Icons.download;
+                    size: g.installed ? 30px : 28px;
+                    color: #ffffff;
+                }
+                pa := TouchArea {
+                    enabled: root.hot && !g.running;
+                    mouse-cursor: pointer;
+                    clicked => { Api.game-play(g.id); }
+                }
+            }
+        }
+        CutCorners {
+            cut: 16px;
+            band: 3px;
+            band-color: root.frame;
+            outside: #000000;
+        }
+    }
+    // The name and the line under it, as pictures drawn once (cheap to
+    // scroll), fading out at the end when too wide; live text until drawn.
+    // A name too wide shows its start: a name written the other way round
+    // from the page (English in Arabic) is moved over to start at its edge.
+    property <bool> name-wide: g.name-pic.width * 1phx > self.width;
+    property <bool> name-turned: root.name-wide && g.name-rtl != Theme.rtl;
+    if g.has-label: Rectangle {
+        y: root.cover-h + 13px;
+        width: parent.width;
+        height: g.name-pic.height * 1phx;
+        clip: true;
+        Image {
+            transform-scale-x: Theme.flip;
+            x: root.name-turned ? parent.width - self.width : 0px;
+            width: g.name-pic.width * 1phx;
+            height: parent.height;
+            source: g.name-pic;
+            colorize: root.hot ? #ff8496 : Theme.text;
+        }
+        if root.name-wide: Rectangle {
+            x: root.name-turned ? 0px : parent.width - 34px;
+            width: 34px;
+            background: @linear-gradient(root.name-turned ? 270deg : 90deg, Theme.bg.transparentize(100%) 0%, Theme.bg 100%);
+        }
+    }
+    if !g.has-label: Text {
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        y: root.cover-h + 13px;
+        width: parent.width;
+        text: g.name;
+        color: root.hot ? #ff8496 : Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    // The store's mark ends the line.
+    property <length> mark-w: g.has-store ? g.store-pic.width * 1phx + 6px : 0px;
+    if g.has-store: Image {
+        transform-scale-x: Theme.flip;
+        width: g.store-pic.width * 1phx;
+        height: g.store-pic.height * 1phx;
+        x: parent.width - self.width;
+        y: root.cover-h + 35px + (17px - self.height) / 2;
+        source: g.store-pic;
+    }
+    // A dot for its state, unless the line starts with the timer.
+    if !g.timed || !g.has-label: Rectangle {
+        x: 0;
+        y: root.cover-h + 35px + 5.5px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: g.running || g.installed ? Cy.ok : #55565c;
+    }
+    if g.has-label: Rectangle {
+        x: g.timed ? 0px : 11px;
+        y: root.cover-h + 35px + (17px - self.height) / 2;
+        width: parent.width - self.x - root.mark-w;
+        height: g.sub-pic.height * 1phx;
+        clip: true;
+        Image {
+            transform-scale-x: Theme.flip;
+            x: 0;
+            width: g.sub-pic.width * 1phx;
+            height: parent.height;
+            source: g.sub-pic;
+            colorize: g.running ? Cy.ok : Theme.muted;
+        }
+        if g.sub-pic.width * 1phx > parent.width: Rectangle {
+            x: parent.width - 28px;
+            width: 28px;
+            background: @linear-gradient(90deg, Theme.bg.transparentize(100%) 0%, Theme.bg 100%);
+        }
+    }
+    if !g.has-label: Text {
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        x: 11px;
+        y: root.cover-h + 35px;
+        width: parent.width - 11px - root.mark-w;
+        height: 17px;
+        text: g.sub;
+        color: g.running ? Cy.ok : Theme.muted;
+        font-size: 11.5px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+/// The big picture at the top: the last game played, with Play, and the
+/// three last games to switch to (the picture fades from one to the next).
+component Spotlight inherits Rectangle {
+    in-out property <int> at;
+    property <ShelfCard> c: State.gm-continue[root.at];
+    property <float> ratio: c.logo.width > 0 ? c.logo.height / c.logo.width : 0.3;
+    Rectangle { background: #111216; }
+    for s[i] in State.gm-continue: Image {
+        transform-scale-x: Theme.flip;
+        width: parent.width;
+        height: parent.height;
+        source: s.hero;
+        image-fit: cover;
+        visible: s.has-hero;
+        opacity: i == root.at ? 1 : 0;
+        animate opacity { duration: 350ms; easing: ease; }
+    }
+    Rectangle { background: @linear-gradient(90deg, #000000e6 0%, #00000099 38%, #00000000 70%); }
+    Rectangle { background: @linear-gradient(0deg, #000000c0 0%, #00000000 45%); }
+    CutCorners { cut: 18px; outside: #000000; }
+    // Thin tech lines: angled at the top corner, straight at the bottom.
+    Path {
+        x: parent.width - 150px;
+        y: 0;
+        width: 150px;
+        height: 26px;
+        viewbox-width: 150;
+        viewbox-height: 26;
+        fill: @linear-gradient(90deg, #ff2a4500 0%, #ff2a45aa 100%);
+        commands: "M 22 0 L 150 0 L 150 2 L 24 2 L 0 26 L 0 24 Z";
+    }
+    Rectangle { x: 0; y: parent.height - 3px; width: 210px; height: 3px; background: Cy.accent; }
+
+    VerticalLayout {
+        x: 32px;
+        width: min(430px, parent.width - 520px);
+        y: parent.height - 28px - self.preferred-height;
+        height: self.preferred-height;
+        spacing: 12px;
+        HorizontalLayout {
+            alignment: start;
+            Cut {
+                cut: 5px;
+                height: 24px;
+                width: lbl.preferred-width;
+                fill: #00000080;
+                lbl := HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    Icon { d: Icons.history; size: 13px; color: #ffffff; }
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        text: @tr("Continue playing");
+                        color: #ffffff;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        if c.has-logo: HorizontalLayout {
+            alignment: start;
+            Image {
+                transform-scale-x: Theme.flip;
+                width: min(330px, 110px / root.ratio);
+                height: self.width * root.ratio;
+                source: c.logo;
+                image-fit: contain;
+            }
+        }
+        if !c.has-logo: Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: c.name;
+            color: #ffffff;
+            font-size: 34px;
+            font-family: Theme.title-font;
+            font-weight: Theme.rtl ? 400 : 700;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 6px;
+                Icon { d: Icons.history; size: 14px; color: #ffffffc8; }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: c.running ? @tr("Playing now") : @tr("Last played: {}", c.last);
+                    color: #ffffffc8;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+            }
+            if c.time != "": HorizontalLayout {
+                spacing: 6px;
+                Icon { d: Icons.timer; size: 14px; color: #ffffffc8; }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: @tr("Play time: {}", c.time);
+                    color: #ffffffc8;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            PlayBtn {
+                installed: c.installed;
+                running: c.running;
+                store: c.store;
+                clicked => { Api.game-play(c.id); }
+            }
+            CBtn {
+                kind: 2;
+                height: 46px;
+                text: @tr("Game page");
+                clicked => { Api.go("game", c.id); }
+            }
+        }
+    }
+
+    // The last games played, to switch to.
+    HorizontalLayout {
+        x: parent.width - 22px - self.preferred-width;
+        y: parent.height - 22px - 80px;
+        width: self.preferred-width;
+        height: 80px;
+        spacing: 10px;
+        for s[i] in State.gm-continue: Rectangle {
+            width: 140px;
+            height: 80px;
+            property <bool> hot: rta.has-hover;
+            Rectangle {
+                transform-origin: { x: self.width / 2, y: self.height };
+                transform-scale-x: hot ? 1.07 : 1;
+                transform-scale-y: hot ? 1.07 : 1;
+                animate transform-scale-x, transform-scale-y { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                opacity: i == root.at || hot ? 1 : 0.78;
+                animate opacity { duration: 240ms; easing: ease-out; }
+                if !s.has-thumb: Cut {
+                    cut: 10px;
+                    fill: @linear-gradient(160deg, s.tint 0%, s.tint.darker(70%) 100%);
+                }
+                if s.has-thumb: Image {
+                    transform-scale-x: Theme.flip;
+                    width: parent.width;
+                    height: parent.height;
+                    source: s.thumb;
+                    image-fit: fill;
+                }
+                Path {
+                    y: parent.height - 34px;
+                    width: parent.width;
+                    height: 34px;
+                    viewbox-width: 140;
+                    viewbox-height: 34;
+                    fill: @linear-gradient(0deg, #000000dd 0%, #00000000 100%);
+                    commands: "M 0 0 L 140 0 L 140 24 L 130 34 L 0 34 Z";
+                }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    x: 8px;
+                    y: parent.height - 5px - self.height;
+                    width: parent.width - 18px;
+                    text: s.name;
+                    color: #ffffff;
+                    font-size: 11px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                if i == root.at: Path {
+                    y: parent.height - 3px;
+                    width: parent.width;
+                    height: 3px;
+                    viewbox-width: 140;
+                    viewbox-height: 3;
+                    fill: Cy.accent;
+                    commands: "M 0 0 L 133 0 L 130 3 L 0 3 Z";
+                }
+            }
+            rta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.at = i; }
+            }
+        }
+    }
+}
+
+/// The filters: All / Installed / Favorites / Hidden, with how many.
+component FilterSeg inherits Cut {
+    cut: 10px;
+    fill: Cy.field;
+    height: 36px;
+    width: lay.preferred-width;
+    lay := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for r[i] in State.gm-shelves: Cut {
+            property <bool> on: State.gm-filter == i;
+            property <bool> hot: sta.has-hover;
+            cut: 5px;
+            height: 30px;
+            width: sl.preferred-width;
+            fill: on ? #2a2b31 : transparent;
+            mark: on ? 1 : 0;
+            sl := HorizontalLayout {
+                padding-left: 13px;
+                padding-right: 13px;
+                spacing: 7px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: i == 0 ? @tr("All") : r.name;
+                    color: on || hot ? #ffffff : Theme.text2;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: r.count;
+                    color: on ? Cy.accent : Theme.muted;
+                    font-size: 11px;
+                    font-weight: 700;
+                    font-family: Cy.mono;
+                    vertical-alignment: center;
+                }
+            }
+            sta := TouchArea { mouse-cursor: pointer; clicked => { Api.game-filter(i); } }
+        }
+    }
+}
+
+export component GamesPage inherits Rectangle {
+    background: #000000;
+    opacity: State.page-in ? 1 : 0;
+    animate opacity { duration: 220ms; easing: ease-out; }
+    property <int> spot: 0;
+    property <int> n-recent: State.gm-continue.length;
+    changed n-recent => { if root.spot >= root.n-recent { root.spot = 0; } }
+
+    sv := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        property <length> pad: 30px;
+        property <bool> has-spot: State.gm-continue.length > 0;
+        property <length> head-y: 22px;
+        property <length> head-h: 57px;
+        property <length> spot-y: head-y + head-h + 18px;
+        property <length> bar-y: has-spot ? spot-y + 316px : head-y + head-h + 12px;
+        property <length> bar-h: 66px;
+        property <length> grid-y: bar-y + bar-h + 12px;
+        property <length> gx: 18px;
+        property <length> gy: 24px;
+        property <length> inner: self.visible-width - 2 * pad;
+        // Cards are 200px wide; as many as fit go on a row.
+        property <int> cols: max(2, Math.floor((inner + gx) / (200px + gx)));
+        property <length> cw: 200px;
+        property <length> ch: Math.round(((cw - 4px) * 1.5 + 4px) / 1px) * 1px;
+        property <length> row-h: ch + 53px + gy;
+        property <int> rows: Math.ceil(State.games.length / cols);
+        property <int> first: max(0, Math.floor(max(0px, -self.content-y - grid-y) / row-h));
+        property <int> shown-rows: Math.ceil(self.visible-height / row-h) + 1;
+        property <int> from: first * cols;
+        property <int> to: min(State.games.length, (first + shown-rows) * cols);
+        property <bool> stuck: -self.content-y > bar-y;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, grid-y + max(1, rows) * row-h + 40px);
+        changed from => { Api.games-view(self.from, self.to); }
+        changed to => { Api.games-view(self.from, self.to); }
+        init => { Api.games-view(self.from, self.to); }
+        // Smooth wheel: each notch sets where to go and the page animates there
+        // (a longer step than the plain wheel, without its jumps). Dragging the
+        // scroll bar isn't animated.
+        property <length> goal;
+        property <bool> gliding;
+        animate content-y { duration: sv.gliding ? 300ms : 0ms; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+        sv-glide := Timer {
+            interval: 320ms;
+            running: false;
+            triggered => {
+                sv.gliding = false;
+                self.running = false;
+            }
+        }
+        TouchArea {
+            x: 0;
+            y: 0;
+            width: sv.content-width;
+            height: sv.content-height;
+            scroll-event(e) => {
+                if e.delta-y == 0 { return reject; }
+                if !sv.gliding { sv.goal = sv.content-y; }
+                sv.goal = max(min(0px, sv.goal + e.delta-y * 1.6), min(0px, sv.visible-height - sv.content-height));
+                sv.gliding = true;
+                sv.content-y = sv.goal;
+                sv-glide.running = true;
+                sv-glide.restart();
+                accept
+            }
+        }
+
+        // ---- the header
+        HorizontalLayout {
+            x: sv.pad;
+            y: sv.head-y;
+            width: sv.inner;
+            height: sv.head-h;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: end;
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.gm-title;
+                    color: #ffffff;
+                    font-size: 31px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
+                }
+                // "57 games in your library  12 installed  1,470 h played": coloured icons, bold numbers.
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 18px;
+                    for p in State.gm-stats: HorizontalLayout {
+                        spacing: 6px;
+                        Icon {
+                            d: p.kind == 0 ? Icons.gamepad : p.kind == 1 ? Icons.download : Icons.timer;
+                            size: p.kind == 2 ? 14px : 15px;
+                            color: p.kind == 1 ? Cy.ok : Cy.soft;
+                        }
+                        HorizontalLayout {
+                            spacing: 0px;
+                            if p.pre != "": Text { transform-scale-x: Theme.flip; text: p.pre; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+                            Text { transform-scale-x: Theme.flip; text: p.num; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                            if p.post != "": Text { transform-scale-x: Theme.flip; text: p.post; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                CBtn {
+                    square: true;
+                    icon: Icons.repeat;
+                    tip: State.gm-scanning ? @tr("Looking…") : @tr("Look for new games on this PC");
+                    enabled: !State.gm-scanning;
+                    clicked => { Api.game-scan(); }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                CBtn { icon: Icons.joystick; icon-size: 17px; text: @tr("Emulators"); clicked => { Api.emu-open(); } }
+            }
+            VerticalLayout {
+                alignment: end;
+                // Not ready yet: shown locked, with "Soon" on its corner.
+                Rectangle {
+                    width: bp.width;
+                    height: bp.height;
+                    bp := CBtn { enabled: false; icon: Icons.lock; icon-size: 15px; text: @tr("Big Picture"); }
+                    Rectangle {
+                        x: parent.width - self.width + 6px;
+                        y: -8px;
+                        width: soon.preferred-width + 12px;
+                        height: 17px;
+                        border-radius: 3px;
+                        background: Cy.red;
+                        soon := Text { transform-scale-x: Theme.flip; text: @tr("Soon"); color: #ffffff; font-size: 10px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                CBtn { kind: 1; icon: Icons.plus; text: @tr("Add a game"); clicked => { Api.game-add(); } }
+            }
+        }
+        // A tech line under the header: lit at the start, fading out.
+        Rectangle {
+            x: sv.pad;
+            y: sv.head-y + sv.head-h + 10px;
+            width: sv.inner;
+            height: 1px;
+            background: @linear-gradient(90deg, #ffffff10 0%, #ffffff10 100%);
+            Rectangle { x: 0; width: 60px; background: Cy.accent; }
+            Rectangle {
+                x: 60px;
+                width: max(0px, parent.width * 0.4 - 60px);
+                background: @linear-gradient(90deg, #ff2a4540 0%, #ffffff10 100%);
+            }
+        }
+
+        // ---- the spotlight
+        if sv.has-spot: Spotlight {
+            x: sv.pad;
+            y: sv.spot-y;
+            width: sv.inner;
+            height: 316px;
+            at <=> root.spot;
+        }
+
+        // ---- the grid (only the cards on screen exist: they move along as
+        // you scroll, so hundreds of games scroll as smoothly as ten)
+        if State.games.length == 0: VerticalLayout {
+            x: sv.pad;
+            y: sv.grid-y + 50px;
+            width: sv.inner;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 12px;
+            HorizontalLayout { alignment: center; Icon { d: Icons.joystick; size: 46px; color: Theme.muted; } }
+            Text {
+                transform-scale-x: Theme.flip;
+                text: State.gm-empty;
+                color: Theme.text2;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if State.gm-total == 0 && !State.gm-scanning: HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                CBtn { kind: 1; icon: Icons.search; text: @tr("Find my games"); clicked => { Api.game-scan(); } }
+                CBtn { icon: Icons.plus; text: @tr("Add a game"); clicked => { Api.game-add(); } }
+            }
+        }
+        // Each slot keeps its row while scrolling: the row leaving at the top
+        // moves to the bottom and only its cards change game (the others
+        // aren't redone, so crossing a row costs one row, not the screen).
+        for k in sv.shown-rows * sv.cols: GameTile {
+            property <int> slot: Math.floor(k / sv.cols);
+            property <int> at-row: sv.first + Math.mod(slot - sv.first + sv.shown-rows * 1000, sv.shown-rows);
+            property <int> idx: at-row * sv.cols + Math.mod(k, sv.cols);
+            visible: idx < State.games.length;
+            g: State.games[idx];
+            x: sv.pad + Math.mod(k, sv.cols) * (sv.cw + sv.gx);
+            y: sv.grid-y + at-row * sv.row-h;
+            width: sv.cw;
+            height: sv.ch + 53px;
+            cover-h: sv.ch;
+        }
+
+        // ---- the filter bar: it stays at the top once scrolled to
+        Rectangle {
+            x: 0;
+            y: max(sv.bar-y, -sv.content-y);
+            width: sv.visible-width;
+            height: sv.bar-h;
+            // Black only once stuck: before that a card growing under the
+            // pointer shows above it.
+            background: sv.stuck ? #000000 : transparent;
+            drop-shadow-blur: sv.stuck ? 20px : 0px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #000000c0;
+            // Clicks between its controls stop here instead of reaching the
+            // card under it (the wheel still scrolls the grid).
+            TouchArea { }
+            if sv.stuck: Rectangle { y: parent.height - 1px; height: 1px; background: #ff2a4540; }
+            HorizontalLayout {
+                padding-left: sv.pad;
+                padding-right: sv.pad;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 10px;
+                VerticalLayout { alignment: center; FilterSeg { } }
+                src := Pill {
+                    icon: Icons.gamepad;
+                    text: State.gm-source-name != "" ? State.gm-source-name : @tr("All sources");
+                    set: State.gm-source-name != "";
+                    clicked => { srcm.show(); }
+                }
+                coll := Pill {
+                    icon: Icons.list;
+                    text: State.gm-coll != "" ? State.gm-coll : @tr("Collections");
+                    set: State.gm-coll != "";
+                    clicked => { collm.show(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                CField {
+                    width: 250px;
+                    icon: Icons.search;
+                    placeholder: @tr("Search your library");
+                    text <=> State.gm-query;
+                    edited(t) => { Api.game-search(t); }
+                }
+                sort := Pill {
+                    icon: Icons.sort;
+                    text: State.gm-sort == 1 ? @tr("Name") : State.gm-sort == 2 ? @tr("Most played") : @tr("Recent");
+                    clicked => { sortm.show(); }
+                }
+            }
+            // Right under the button it opens from.
+            srcm := PopupWindow {
+                x: src.x + (Theme.rtl ? self.width : 0px);
+                y: src.y + src.height + 6px;
+                width: 230px;
+                MenuPanel {
+                    transform-scale-x: Theme.flip;
+                    MenuRow {
+                        text: @tr("All sources");
+                        note: State.gm-total;
+                        on: State.gm-source-name == "";
+                        clicked => { Api.game-source(""); }
+                    }
+                    MenuLine { }
+                    for r in State.gm-sources: MenuRow {
+                        text: r.name;
+                        letter: r.letter;
+                        tint: r.tint;
+                        note: r.count;
+                        on: r.on;
+                        clicked => { Api.game-source(r.key); }
+                    }
+                }
+            }
+            // Right under the button it opens from.
+            collm := PopupWindow {
+                x: coll.x + (Theme.rtl ? self.width : 0px);
+                y: coll.y + coll.height + 6px;
+                width: 240px;
+                MenuPanel {
+                    transform-scale-x: Theme.flip;
+                    if State.gm-coll-rows.length == 0: Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("No collections yet. Open a game and put it in one.");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if State.gm-coll != "": MenuRow {
+                        text: @tr("All games");
+                        clicked => { Api.game-coll(State.gm-coll); }
+                    }
+                    if State.gm-coll != "": MenuLine { }
+                    for r in State.gm-coll-rows: MenuRow {
+                        icon: Icons.list;
+                        text: r.name;
+                        note: r.count;
+                        on: r.on;
+                        clicked => { Api.game-coll(r.key); }
+                    }
+                }
+            }
+            sortm := PopupWindow {
+                x: sort.x + sort.width - 170px + (Theme.rtl ? 170px : 0px);
+                y: sort.y + sort.height + 6px;
+                width: 170px;
+                MenuPanel {
+                    transform-scale-x: Theme.flip;
+                    MenuRow { text: @tr("Recent"); on: State.gm-sort == 0; check: State.gm-sort == 0; clicked => { Api.game-sort(0); } }
+                    MenuRow { text: @tr("Name"); on: State.gm-sort == 1; check: State.gm-sort == 1; clicked => { Api.game-sort(1); } }
+                    MenuRow { text: @tr("Most played"); on: State.gm-sort == 2; check: State.gm-sort == 2; clicked => { Api.game-sort(2); } }
+                }
+            }
+        }
+    }
+}
+
+// ================================================================ one game
+
+/// "Play time  12 h": a hexagon icon, a label and a number.
+component Stat inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> value;
+    spacing: 10px;
+    horizontal-stretch: 0;
+    VerticalLayout {
+        alignment: center;
+        Hex {
+            width: 40px;
+            height: 36px;
+            fill: #ff2a451f;
+            Icon { d: root.icon; size: 18px; color: Cy.soft; }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.label;
+            color: Theme.muted;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.value;
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 700;
+        }
+    }
+}
+
+/// A store the game is owned on: its mark and name; the one shown is lit.
+component OwnChip inherits Cut {
+    in property <OwnedOn> o;
+    property <bool> hot: ta.has-hover && !o.on;
+    cut: 8px;
+    height: 28px;
+    width: lay.preferred-width;
+    fill: o.on ? #ff2a4524 : hot ? #2c2d33 : #23242a;
+    mark: o.on ? 1 : 0;
+    lay := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Image { transform-scale-x: Theme.flip; width: o.logo.width * 1phx; height: o.logo.height * 1phx; source: o.logo; }
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            text: o.name;
+            color: o.on || hot ? #ffffff : Theme.text2;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        // Its own time played, when the game is on several stores.
+        if o.time != "": Text {
+            transform-scale-x: Theme.flip;
+            text: o.time;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: o.on ? MouseCursor.default : MouseCursor.pointer;
+        clicked => { if !o.on { Api.go("game", o.id); } }
+    }
+}
+
+/// One game: its backgrounds taking turns across the top, mirrored and
+/// blurred under the page, a big Play, and what's known about it.
+/// A picture that fades in when it appears, instead of popping in.
+component FadeImage inherits Image {
+    property <bool> on;
+    opacity: root.on ? 1 : 0;
+    animate opacity { duration: 500ms; easing: ease-out; }
+    Timer { interval: 16ms; running: !root.on; triggered => { root.on = true; } }
+}
+
+export component GamePage inherits ScrollView {
+    opacity: State.page-in ? 1 : 0;
+    animate opacity { duration: 220ms; easing: ease-out; }
+    property <length> hero-h: 420px;
+    property <int> at: 0;
+    property <int> n: State.gd-slides.length;
+    property <string> gid: State.gd.id;
+    changed gid => { root.at = 0; root.pics-in = false; }
+    // While its backgrounds are read the page shows its cover blurred, then
+    // they fade in over it.
+    property <bool> pics-in;
+    Timer { interval: 60ms; running: !root.pics-in && root.n > 0; triggered => { root.pics-in = true; } }
+    changed n => { if root.at >= root.n { root.at = 0; } }
+    // A switch by hand fades faster than the slow automatic one, and the
+    // automatic one waits its full 6 s again after it.
+    property <bool> by-hand;
+    property <duration> fade: root.by-hand ? 450ms : 1600ms;
+    function show(i: int) {
+        root.by-hand = true;
+        root.at = Math.mod(i + root.n, root.n);
+        slides-timer.restart();
+    }
+    slides-timer := Timer {
+        interval: 6s;
+        running: root.n > 1;
+        triggered => {
+            root.by-hand = false;
+            root.at = Math.mod(root.at + 1, root.n);
+        }
+    }
+    content-width: self.visible-width;
+    content-height: max(self.visible-height, page.preferred-height);
+    // Smooth wheel: each notch sets where to go and the page animates there
+    // (a longer step than the plain wheel, without its jumps). Dragging the
+    // scroll bar isn't animated.
+    property <length> goal;
+    property <bool> gliding;
+    animate content-y { duration: root.gliding ? 300ms : 0ms; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+    page-glide := Timer {
+        interval: 320ms;
+        running: false;
+        triggered => {
+            root.gliding = false;
+            self.running = false;
+        }
+    }
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.content-width;
+        height: root.content-height;
+        scroll-event(e) => {
+            if e.delta-y == 0 { return reject; }
+            if !root.gliding { root.goal = root.content-y; }
+            root.goal = max(min(0px, root.goal + e.delta-y * 1.6), min(0px, root.visible-height - root.content-height));
+            root.gliding = true;
+            root.content-y = root.goal;
+            page-glide.running = true;
+            page-glide.restart();
+            accept
+        }
+    }
+    Rectangle {
+        width: root.visible-width;
+        height: max(root.visible-height, page.preferred-height);
+        background: #000000;
+        // The mirror: each background flipped and blurred (made beforehand),
+        // glowing under the page.
+        Rectangle {
+            x: -40px;
+            y: root.hero-h;
+            width: parent.width + 80px;
+            height: 480px;
+            if State.gd-has-blur: Image {
+                transform-scale-y: -1;
+                width: parent.width;
+                height: parent.height;
+                source: State.gd-blur;
+                image-fit: fill;
+                opacity: 0.6;
+            }
+            Rectangle {
+                opacity: root.pics-in ? 1 : 0;
+                animate opacity { duration: 700ms; easing: ease-out; }
+                for m[i] in State.gd-mirrors: Image {
+                    transform-scale-x: Theme.flip;
+                    width: parent.width;
+                    height: parent.height;
+                    source: m;
+                    image-fit: fill;
+                    opacity: i == root.at ? 1 : 0;
+                    animate opacity { duration: root.fade; easing: ease; }
+                }
+            }
+        }
+        page := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            // ---- the top
+            Rectangle {
+                height: root.hero-h;
+                clip: true;
+                background: @linear-gradient(160deg, State.gd.tint.darker(20%) 0%, State.gd.tint.darker(85%) 100%);
+                if State.gd-has-blur: Image {
+                    transform-scale-x: Theme.flip;
+                    width: parent.width;
+                    height: parent.height;
+                    source: State.gd-blur;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    opacity: root.pics-in ? 1 : 0;
+                    animate opacity { duration: 700ms; easing: ease-out; }
+                    for s[i] in State.gd-slides: Image {
+                        transform-scale-x: Theme.flip;
+                        width: parent.width;
+                        height: parent.height;
+                        source: s;
+                        image-fit: cover;
+                        opacity: i == root.at ? 1 : 0;
+                        animate opacity { duration: root.fade; easing: ease; }
+                    }
+                }
+                Rectangle { background: @linear-gradient(90deg, #000000c8 0%, #00000000 60%); }
+                Rectangle { background: @linear-gradient(0deg, #000000a8 0%, #00000000 55%); }
+                // Switching backgrounds: drag sideways, or click near either side.
+                hero-ta := TouchArea {
+                    enabled: root.n > 1;
+                    property <length> side: min(160px, self.width * 0.15);
+                    property <int> zone: !self.has-hover ? 0 : self.mouse-x < side ? -1 : self.mouse-x > self.width - side ? 1 : 0;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                            if self.mouse-x - self.pressed-x < -50px {
+                                root.show(root.at + 1);
+                            } else if self.mouse-x - self.pressed-x > 50px {
+                                root.show(root.at - 1);
+                            } else if abs(self.mouse-x - self.pressed-x) < 8px && zone != 0 {
+                                root.show(root.at + zone);
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    x: 0;
+                    y: parent.height - 3px;
+                    width: 260px;
+                    height: 3px;
+                    background: @linear-gradient(90deg, #ff2a45 0%, #ff2a4500 100%);
+                }
+                if root.n > 1: HorizontalLayout {
+                    x: parent.width - 30px - self.preferred-width;
+                    y: parent.height - 24px - 4px;
+                    width: self.preferred-width;
+                    height: 4px;
+                    spacing: 6px;
+                    for s[i] in State.gd-slides: Rectangle {
+                        width: i == root.at ? 34px : 22px;
+                        height: 4px;
+                        background: i == root.at ? #ffffff : dta.has-hover ? #ffffff80 : #ffffff40;
+                        animate width, background { duration: 300ms; }
+                        dta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.show(i); }
+                        }
+                    }
+                }
+                CBtn {
+                    x: 30px;
+                    y: 18px;
+                    kind: 2;
+                    icon: Icons.chevron-left;
+                    text: @tr("Library");
+                    clicked => { Api.go("games", ""); }
+                }
+                // Its cover, then its logo (or name) and a few tags.
+                HorizontalLayout {
+                    x: 34px;
+                    y: parent.height - 26px - self.preferred-height;
+                    width: parent.width - 68px;
+                    height: self.preferred-height;
+                    spacing: 22px;
+                    alignment: start;
+                    if State.gd-has-cover-cut: VerticalLayout {
+                        alignment: end;
+                        FadeImage {
+                            transform-scale-x: Theme.flip;
+                            width: 132px;
+                            height: 198px;
+                            source: State.gd-cover-cut;
+                            image-fit: fill;
+                        }
+                    }
+                    tx := VerticalLayout {
+                        alignment: end;
+                        spacing: 12px;
+                        property <float> ratio: State.gd-logo.width > 0 ? State.gd-logo.height / State.gd-logo.width : 0.3;
+                        if State.gd-has-logo: HorizontalLayout {
+                            alignment: start;
+                            FadeImage {
+                                transform-scale-x: Theme.flip;
+                                width: min(380px, 124px / tx.ratio);
+                                height: self.width * tx.ratio;
+                                source: State.gd-logo;
+                                image-fit: contain;
+                            }
+                        }
+                        if !State.gd-has-logo: Text {
+                            transform-scale-x: Theme.flip;
+                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            max-width: 560px;
+                            text: State.gd.name;
+                            color: #ffffff;
+                            font-size: 40px;
+                            font-family: Theme.title-font;
+                            font-weight: Theme.rtl ? 400 : 700;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            if State.gd-year != "": CTag { icon: Icons.calendar; text: State.gd-year; }
+                            if State.gd-studio != "": CTag { icon: Icons.studio; text: State.gd-studio; }
+                            for gn in State.gd-genres: CTag { kind: 2; icon: Icons.tag; text: gn; }
+                        }
+                    }
+                }
+            }
+
+            // ---- the band: Play, the numbers, where it's owned, and the buttons
+            HorizontalLayout {
+                padding-left: 34px;
+                padding-right: 34px;
+                padding-top: 6px;
+                padding-bottom: 22px;
+                spacing: 26px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    PlayBtn {
+                        big: true;
+                        installed: State.gd.installed;
+                        running: State.gd.running;
+                        store: State.gd-store;
+                        clicked => { Api.game-play(State.gd.id); }
+                    }
+                }
+                Stat { icon: Icons.timer; label: State.gd-playtime-label; value: State.gd-playtime; }
+                Stat { icon: Icons.history; label: @tr("Last played"); value: State.gd-last; }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 38px; background: Theme.line2; } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    horizontal-stretch: 0;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+                        Icon { d: Icons.check; size: 13px; color: Theme.muted; }
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            text: @tr("You own it on");
+                            color: Theme.muted;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for o in State.gd-owned: OwnChip { o: o; }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    CBtn {
+                        square: true;
+                        kind: 3;
+                        icon: State.gd.favorite ? Icons.star : Icons.star-outline;
+                        icon-color: State.gd.favorite ? Cy.warn : Theme.text2;
+                        tip: State.gd.favorite ? @tr("In favorites") : @tr("Add to favorites");
+                        clicked => { Api.game-fav(State.gd.id); }
+                    }
+                }
+                if State.gd-dir != "": VerticalLayout {
+                    alignment: center;
+                    CBtn {
+                        square: true;
+                        kind: 3;
+                        icon: Icons.folder;
+                        tip: @tr("Open the game's folder");
+                        clicked => { Api.game-folder(State.gd.id); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    more := CBtn {
+                        square: true;
+                        kind: 3;
+                        icon: Icons.dots;
+                        clicked => { morem.show(); }
+                        morem := PopupWindow {
+                            x: parent.width - 210px + (Theme.rtl ? 210px : 0px);
+                            y: parent.height + 6px;
+                            width: 210px;
+                            MenuPanel {
+                                transform-scale-x: Theme.flip;
+                                if State.gd-findable: MenuRow { icon: Icons.search; text: @tr("Find it online"); clicked => { Api.game-find-open(); } }
+                                MenuRow { icon: Icons.folder-plus; text: @tr("Collections…"); clicked => { Api.game-colls-open(); } }
+                                if State.gd-can-link: MenuRow { icon: Icons.link; text: @tr("Link a copy on this PC…"); clicked => { Api.game-link-exe(State.gd.id); } }
+                                if State.gd-local != "": MenuRow { icon: Icons.trash; text: @tr("Unlink the copy on this PC"); clicked => { Api.game-unlink(State.gd-local); } }
+                                MenuLine { }
+                                MenuRow {
+                                    icon: State.gd-manual ? Icons.trash : Icons.eye-off;
+                                    text: State.gd-hidden ? @tr("Show again") : State.gd-manual ? @tr("Remove") : @tr("Hide from library");
+                                    clicked => { Api.game-hide(State.gd.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if State.gd-error != "": HorizontalLayout {
+                padding-left: 34px;
+                padding-right: 34px;
+                padding-bottom: 16px;
+                Cut {
+                    height: 40px;
+                    cut: 8px;
+                    fill: #ff2a4520;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        Icon { d: Icons.info; size: 16px; color: Cy.soft; }
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            horizontal-stretch: 1;
+                            text: State.gd-error;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // ---- about it, its keys, and the facts
+            HorizontalLayout {
+                padding-left: 34px;
+                padding-right: 34px;
+                padding-top: 6px;
+                padding-bottom: 44px;
+                spacing: 28px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 0px;
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("About the game");
+                        color: Theme.text;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    Rectangle { height: 10px; }
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: State.gd-desc != "" ? State.gd-desc : @tr("No description yet. It shows here once InputForge finds the game on Steam.");
+                        color: State.gd-desc != "" ? Theme.text2 : Theme.muted;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { height: 22px; }
+                    Cut {
+                        cut: 18px;
+                        fill: Cy.glass-box;
+                        height: keys.preferred-height;
+                        keys := HorizontalLayout {
+                            padding: 18px;
+                            spacing: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                Hex {
+                                    width: 52px;
+                                    height: 46px;
+                                    fill: #ff2a4524;
+                                    Icon { d: Icons.keyboard; size: 24px; color: Cy.accent; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: @tr("Keys for this game");
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: State.gd-has-keys ? @tr("Its keys turn on by themselves whenever you play.")
+                                        : @tr("No profile for it yet. Make one and it turns on by itself whenever you play.");
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                CBtn {
+                                    kind: State.gd-has-keys ? 0 : 1;
+                                    icon: State.gd-has-keys ? Icons.keyboard : Icons.plus;
+                                    icon-size: 17px;
+                                    text: State.gd-has-keys ? @tr("Open its keys") : @tr("Make its keys");
+                                    clicked => { Api.game-profile(State.gd.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+                Cut {
+                    width: 330px;
+                    cut: 18px;
+                    fill: Cy.glass-box;
+                    height: facts.preferred-height;
+                    facts := VerticalLayout {
+                        padding: 18px;
+                        spacing: 12px;
+                        if State.gd-developer != "": FactRow { icon: Icons.studio; label: @tr("Developer"); value: State.gd-developer; }
+                        if State.gd-year != "": FactRow { icon: Icons.calendar; label: @tr("Released"); value: State.gd-year; mono: true; }
+                        FactRow {
+                            icon: Icons.disk;
+                            label: @tr("Status");
+                            value: State.gd.installed ? @tr("Installed on this PC") : @tr("Not installed");
+                            value-color: State.gd.installed ? Cy.ok : Theme.text2;
+                        }
+                        FactRow { icon: Icons.repeat; label: @tr("Times played"); value: State.gd-plays; mono: true; }
+                        FactRow {
+                            icon: Icons.list;
+                            label: @tr("Collections");
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+                                alignment: start;
+                                for c in State.gd-colls: HorizontalLayout { alignment: start; CTag { kind: 2; text: c; } }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Cut {
+                                        cut: 8px;
+                                        height: 26px;
+                                        width: al.preferred-width;
+                                        fill: ala.has-hover ? #2c2d33 : #23242a;
+                                        al := HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 11px;
+                                            spacing: 5px;
+                                            Icon { d: Icons.plus; size: 14px; color: Theme.text2; }
+                                            Text {
+                                                transform-scale-x: Theme.flip;
+                                                text: State.gd-colls.length > 0 ? @tr("Collections…") : @tr("Add to a collection");
+                                                color: ala.has-hover ? #ffffff : Theme.text2;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        ala := TouchArea { mouse-cursor: pointer; clicked => { Api.game-colls-open(); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/// Which collections a game is in, and a new one.
+/// Which copy to play, for a game owned on more than one store: each store
+/// with how it stands, the best one suggested, and whether to ask each time.
+export component PickStoreDialog inherits Dialog {
+    title: @tr("Where to play {} from", State.pk-name);
+    panel-width: 440px;
+    close => { Api.close-modal(); }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 10px;
+        for r in State.pk-rows: Rectangle {
+            height: 56px;
+            border-radius: 10px * Theme.round;
+            background: rta.has-hover ? Theme.panel2 : Theme.bg2;
+            border-width: r.best ? 1px : 0px;
+            border-color: Theme.accent.with-alpha(0.55);
+            rta := TouchArea { mouse-cursor: pointer; clicked => { Api.game-pick(r.id); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Image { transform-scale-x: Theme.flip; width: r.logo.width * 1phx * 1.4; height: r.logo.height * 1phx * 1.4; source: r.logo; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: r.name;
+                        color: Theme.text;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: r.sub;
+                        color: r.installed ? Cy.ok : Theme.muted;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+                if r.best: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: rec.preferred-width + 16px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: Theme.accent.with-alpha(0.16);
+                        rec := Text { transform-scale-x: Theme.flip; text: @tr("Suggested"); color: Theme.accent; font-size: 11px; font-weight: 700; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Icon { d: Icons.play; size: 16px; color: rta.has-hover ? Theme.text : Theme.muted; }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-top: 6px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Toggle { on: State.pk-ask; toggled(v) => { Api.game-pick-ask(v); } } }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                text: @tr("Ask every time. When off, the suggested store opens.");
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component CollectionsDialog inherits Dialog {
+    title: @tr("Collections");
+    panel-width: 440px;
+    close => { Api.close-modal(); }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 14px;
+        if State.cd-rows.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: @tr("Make a collection to group games your way, like \"Play with friends\" or \"Finish later\".");
+            color: Theme.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for r in State.cd-rows: Rectangle {
+            height: 44px;
+            border-radius: 10px * Theme.round;
+            background: rta.has-hover ? Theme.panel2 : Theme.bg2;
+            rta := TouchArea { mouse-cursor: pointer; clicked => { Api.game-coll-toggle(r.name); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 10px;
+                spacing: 10px;
+                Icon { d: Icons.folder; size: 16px; color: r.on ? Theme.accent : Theme.muted; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    horizontal-stretch: 1;
+                    text: r.name;
+                    color: Theme.text;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Toggle { on: r.on; toggled => { Api.game-coll-toggle(r.name); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            TextBox {
+                horizontal-stretch: 1;
+                text <=> State.cd-new;
+                autofocus: true; placeholder-text: @tr("New collection");
+                accepted => { Api.game-coll-new(); }
+            }
+            Btn { kind: 1; icon: Icons.plus; text: @tr("Add"); enabled: State.cd-new != ""; clicked => { Api.game-coll-new(); } }
+        }
+    }
+}
+
+
+/// A label over a field in the emulators window.
+component FieldLabel inherits Rectangle {
+    in property <string> text;
+    height: t.preferred-height;
+    t := Text {
+        width: parent.width;
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        text: root.text;
+        color: Theme.muted;
+        font-size: 12px;
+        font-weight: 600;
+    }
+}
+
+/// Console games: the folders of games, each with its console and emulator.
+export component EmulatorsDialog inherits Dialog {
+    title: State.em-edit ? @tr("Add a folder of games") : @tr("Emulators");
+    panel-width: 560px;
+    close => { Api.close-modal(); }
+    if !State.em-edit: VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 14px;
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: @tr("Play console games on your PC. Add a folder of games and choose the emulator that plays them: they show up in your library with covers, and start full screen.");
+            color: Theme.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for f[i] in State.em-folders: Rectangle {
+            height: 58px;
+            border-radius: 10px * Theme.round;
+            background: Theme.bg2;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 8px;
+                spacing: 12px;
+                Icon { d: Icons.folder; size: 18px; color: Theme.accent; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: f.title;
+                        color: Theme.text;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: f.sub;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Btn { kind: 3; icon: Icons.trash; clicked => { Api.emu-remove(i); } }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            FieldLabel { text: @tr("Emulators on this PC"); }
+            if State.em-looking: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: @tr("Looking for emulators…");
+                color: Theme.muted;
+                font-size: 13px;
+            }
+            if !State.em-looking && State.em-found.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: @tr("None found yet. Install one, like RetroArch (it plays many consoles), or choose its file when you add a folder.");
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if !State.em-looking && State.em-found.length > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: State.em-found[0];
+                color: Theme.text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Btn { kind: 1; icon: Icons.folder-plus; text: @tr("Add a folder of games"); clicked => { Api.emu-add(); } }
+        }
+    }
+    if State.em-edit: VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: @tr("Folder"); }
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 36px;
+                    border-radius: 10px * Theme.round;
+                    background: Theme.bg2;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Icon { d: Icons.folder; size: 16px; color: Theme.muted; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            horizontal-stretch: 1;
+                            text: State.ed-dir;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+                Btn { text: @tr("Change…"); clicked => { Api.emu-add(); } }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: @tr("Console"); }
+            ComboBox { transform-scale-x: Theme.flip;
+                model: State.ed-platforms;
+                current-index: State.ed-platform;
+                selected => { Api.emu-platform(self.current-index); }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: @tr("Emulator"); }
+            HorizontalLayout {
+                spacing: 10px;
+                if State.ed-emus.length > 0: ComboBox { transform-scale-x: Theme.flip;
+                    horizontal-stretch: 1;
+                    model: State.ed-emus;
+                    current-index: State.ed-emu;
+                    selected => { Api.emu-emulator(self.current-index); }
+                }
+                if State.ed-emus.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    horizontal-stretch: 1;
+                    text: State.em-looking ? @tr("Looking for emulators…") : State.ed-hint;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Btn { icon: Icons.search; text: @tr("Choose its file…"); clicked => { Api.emu-exe(); } }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: @tr("How it starts (for experts)"); }
+            TextBox {
+                autofocus: true; text <=> State.ed-args;
+                font-size: 12px;
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                text: State.ed-count;
+                color: Theme.text;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Btn { text: @tr("Back"); clicked => { Api.emu-back(); } }
+            Btn { kind: 1; icon: Icons.check; text: @tr("Save"); enabled: State.ed-ok; clicked => { Api.emu-save(); } }
+        }
+    }
+}
+
+
+// ================================================================ adding a game
+
+/// A picture to choose (a cover, a background): a frame that lights up, with
+/// cut corners, and a hexagon tick when chosen.
+component PicOpt inherits Rectangle {
+    in property <image> img;
+    in property <bool> on;
+    callback clicked;
+    property <color> frame: root.on ? Cy.accent : ta.has-hover ? #8b2131 : #2a2b2f;
+    Rectangle { background: root.frame; }
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        clip: true;
+        background: #111111;
+        Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: root.img;
+            image-fit: cover;
+        }
+    }
+    CutCorners { cut: 10px; band: 3px; band-color: root.frame; outside: Cy.dialog; }
+    if root.on: Hex {
+        x: parent.width - 32px;
+        y: 6px;
+        width: 26px;
+        height: 24px;
+        fill: Cy.accent;
+        Icon { d: Icons.check; size: 16px; color: #ffffff; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// "From a file…": a picture of the user's own.
+component OwnPicOpt inherits Cut {
+    callback clicked;
+    cut: 10px;
+    fill: ta.has-hover ? #ff2a4512 : #0a0a0b;
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout { alignment: center; Icon { d: Icons.folder-plus; size: 22px; color: ta.has-hover ? #ffffff : Theme.text2; } }
+        Text { transform-scale-x: Theme.flip; text: @tr("From a file…"); color: Theme.text2; font-size: 12px; horizontal-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// How the game's page will look: the background, the cover and the logo.
+component PagePreview inherits Rectangle {
+    in property <length> cover-w: 64px;
+    in property <length> logo-x: 92px;
+    in property <length> logo-h: 52px;
+    Rectangle { background: #151821; }
+    if State.ag-has-hero: Image {
+        transform-scale-x: Theme.flip;
+        width: parent.width;
+        height: parent.height;
+        source: State.ag-hero;
+        image-fit: cover;
+    }
+    Rectangle { background: @linear-gradient(0deg, #000000dd 0%, #00000000 60%); }
+    Rectangle { background: @linear-gradient(90deg, #00000099 0%, #00000000 60%); }
+    if State.ag-has-cover: Rectangle {
+        x: 14px;
+        y: parent.height - 14px - self.height;
+        width: root.cover-w;
+        height: root.cover-w * 1.5;
+        border-radius: 4px;
+        clip: true;
+        background: #000000;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #000000b0;
+        Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: State.ag-cover;
+            image-fit: cover;
+        }
+        Rectangle { border-radius: 4px; border-width: 2px; border-color: #ffffff30; }
+    }
+    property <float> ratio: State.ag-logo.width > 0 ? State.ag-logo.height / State.ag-logo.width : 0.3;
+    property <length> room: self.width - root.logo-x - 14px;
+    if State.ag-has-logo && State.ag-logo-on: Image {
+        transform-scale-x: Theme.flip;
+        x: root.logo-x;
+        width: min(root.room, root.logo-h / root.ratio);
+        height: self.width * root.ratio;
+        y: parent.height - 16px - self.height;
+        source: State.ag-logo;
+        image-fit: contain;
+    }
+    if !(State.ag-has-logo && State.ag-logo-on): Text {
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        x: root.logo-x;
+        width: root.room;
+        y: parent.height - 16px - self.height;
+        text: State.ag-name;
+        color: #ffffff;
+        font-size: 20px;
+        font-family: Theme.title-font;
+        font-weight: Theme.rtl ? 400 : 700;
+        wrap: word-wrap;
+    }
+    CutCorners { cut: 18px; outside: Cy.dialog; }
+}
+
+/// The game picked, above the next steps, with a way back to the search.
+component PickedRow inherits HorizontalLayout {
+    spacing: 12px;
+    height: 60px;
+    Rectangle {
+        width: 40px;
+        height: 60px;
+        background: #111111;
+        if State.ag-has-cover: Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: State.ag-cover;
+            image-fit: cover;
+        }
+        CutCorners { cut: 6px; outside: Cy.dialog; }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: State.ag-name;
+            color: Theme.text;
+            font-size: 16px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        if State.ag-meta != "": Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: State.ag-meta;
+            color: Theme.muted;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Text {
+            transform-scale-x: Theme.flip;
+            text: @tr("Change game");
+            color: cta.has-hover ? Cy.soft : Cy.accent;
+            font-size: 13px;
+            font-weight: 700;
+            cta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-restart(); } }
+        }
+    }
+}
+
+/// A radio dot: lit when chosen.
+component Radio inherits Rectangle {
+    in property <bool> on;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: root.on ? Cy.accent : #4a4b52;
+    if root.on: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Cy.accent; }
+}
+
+/// Adding a game (as GOG Galaxy and Playnite do): find it online, say where
+/// you own it, choose its pictures, then a last look before it's added.
+/// For a game already there ("Find it online") or one started from its
+/// file, the where step is skipped.
+export component AddGameDialog inherits Rectangle {
+    property <bool> short: State.ag-edit || State.ag-file != "";
+    property <bool> shown;
+    property <int> k: 0;
+    property <int> tab: 0;
+    property <int> hits: State.ag-hits.length;
+    property <int> step: State.ag-step;
+    property <[string]> names: root.short ? [@tr("Find it"), @tr("Pictures"), @tr("Last look")]
+        : [@tr("Find it"), @tr("Where you own it"), @tr("Pictures"), @tr("Last look")];
+    property <int> at: root.short ? max(0, State.ag-step - 1) : State.ag-step;
+    changed hits => { root.k = 0; }
+    changed step => { root.tab = 0; }
+    Timer { interval: 30ms; running: !root.shown; triggered => { root.shown = true; } }
+    background: shown ? #000000b0 : #00000000;
+    animate background { duration: 200ms; easing: ease-out; }
+    TouchArea { clicked => { Api.close-modal(); } }
+    panel := Cut {
+        width: min(900px, root.width - 60px);
+        height: min(body.preferred-height, root.height - 40px);
+        cut: 18px;
+        fill: Cy.dialog;
+        opacity: root.shown ? 1 : 0;
+        transform-scale-x: root.shown ? 1 : 0.96;
+        transform-scale-y: root.shown ? 1 : 0.96;
+        animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+        TouchArea { }
+        // A tech line along the top.
+        Rectangle { x: 22px; y: 0; width: 80px; height: 3px; background: Cy.accent; }
+        body := VerticalLayout {
+            // ---- the title
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 18px;
+                spacing: 10px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    horizontal-stretch: 1;
+                    text: State.ag-edit ? @tr("Find the game online") : @tr("Add a game");
+                    color: #ffffff;
+                    font-size: Theme.rtl ? 25px : 23px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
+                    vertical-alignment: center;
+                }
+                CBtn { square: true; icon: Icons.close; clicked => { Api.close-modal(); } }
+            }
+            // ---- the steps
+            Rectangle {
+                height: 57px;
+                HorizontalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    spacing: 10px;
+                    for n[i] in root.names: HorizontalLayout {
+                        horizontal-stretch: i == 0 ? 0 : 1;
+                        spacing: 10px;
+                        if i > 0: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Rectangle {
+                                height: 2px;
+                                background: i <= root.at ? Cy.accent : Theme.line2;
+                                animate background { duration: 200ms; }
+                            }
+                        }
+                        HorizontalLayout {
+                            horizontal-stretch: 0;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                Hex {
+                                    width: 28px;
+                                    height: 25px;
+                                    fill: i == root.at ? Cy.accent : i < root.at ? #ff2a4530 : Theme.panel3;
+                                    if i < root.at: Icon { d: Icons.check; size: 14px; color: Cy.accent; }
+                                    if i >= root.at: Text {
+                                        text: i + 1;
+                                        color: i == root.at ? #ffffff : Theme.text2;
+                                        font-size: 12px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Text {
+                                transform-scale-x: Theme.flip;
+                                text: n;
+                                color: i == root.at ? #ffffff : i < root.at ? Theme.text2 : Theme.muted;
+                                font-size: 13px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line2; }
+            }
+
+            // ---- the step itself
+            Rectangle {
+                height: 476px;
+                clip: true;
+                // 0: search, suggestions while typing
+                if State.ag-step == 0: VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 20px;
+                    spacing: 0px;
+                    alignment: start;
+                    q := CField {
+                        height: 52px;
+                        cut: 10px;
+                        pad: 16px;
+                        icon: Icons.search;
+                        icon-size: 22px;
+                        font: 17px;
+                        placeholder: @tr("Type the game's name…");
+                        text <=> State.ag-query;
+                        // Results come while typing, as in a store's search.
+                        edited => { Api.ag-typed(); }
+                        accepted => {
+                            if State.ag-hits.length > 0 {
+                                if State.ag-hits[root.k].owned && !State.ag-edit { Api.ag-open(State.ag-hits[root.k].owned-id); } else { Api.ag-pick(root.k); }
+                            } else {
+                                Api.ag-search();
+                            }
+                        }
+                        key(e) => {
+                            if e.text == Key.DownArrow { root.k = min(State.ag-hits.length - 1, root.k + 1); return accept; }
+                            if e.text == Key.UpArrow { root.k = max(0, root.k - 1); return accept; }
+                            return reject;
+                        }
+                        init => { self.grab(); }
+                        if State.ag-busy: VerticalLayout { alignment: center; Spinner { } }
+                    }
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        height: 40px;
+                        vertical-alignment: center;
+                        text: State.ag-file != "" ? @tr("From {}: pick the game so its pictures and details come with it.", State.ag-file)
+                            : @tr("Suggestions show as you type. Pick your game and its pictures and details come with it.");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                    // While searching with nothing yet: grey rows.
+                    if State.ag-busy && State.ag-hits.length == 0: VerticalLayout {
+                        spacing: 4px;
+                        property <float> beat: 0.55 + 0.45 * Math.sin(animation-tick() / 3ms * 1deg);
+                        for x in 4: Cut { height: 80px; cut: 10px; fill: #1f2023; opacity: parent.beat; }
+                    }
+                    if State.ag-hits.length > 0: Flickable {
+                        height: 364px;
+                        content-height: res.preferred-height;
+                        res := VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        for h[i] in State.ag-hits: Cut {
+                            property <bool> lit: i == root.k || hta.has-hover;
+                            height: 80px;
+                            cut: 8px;
+                            fill: lit ? #1f2025 : Cy.dialog;
+                            mark: lit ? 2 : 0;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                padding-top: 7px;
+                                padding-bottom: 7px;
+                                spacing: 14px;
+                                Rectangle {
+                                    width: 44px;
+                                    height: 66px;
+                                    background: #111111;
+                                    if h.has-cover: Image {
+                                        transform-scale-x: Theme.flip;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: h.cover;
+                                        image-fit: cover;
+                                    }
+                                    CutCorners { cut: 6px; outside: lit ? #1f2025 : Cy.dialog; }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    // Its name, with what was typed lit (in the name's own direction).
+                                    Rectangle {
+                                        height: 20px;
+                                        HorizontalLayout {
+                                            transform-scale-x: Theme.flip;
+                                            alignment: Theme.rtl ? end : start;
+                                            spacing: 0px;
+                                            if h.pre != "": Text { text: h.pre; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            if h.mid != "": Text { text: h.mid; color: Cy.accent; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            if h.post != "": Text { text: h.post; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                                        }
+                                    }
+                                    if h.meta != "": Text {
+                                        transform-scale-x: Theme.flip;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        text: h.meta;
+                                        color: Theme.muted;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                                if h.owned: VerticalLayout { alignment: center; horizontal-stretch: 0; CTag { kind: 1; icon: Icons.check; text: @tr("In your library"); } }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    horizontal-stretch: 0;
+                                    Text {
+                                        transform-scale-x: Theme.flip;
+                                        text: h.owned && !State.ag-edit ? @tr("Open") : @tr("Pick");
+                                        color: lit ? Cy.accent : Theme.muted;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Icon { d: Icons.chevron-right; size: 16px; color: lit ? Cy.accent : Theme.muted; }
+                                }
+                            }
+                            hta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if h.owned && !State.ag-edit { Api.ag-open(h.owned-id); } else { Api.ag-pick(i); }
+                                }
+                            }
+                        }
+                    }
+                    }
+                    if !State.ag-busy && State.ag-hits.length == 0: VerticalLayout {
+                        height: 250px;
+                        alignment: center;
+                        spacing: 10px;
+                        HorizontalLayout { alignment: center; Icon { d: Icons.search; size: 34px; color: Theme.muted; } }
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            text: State.ag-note != "" ? State.ag-note
+                                : State.ag-query.character-count >= 2 ? @tr("No game by that name. Try a shorter one, or how the store writes it.")
+                                : @tr("Start typing the game's name");
+                            color: Theme.muted;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    // No store: start from the game's file (its pictures are still found).
+                    if !State.ag-edit && State.ag-file == "" && !State.ag-busy && State.ag-hits.length == 0: Cut {
+                        height: 72px;
+                        cut: 8px;
+                        fill: fta.has-hover ? #ff2a4512 : Cy.field;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 14px;
+                            VerticalLayout {
+                                alignment: center;
+                                Hex { width: 44px; height: 40px; fill: Theme.panel3; Icon { d: Icons.folder; size: 20px; color: Theme.text2; } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: @tr("Start from the game's file");
+                                    color: #ffffff;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: @tr("On this PC without a store? Choose its .exe and its pictures are found by its name.");
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        fta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-file-only(); } }
+                    }
+                }
+
+                // 1: where you own it
+                if State.ag-step == 1: VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 20px;
+                    spacing: 0px;
+                    alignment: start;
+                    PickedRow { }
+                    Rectangle { height: 16px; }
+                    Rectangle {
+                        property <int> cols: 3;
+                        property <length> gap: 10px;
+                        property <length> tw: (self.width - gap * (cols - 1)) / cols;
+                        property <int> n: State.ag-stores.length - 1;
+                        property <int> rows: Math.ceil(n / cols);
+                        height: rows * 62px + (rows - 1) * gap;
+                        for st[i] in State.ag-stores: Cut {
+                            property <bool> on: State.ag-store-on == i;
+                            visible: !st.exe;
+                            x: Math.mod(i, parent.cols) * (parent.tw + parent.gap);
+                            y: Math.floor(i / parent.cols) * (62px + parent.gap);
+                            width: parent.tw;
+                            height: 62px;
+                            cut: 10px;
+                            fill: on ? #ff2a451c : sta.has-hover ? #1d1e23 : Cy.field;
+                            mark: on ? 2 : 0;
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 12px;
+                                VerticalLayout { alignment: center; StoreMark { width: 38px; height: 34px; letter: st.letter; tint: st.tint; } }
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    horizontal-stretch: 1;
+                                    text: st.name;
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                if st.note != "": VerticalLayout { alignment: center; CTag { kind: 1; text: st.note; } }
+                                VerticalLayout { alignment: center; Radio { on: on; } }
+                            }
+                            sta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-store(i); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line2; } }
+                        Text { transform-scale-x: Theme.flip; text: @tr("or"); color: Theme.muted; font-size: 12px; }
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line2; } }
+                    }
+                    Cut {
+                        property <bool> on: State.ag-store-on == State.ag-stores.length - 1;
+                        height: 66px;
+                        cut: 10px;
+                        fill: on ? #ff2a451c : xta.has-hover ? #1d1e23 : Cy.field;
+                        mark: on ? 2 : 0;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            VerticalLayout { alignment: center; Hex { width: 38px; height: 34px; fill: Theme.panel3; Icon { d: Icons.folder; size: 18px; color: Theme.text2; } } }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: @tr("On this PC, without a store");
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: State.ag-exe-name != "" ? State.ag-exe-name : @tr("Choose the game's .exe file");
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+                            }
+                            VerticalLayout { alignment: center; Radio { on: on; } }
+                        }
+                        xta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-store(State.ag-stores.length - 1); } }
+                    }
+                }
+
+                // 2: pictures, with how the page will look beside them
+                if State.ag-step == 2: VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 20px;
+                    spacing: 0px;
+                    alignment: start;
+                    PickedRow { }
+                    Rectangle { height: 16px; }
+                    if State.ag-pics-busy: Rectangle {
+                        height: 300px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 12px;
+                            HorizontalLayout { alignment: center; Spinner { } }
+                            Text { transform-scale-x: Theme.flip; text: @tr("Getting its pictures…"); color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+                        }
+                    }
+                    if !State.ag-pics-busy: HorizontalLayout {
+                        spacing: 22px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 14px;
+                            alignment: start;
+                            HorizontalLayout {
+                                alignment: start;
+                                Cut {
+                                    cut: 10px;
+                                    fill: Cy.field;
+                                    height: 36px;
+                                    width: tl.preferred-width;
+                                    tl := HorizontalLayout {
+                                        padding: 3px;
+                                        spacing: 2px;
+                                        for t[i] in [@tr("Cover"), @tr("Background"), @tr("Logo")]: Cut {
+                                            property <bool> on: root.tab == i;
+                                            cut: 5px;
+                                            height: 30px;
+                                            width: tt.preferred-width + 26px;
+                                            fill: on ? #2a2b31 : transparent;
+                                            mark: on ? 1 : 0;
+                                            tt := Text {
+                                                transform-scale-x: Theme.flip;
+                                                text: t;
+                                                color: on || tta.has-hover ? #ffffff : Theme.text2;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+                                            tta := TouchArea { mouse-cursor: pointer; clicked => { root.tab = i; } }
+                                        }
+                                    }
+                                }
+                            }
+                            Flickable {
+                                height: 290px;
+                                content-height: opts.preferred-height;
+                                opts := VerticalLayout {
+                                    alignment: start;
+                                    // Covers: four across.
+                                    if root.tab == 0: Rectangle {
+                                        property <int> cols: 4;
+                                        property <length> gap: 10px;
+                                        property <length> tw: (self.width - gap * (cols - 1)) / cols;
+                                        property <length> th: self.tw * 1.5;
+                                        property <int> n: State.ag-covers.length + 1;
+                                        property <int> rows: Math.ceil(n / cols);
+                                        height: rows * th + (rows - 1) * gap;
+                                        for c[i] in State.ag-covers: PicOpt {
+                                            x: Math.mod(i, parent.cols) * (parent.tw + parent.gap);
+                                            y: Math.floor(i / parent.cols) * (parent.th + parent.gap);
+                                            width: parent.tw;
+                                            height: parent.th;
+                                            img: c.img;
+                                            on: c.on;
+                                            clicked => { Api.ag-cover(i); }
+                                        }
+                                        OwnPicOpt {
+                                            x: Math.mod(State.ag-covers.length, parent.cols) * (parent.tw + parent.gap);
+                                            y: Math.floor(State.ag-covers.length / parent.cols) * (parent.th + parent.gap);
+                                            width: parent.tw;
+                                            height: parent.th;
+                                            clicked => { Api.ag-own-picture(0); }
+                                        }
+                                    }
+                                    // Backgrounds: two across.
+                                    if root.tab == 1: Rectangle {
+                                        property <int> cols: 2;
+                                        property <length> gap: 10px;
+                                        property <length> tw: (self.width - gap * (cols - 1)) / cols;
+                                        property <length> th: self.tw * 9 / 16;
+                                        property <int> n: State.ag-heroes.length + 1;
+                                        property <int> rows: Math.ceil(n / cols);
+                                        height: rows * th + (rows - 1) * gap;
+                                        for h[i] in State.ag-heroes: PicOpt {
+                                            x: Math.mod(i, parent.cols) * (parent.tw + parent.gap);
+                                            y: Math.floor(i / parent.cols) * (parent.th + parent.gap);
+                                            width: parent.tw;
+                                            height: parent.th;
+                                            img: h.img;
+                                            on: h.on;
+                                            clicked => { Api.ag-hero(i); }
+                                        }
+                                        OwnPicOpt {
+                                            x: Math.mod(State.ag-heroes.length, parent.cols) * (parent.tw + parent.gap);
+                                            y: Math.floor(State.ag-heroes.length / parent.cols) * (parent.th + parent.gap);
+                                            width: parent.tw;
+                                            height: parent.th;
+                                            clicked => { Api.ag-own-picture(1); }
+                                        }
+                                    }
+                                    // The logo, or the name written out.
+                                    if root.tab == 2: HorizontalLayout {
+                                        spacing: 10px;
+                                        if State.ag-has-logo: Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 96px;
+                                            property <color> frame: State.ag-logo-on ? Cy.accent : lta.has-hover ? #8b2131 : #2a2b2f;
+                                            Rectangle { background: parent.frame; }
+                                            Rectangle {
+                                                x: 2px;
+                                                y: 2px;
+                                                width: parent.width - 4px;
+                                                height: parent.height - 4px;
+                                                background: #1b2230;
+                                                Image {
+                                                    transform-scale-x: Theme.flip;
+                                                    width: parent.width * 0.8;
+                                                    height: parent.height * 0.7;
+                                                    source: State.ag-logo;
+                                                    image-fit: contain;
+                                                }
+                                            }
+                                            CutCorners { cut: 10px; band: 3px; band-color: parent.frame; outside: Cy.dialog; }
+                                            if State.ag-logo-on: Hex {
+                                                x: parent.width - 32px;
+                                                y: 6px;
+                                                width: 26px;
+                                                height: 24px;
+                                                fill: Cy.accent;
+                                                Icon { d: Icons.check; size: 16px; color: #ffffff; }
+                                            }
+                                            lta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-logo(true); } }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 96px;
+                                            property <bool> on: !State.ag-logo-on || !State.ag-has-logo;
+                                            property <color> frame: on ? Cy.accent : nta.has-hover ? #8b2131 : #2a2b2f;
+                                            Rectangle { background: parent.frame; }
+                                            Rectangle {
+                                                x: 2px;
+                                                y: 2px;
+                                                width: parent.width - 4px;
+                                                height: parent.height - 4px;
+                                                background: #0a0a0b;
+                                                Text {
+                                                    transform-scale-x: Theme.flip;
+                                                    width: parent.width - 20px;
+                                                    text: State.ag-name;
+                                                    color: #ffffff;
+                                                    font-size: 20px;
+                                                    font-family: Theme.title-font;
+                                                    font-weight: Theme.rtl ? 400 : 700;
+                                                    horizontal-alignment: center;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                            CutCorners { cut: 10px; band: 3px; band-color: parent.frame; outside: Cy.dialog; }
+                                            if on: Hex {
+                                                x: parent.width - 32px;
+                                                y: 6px;
+                                                width: 26px;
+                                                height: 24px;
+                                                fill: Cy.accent;
+                                                Icon { d: Icons.check; size: 16px; color: #ffffff; }
+                                            }
+                                            nta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-logo(false); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            width: 300px;
+                            spacing: 10px;
+                            alignment: start;
+                            PagePreview { height: 188px; }
+                            Text {
+                                transform-scale-x: Theme.flip;
+                                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                text: @tr("This is how the game's page will look. You can change the pictures later with \"Find it online\".");
+                                color: Theme.muted;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // 3: a last look
+                if State.ag-step == 3: VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 20px;
+                    spacing: 18px;
+                    alignment: start;
+                    PagePreview { height: 210px; cover-w: 96px; logo-x: 126px; logo-h: 70px; }
+                    HorizontalLayout {
+                        spacing: 20px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+                            Text {
+                                transform-scale-x: Theme.flip;
+                                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                text: @tr("Name in your library");
+                                color: Theme.muted;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+                            CField {
+                                height: 44px;
+                                cut: 10px;
+                                pad: 14px;
+                                font: 15px;
+                                fill: self.focused ? Cy.field-focus : #0a0a0b;
+                                text <=> State.ag-name;
+                            }
+                            if State.ag-desc != "": Text {
+                                transform-scale-x: Theme.flip;
+                                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                height: min(self.preferred-height, 66px);
+                                text: State.ag-desc;
+                                color: Theme.text2;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                                overflow: elide;
+                            }
+                        }
+                        Cut {
+                            width: 300px;
+                            height: rf.preferred-height;
+                            cut: 18px;
+                            fill: #0a0a0b;
+                            rf := VerticalLayout {
+                                padding: 18px;
+                                spacing: 12px;
+                                FactRow { label: @tr("From"); value: State.ag-from; }
+                                if State.ag-developer != "": FactRow { label: @tr("Developer"); value: State.ag-developer; }
+                                if State.ag-year != "": FactRow { label: @tr("Released"); value: State.ag-year; mono: true; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- the buttons, on a darker strip
+            Rectangle {
+                height: 66px;
+                background: #17181b;
+                Rectangle { y: 0; height: 1px; background: Theme.line2; }
+                HorizontalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    if State.ag-step > 0: CBtn { icon: Icons.chevron-left; text: @tr("Back"); enabled: !State.ag-adding; clicked => { Api.ag-back(); } }
+                    if State.ag-step == 0 && State.ag-file != "": CBtn { text: @tr("Add without pictures"); clicked => { Api.ag-file-plain(); } }
+                    if State.ag-step == 0 && State.ag-file == "" && !State.ag-edit && (State.ag-hits.length > 0 || State.ag-busy): CBtn {
+                        icon: Icons.folder;
+                        icon-size: 17px;
+                        text: @tr("Start from the game's file");
+                        clicked => { Api.ag-file-only(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if State.ag-step == 0: CBtn { text: @tr("Not now"); clicked => { Api.close-modal(); } }
+                    if State.ag-step == 1 || State.ag-step == 2: CBtn {
+                        kind: 1;
+                        text: @tr("Next");
+                        after: Icons.chevron-right;
+                        enabled: State.ag-step == 1 ? State.ag-store-on >= 0 : !State.ag-pics-busy;
+                        clicked => { Api.ag-next(); }
+                    }
+                    if State.ag-step == 3: CBtn {
+                        kind: 1;
+                        icon: Icons.check;
+                        text: State.ag-adding ? @tr("Adding…") : State.ag-edit ? @tr("Save") : @tr("Add to library");
+                        enabled: !State.ag-adding && State.ag-name != "";
+                        clicked => { Api.ag-add(); }
+                    }
+                }
+            }
+        }
+    }
+}

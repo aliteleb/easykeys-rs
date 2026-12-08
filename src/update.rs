@@ -45,9 +45,19 @@ pub fn get_with(url: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>
     fetch(url, None, progress)
 }
 
+/// POST over HTTPS with headers of its own ("Name: value", one a line) and a
+/// body; the answer's body when it's 200 (for the game database's search).
+pub fn post(url: &str, headers: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+    request("POST", url, headers, body, None, &mut |_, _| {})
+}
+
 /// GET, of the bytes `from..=to` only when `range` is given (the answer must
 /// then be 206, a part).
 fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+    request("GET", url, "Accept: application/vnd.github+json, application/octet-stream\r\n", &[], range, progress)
+}
+
+fn request(verb: &str, url: &str, extra: &str, send: &[u8], range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
     let fail = |what: &str| crate::trf!("{} failed ({})", crate::i18n::tr(what), windows::core::Error::from_thread().message());
     let w = wide(url);
     let mut host = vec![0u16; 256];
@@ -72,17 +82,21 @@ fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64
         if conn.0.is_null() {
             return Err(fail(crate::i18n::mark("Connecting")));
         }
-        let verb = wide("GET");
+        let verb = wide(verb);
         let req = Handle(WinHttpOpenRequest(conn.0, PCWSTR(verb.as_ptr()), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE));
         if req.0.is_null() {
             return Err(fail(crate::i18n::mark("Connecting")));
         }
-        let mut headers = String::from("Accept: application/vnd.github+json, application/octet-stream\r\n");
+        let mut headers = extra.to_string();
+        if !headers.is_empty() && !headers.ends_with("\r\n") {
+            headers.push_str("\r\n");
+        }
         if let Some((from, to)) = range {
             headers.push_str(&format!("Range: bytes={from}-{to}\r\n"));
         }
         let headers: Vec<u16> = headers.encode_utf16().collect();
-        WinHttpSendRequest(req.0, Some(&headers), None, 0, 0, 0).map_err(|_| fail(crate::i18n::mark("Connecting")))?;
+        let (data, n) = if send.is_empty() { (None, 0) } else { (Some(send.as_ptr() as *const std::ffi::c_void), send.len() as u32) };
+        WinHttpSendRequest(req.0, Some(&headers), data, n, n, 0).map_err(|_| fail(crate::i18n::mark("Connecting")))?;
         WinHttpReceiveResponse(req.0, std::ptr::null_mut()).map_err(|_| fail(crate::i18n::mark("Waiting for the answer")))?;
         let mut status = 0u32;
         let mut len = 4u32;
@@ -108,7 +122,7 @@ fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64
         }
         let want = if range.is_some() { 206 } else { 200 };
         if status != want {
-            return Err(crate::trf!("GitHub answered {}", status));
+            return Err(crate::trf!("The server answered {}", status));
         }
         Ok(body)
     }

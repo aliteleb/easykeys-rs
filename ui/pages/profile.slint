@@ -1,8 +1,8 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, SectionTitle, AppIcon, Tag, Keys, KeyCap, Swatches, Field, Dialog, Seg, Chip, Words, FlowArrow } from "../widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, SectionTitle, AppIcon, Tag, Keys, KeyCap, Swatches, Field, Dialog, Seg, Chip, Words, FlowArrow, TextBox } from "../widgets.slint";
 import { State, Api, BindingRow, ButtonRow, PickItem } from "../state.slint";
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export component Target inherits HorizontalLayout {
     in property <BindingRow> b;
@@ -238,6 +238,16 @@ component ButtonLine inherits Rise {
             State.drag-btn = "";
         }
     }
+    // A learned button shows rename and delete while the pointer is on it.
+    property <bool> edit-hot;
+    property <bool> del-hot;
+    property <bool> tools: r.hw && State.hw-renaming != r.key && (bta.has-hover || edit-hot || del-hot);
+    changed tools => {
+        if (!self.tools) {
+            self.edit-hot = false;
+            self.del-hot = false;
+        }
+    }
     border-width: State.drag-btn == r.key ? 1.5px : 0px;
     border-color: Theme.accent;
     background: r.down || State.drag-btn == r.key ? Theme.accent.with-alpha(0.22) : bta.has-hover ? #ffffff0a : #ffffff00;
@@ -292,8 +302,28 @@ component ButtonLine inherits Rise {
             size: 15px;
             color: r.hw ? Theme.teal : Theme.violet;
         }
-        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 120px; overflow: elide; }
-        Text { transform-scale-x: Theme.flip;
+        if State.hw-renaming != r.key || !r.hw: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: r.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 120px; overflow: elide; }
+        // Renaming a learned button, in place.
+        if r.hw && State.hw-renaming == r.key: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            TextBox {
+                height: 28px;
+                text: r.key;
+                init => {
+                    self.grab();
+                    self.select-all();
+                }
+                accepted(t) => { Api.hw-rename(r.key, t); }
+                changed has-focus => {
+                    if (!self.has-focus && State.hw-renaming == r.key) {
+                        Api.hw-rename(r.key, self.text);
+                    }
+                }
+            }
+        }
+        if State.hw-renaming != r.key || !r.hw: Text { transform-scale-x: Theme.flip;
+            visible: !root.tools;
             text: r.bound ? r.target : @tr("Click to bind");
             color: r.bound ? Theme.text2 : Theme.muted;
             font-size: 12px;
@@ -301,6 +331,11 @@ component ButtonLine inherits Rise {
             horizontal-stretch: 1;
             horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
             overflow: elide;
+        }
+        if root.tools: HorizontalLayout {
+            spacing: 4px;
+            VerticalLayout { alignment: center; Btn { kind: 3; small: true; icon: Icons.edit; changed hovered => { root.edit-hot = self.hovered; } clicked => { State.hw-renaming = r.key; } } }
+            VerticalLayout { alignment: center; Btn { kind: 2; small: true; icon: Icons.trash; changed hovered => { root.del-hot = self.hovered; } clicked => { Api.hw-remove(r.key); } } }
         }
     }
 }
@@ -397,11 +432,11 @@ component CmdColumn inherits Card {
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Ready commands"); color: #ffffff; font-weight: 700; }
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Drag one onto a mouse button, or click it"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
         }
-        LineEdit { transform-scale-x: Theme.flip;
+        TextBox {
             height: 32px;
             changed has-focus => { State.typing = self.has-focus; }
             text <=> State.pe-cmd-query;
-            placeholder-text: @tr("Search commands");
+            icon: Icons.search; placeholder-text: @tr("Search commands");
             edited(t) => { Api.pe-cmd-search(t); }
         }
         ScrollView {
@@ -502,12 +537,12 @@ export component ProfilePage inherits Page {
                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("BINDINGS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
                 Tag { text: State.pe-query != "" ? @tr("{} / {}", State.pe-bindings.length, State.pe-total) : State.pe-total; }
                 Rectangle { horizontal-stretch: 1; }
-                if State.pe-total > 5 || State.pe-query != "": LineEdit { transform-scale-x: Theme.flip;
+                if State.pe-total > 5 || State.pe-query != "": TextBox {
                     width: 190px;
                     height: 30px;
                     changed has-focus => { State.typing = self.has-focus; }
                     text <=> State.pe-query;
-                    placeholder-text: @tr("Search bindings");
+                    icon: Icons.search; placeholder-text: @tr("Search bindings");
                     edited(t) => { Api.pe-search(t); }
                 }
                 Btn { kind: 1; small: true; text: @tr("Add binding"); icon: Icons.plus; clicked => { Api.pe-add(); } }
@@ -576,7 +611,13 @@ export component ProfilePage inherits Page {
                 }
                 MouseArt { }
                 for r in State.pe-buttons: ButtonLine { r: r; }
-                if State.pe-hw.length > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("EXTRA BUTTONS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                // "Extra buttons", with + to learn one from the mouse.
+                HorizontalLayout {
+                    padding-top: 8px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("EXTRA BUTTONS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Btn { small: true; icon: Icons.plus; text: @tr("Add"); clicked => { Api.hw-learn-open(); } }
+                }
+                if State.pe-hw.length == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No extra buttons yet. Add a DPI or side button from your mouse."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                 for r in State.pe-hw: ButtonLine { r: r; }
             }
         }
@@ -591,12 +632,12 @@ export component DetailsDialog inherits Dialog {
         padding: 20px;
         padding-top: 8px;
         spacing: 16px;
-        Field { label: @tr("Name"); LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-name; } }
+        Field { label: @tr("Name"); TextBox { autofocus: true; text <=> State.pd-name; } }
         Field {
             label: @tr("Program");
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-path; horizontal-stretch: 1; }
+                TextBox { text <=> State.pd-path; horizontal-stretch: 1; }
                 Btn { text: @tr("Browse"); icon: Icons.folder; clicked => { Api.pd-browse(); } }
             }
         }
@@ -610,7 +651,7 @@ export component DetailsDialog inherits Dialog {
                     picked(i) => { Api.pd-detect(i); }
                 }
             }
-            if State.pd-detect == 1: LineEdit { transform-scale-x: Theme.flip; text <=> State.pd-title; placeholder-text: @tr("Exact window title"); }
+            if State.pd-detect == 1: TextBox { text <=> State.pd-title; placeholder-text: @tr("Exact window title"); }
         }
         Field { label: @tr("Color"); Swatches { current: State.pd-color; picked(c) => { Api.pd-color(c); } } }
         HorizontalLayout {
@@ -742,9 +783,9 @@ export component BindingDialog inherits Dialog {
                 current: State.bd-tab;
                 picked(i) => { Api.bd-tab(i); }
             }
-            LineEdit { transform-scale-x: Theme.flip;
+            TextBox {
                 width: 190px;
-                placeholder-text: @tr("Search");
+                autofocus: true; icon: Icons.search; placeholder-text: @tr("Search");
                 edited(t) => { Api.bd-query(t); }
             }
         }

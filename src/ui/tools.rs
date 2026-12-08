@@ -1,8 +1,21 @@
 //! The Tools page: the built-in tools (color picker, microphone) with their
 //! options and the shortcuts they're on.
 
-use super::{Api, GuideCard, Ui, truthy, with};
+use super::{Api, BindingRow, GuideCard, Ui, truthy, with};
+use slint::Model;
 use serde_json::{Value, json};
+
+/// The keys of the first shortcut for the command `name` ("Print Screen"), or "".
+pub(super) fn first_use(u: &Ui, name: &str) -> String {
+    for p in u.profiles() {
+        for c in p["Configurations"].as_array().into_iter().flatten() {
+            if c["Type"] != "KeysToKey" && c["Macro"].as_str() == Some(name) {
+                return format!("\u{200E}{}\u{200E}", super::profiles::key_labels(c).join(" + "));
+            }
+        }
+    }
+    String::new()
+}
 
 /// Where the command `name` is bound: "System: Alt + `  ·  Desktop: Forward".
 fn uses(u: &Ui, name: &str) -> String {
@@ -261,6 +274,11 @@ pub fn render_guide(u: &mut Ui) {
         _ => 2,
     });
     let active = crate::engine::engine().active_profile();
+    // The lists on the page now, by profile: they're changed in place, so
+    // drawing the page again (a letter typed in the search, an app's icon
+    // arriving) keeps the rows and chips that stay instead of making them anew.
+    let on_page: std::collections::HashMap<String, slint::ModelRc<BindingRow>> =
+        [&u.lists.guide_a, &u.lists.guide_b].iter().flat_map(|l| l.model().iter().map(|c| (c.p.name.to_string(), c.rows)).collect::<Vec<_>>()).collect();
     let mut cards = Vec::new();
     let mut total = 0;
     u.lit.clear();
@@ -293,11 +311,14 @@ pub fn render_guide(u: &mut Ui) {
         row.active = name == active;
         let count = rows.len() as i32;
         let keys: Vec<_> = rows.iter().map(|r| (super::profiles::from_keys(&confs[r.idx as usize]), super::profiles::is_double(&confs[r.idx as usize]))).collect();
-        let model = std::rc::Rc::new(slint::VecModel::from(rows));
+        let model = match on_page.get(name) {
+            Some(m) if update_rows(m, &rows) => m.clone(),
+            _ => slint::ModelRc::new(slint::VecModel::from(rows)),
+        };
         for (i, (k, d)) in keys.into_iter().enumerate() {
             u.lit.add(model.clone(), i, k, d, row.active);
         }
-        cards.push(GuideCard { p: row, count, rows: slint::ModelRc::from(model) });
+        cards.push(GuideCard { p: row, count, rows: model });
     }
     // Fill the shorter column each time.
     let (mut a, mut b, mut ha, mut hb) = (Vec::new(), Vec::new(), 0, 0);
@@ -318,4 +339,31 @@ pub fn render_guide(u: &mut Ui) {
     s.set_tool_uses_guide(uses(u, "Shortcut Guide").into());
     s.set_guide_system(u.doc["settings"]["GuideSystem"].is_null() || truthy(&u.doc["settings"]["GuideSystem"]));
     super::lit::show(u, false);
+}
+
+/// Puts `rows` in a card's list, changing only the rows that differ. A row
+/// with the same keys keeps their list (so its chips stay), and how lit it
+/// is (that's for `lit::show`). False when the list can't be changed.
+fn update_rows(m: &slint::ModelRc<BindingRow>, rows: &[BindingRow]) -> bool {
+    let Some(vm) = m.as_any().downcast_ref::<slint::VecModel<BindingRow>>() else { return false };
+    while vm.row_count() > rows.len() {
+        vm.remove(vm.row_count() - 1);
+    }
+    let have = vm.row_count();
+    for (i, r) in rows.iter().enumerate() {
+        let mut r = r.clone();
+        match vm.row_data(i) {
+            Some(old) if i < have => {
+                if old.keys.iter().eq(r.keys.iter()) {
+                    r.keys = old.keys.clone();
+                }
+                (r.held, r.done, r.focus) = (old.held, old.done, old.focus);
+                if old != r {
+                    vm.set_row_data(i, r);
+                }
+            }
+            _ => vm.push(r),
+        }
+    }
+    true
 }

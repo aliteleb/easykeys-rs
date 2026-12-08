@@ -148,6 +148,7 @@ fn read_db(path: &Path) -> Result<(Vec<Item>, Vec<(i64, String, i64)>), String> 
             w: 0,
             h: 0,
             time: date.max(pasted),
+            created: date,
             pinned: keep > 0 && parent == 0,
             app: "ditto".into(),
             hash: 0,

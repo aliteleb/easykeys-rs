@@ -625,7 +625,7 @@ pub fn render_editor(u: &mut Ui) {
     u.lists.pe_mouse_down.set(held);
     u.lists.pe_bindings.set(bindings);
     u.lit.clear();
-    let model = u.lists.pe_bindings.model();
+    let model = u.lists.pe_bindings.rc();
     for (i, (keys, double)) in shown_keys.into_iter().enumerate() {
         u.lit.add(model.clone(), i, keys, double, true);
     }

@@ -4,11 +4,20 @@
 
 mod caption;
 mod gamepad;
+mod games;
+mod emulation;
+mod addgame;
+mod big;
 mod hardware;
+mod home;
 pub(crate) mod keys;
 mod macros;
+mod monbar;
+mod storelogo;
 pub(crate) mod profiles;
+mod dragout;
 mod lit;
+mod perf;
 pub(crate) mod settings;
 mod tools;
 pub(crate) mod clips;
@@ -21,7 +30,7 @@ slint::include_modules!();
 use crate::app::app;
 use crate::engine::engine;
 use crate::events::Event as EngineEvent;
-use serde_json::{Value, json};
+use serde_json::Value;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -40,14 +49,25 @@ thread_local! {
     static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
 }
 
+/// Work on the UI thread longer than this is logged with where it came from:
+/// the UI thread only draws and answers; anything slower belongs on a worker.
+const SLOW_UI: std::time::Duration = std::time::Duration::from_millis(4);
+
 /// Runs `f` with the UI state. If it's busy (a callback re-entered), `f` runs
 /// a moment later instead.
+#[track_caller]
 pub(crate) fn with(f: impl FnOnce(&mut Ui) + 'static) {
+    let at = std::panic::Location::caller();
     let f = RefCell::new(Some(f));
     let done = UI.with(|cell| match cell.try_borrow_mut() {
         Ok(mut g) => {
             if let (Some(ui), Some(f)) = (g.as_mut(), f.borrow_mut().take()) {
+                let t = std::time::Instant::now();
                 f(ui);
+                let took = t.elapsed();
+                if took > SLOW_UI {
+                    crate::log::warn(&format!("slow on the UI thread: {:.1} ms at {}:{} (page {})", took.as_secs_f64() * 1000.0, at.file(), at.line(), ui.page));
+                }
             }
             true
         }
@@ -124,13 +144,12 @@ pub(crate) struct Lists {
     pub me_sections: List<SectionRow>,
     pub me_steps: Vec<List<StepRow>>,
     pub kp_items: List<PickItem>,
-    pub hw_devices: List<DeviceRow>,
-    pub hw_maps: List<MapRow>,
     pub set_general: List<SettingRow>,
     pub set_mic: List<SettingRow>,
     pub set_ind: List<SettingRow>,
     pub toasts: List<ToastRow>,
     pub find_rows: List<FindRow>,
+    pub games: List<GameCard>,
 }
 
 pub(crate) struct Ui {
@@ -156,6 +175,11 @@ pub(crate) struct Ui {
     pub p: profiles::State,
     pub m: macros::State,
     pub hw: hardware::State,
+    pub g: games::State,
+    pub em: emulation::State,
+    pub ag: addgame::State,
+    /// Big Picture, while it is open.
+    pub bp: Option<big::Big>,
     /// Title bar search results: (is a macro, name).
     found: Vec<(bool, String)>,
     /// A newer version found on GitHub.
@@ -173,6 +197,46 @@ pub fn shot(page: &str, arg: &str, out: &str, arabic: bool) {
 
 thread_local! {
     static SHOT: RefCell<Option<(String, String, String, bool)>> = const { RefCell::new(None) };
+    static LAST_FRAME: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// The main window just drew a frame.
+pub(crate) fn main_frame_drawn() {
+    LAST_FRAME.with(|f| f.set(Some(std::time::Instant::now())));
+}
+
+/// The main window is moving (scrolling, an animation): its frames come one
+/// after another. The other windows wait with what isn't urgent, since each
+/// of their frames would cost the main window one.
+pub(crate) fn main_busy() -> bool {
+    LAST_FRAME.with(|f| f.get()).is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(150))
+}
+
+/// Runs `f` now, or, while the main window is moving, once it has stopped
+/// (for what isn't urgent: another window's redraw, a refresh). `key` keeps
+/// one waiting copy per job, however often it's asked for meanwhile.
+pub(crate) fn when_idle(key: &'static str, f: impl Fn() + 'static) {
+    thread_local! {
+        static WAITING: RefCell<std::collections::HashSet<&'static str>> = RefCell::new(std::collections::HashSet::new());
+    }
+    if !main_busy() {
+        f();
+        return;
+    }
+    if !WAITING.with(|w| w.borrow_mut().insert(key)) {
+        return;
+    }
+    fn later(key: &'static str, f: Box<dyn Fn()>) {
+        slint::Timer::single_shot(std::time::Duration::from_millis(120), move || {
+            if main_busy() {
+                later(key, f);
+            } else {
+                WAITING.with(|w| w.borrow_mut().remove(key));
+                f();
+            }
+        });
+    }
+    later(key, Box::new(f));
 }
 
 fn take_shot() {
@@ -195,6 +259,15 @@ fn take_shot() {
         traymenu::shot(out);
         return;
     }
+    if page == "big" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        big::shot(out);
+        return;
+    }
     if page == "clips" {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         // The main window too, off screen: quitting without it ever shown hangs.
@@ -205,14 +278,43 @@ fn take_shot() {
         clips::shot(out, arabic);
         return;
     }
+    let wait = if page == "emulators" || page == "find" || page == "add-game" { 9000 } else { 1500 };
     with(move |u| {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         u.win.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
-        u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+        // INPUTFORGE_ONSCREEN: on the screen (timings as the user sees them).
+        let at = if std::env::var_os("INPUTFORGE_ONSCREEN").is_some() { 40.0 } else { -4000.0 };
+        u.win.window().set_position(slint::LogicalPosition::new(at, at));
+        // INPUTFORGE_FULL: full screen, as the app is mostly used.
+        if std::env::var_os("INPUTFORGE_FULL").is_some() {
+            u.win.window().set_maximized(true);
+        }
         let _ = u.win.show();
-        u.go(&page, &arg);
     });
-    slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
+    if out.ends_with(".txt") {
+        perf::run(page, out);
+        return;
+    }
+    with(move |u| {
+        if page == "add-game" {
+            u.go("games", "");
+            addgame::shot(u, &arg);
+        } else if page == "find" {
+            u.go("game", &arg);
+            addgame::open_edit(u, &arg);
+        } else if page == "pick" {
+            // The window asking which store to play a game from.
+            u.go("game", &arg);
+            games::pick_shot(u, &arg);
+        } else if page == "emulators" {
+            // The emulators window; with a folder (arg), setting it up.
+            u.go("games", "");
+            emulation::shot(u, &arg);
+        } else {
+            u.go(&page, &arg);
+        }
+    });
+    slint::Timer::single_shot(std::time::Duration::from_millis(wait), move || {
         with(move |u| {
             u.render();
             match u.win.window().take_snapshot() {
@@ -276,13 +378,12 @@ pub fn run(start_hidden: bool) -> ! {
         me_sections: List::new(),
         me_steps: vec![List::new(), List::new(), List::new()],
         kp_items: List::new(),
-        hw_devices: List::new(),
-        hw_maps: List::new(),
         set_general: List::new(),
         set_mic: List::new(),
         set_ind: List::new(),
         toasts: List::new(),
         find_rows: List::new(),
+        games: List::new(),
     };
     {
         let s = win.global::<State>();
@@ -306,13 +407,12 @@ pub fn run(start_hidden: bool) -> ! {
         s.set_macros(lists.macros.rc());
         s.set_me_sections(lists.me_sections.rc());
         s.set_kp_items(lists.kp_items.rc());
-        s.set_hw_devices(lists.hw_devices.rc());
-        s.set_hw_maps(lists.hw_maps.rc());
         s.set_set_general(lists.set_general.rc());
         s.set_set_mic(lists.set_mic.rc());
         s.set_set_ind(lists.set_ind.rc());
         s.set_toasts(lists.toasts.rc());
         s.set_find_rows(lists.find_rows.rc());
+        s.set_games(lists.games.rc());
         s.set_version(env!("CARGO_PKG_VERSION").into());
     }
     win.window().on_close_requested(|| {
@@ -342,6 +442,10 @@ pub fn run(start_hidden: bool) -> ! {
         p: Default::default(),
         m: Default::default(),
         hw: Default::default(),
+        g: Default::default(),
+        em: Default::default(),
+        ag: Default::default(),
+        bp: None,
         found: Vec::new(),
         release: None,
         crash: crate::log::take_crash(),
@@ -357,7 +461,9 @@ pub fn run(start_hidden: bool) -> ! {
     }
     ui.build_tray();
     UI.with(|c| *c.borrow_mut() = Some(ui));
-    if SHOT.with(|s| s.borrow().is_none()) {
+    // The monitor bar; timings may ask for it (INPUTFORGE_START=bar).
+    let bar_asked = std::env::var("INPUTFORGE_START").is_ok_and(|v| v.split(',').any(|k| k == "bar" || k == "all"));
+    if SHOT.with(|s| s.borrow().is_none()) || bar_asked {
         statsbar::sync();
     }
 
@@ -388,6 +494,9 @@ pub fn run(start_hidden: bool) -> ! {
         }
     }));
 
+    if SHOT.with(|s| s.borrow().is_none()) {
+        perf::watch();
+    }
     if SHOT.with(|s| s.borrow().is_some()) {
         take_shot();
         let _ = slint::run_event_loop_until_quit();
@@ -445,9 +554,13 @@ fn wire(win: &AppWindow) {
     profiles::wire(&api);
     macros::wire(&api);
     hardware::wire(&api);
+    home::wire(&api);
     gamepad::wire(&api);
     settings::wire(&api);
     tools::wire(&api);
+    games::wire(&api);
+    emulation::wire(&api);
+    addgame::wire(&api);
 }
 
 impl Ui {
@@ -521,6 +634,7 @@ impl Ui {
     fn on_menu(&mut self, id: &str) {
         match id {
             "open" => self.show(),
+            "big" => big::open(self),
             "pause" => engine().set_paused(!engine().is_paused()),
             "quit" => self.quit(),
             _ => {}
@@ -554,11 +668,13 @@ impl Ui {
     pub fn macros(&self) -> Vec<Value> {
         self.doc["macros"].as_array().cloned().unwrap_or_default()
     }
+    // Only the one found is copied, not the whole list (a page of shortcuts
+    // looks up a macro for each of them).
     pub fn find_profile(&self, name: &str) -> Option<Value> {
-        self.profiles().into_iter().find(|p| p["Name"].as_str() == Some(name))
+        self.doc["profiles"].as_array()?.iter().find(|p| p["Name"].as_str() == Some(name)).cloned()
     }
     pub fn find_macro(&self, name: &str) -> Option<Value> {
-        self.macros().into_iter().find(|m| m["Name"].as_str() == Some(name))
+        self.doc["macros"].as_array()?.iter().find(|m| m["Name"].as_str() == Some(name)).cloned()
     }
 
     /// Calls the API on this thread; failures become a toast. Returns the
@@ -682,9 +798,6 @@ impl Ui {
     fn go_now(&mut self, page: &str, arg: &str) {
         self.leave_guard = None;
         self.stop_recording();
-        if self.page == "hardware" && page != "hardware" && self.hw.learn != 0 {
-            hardware::learn_stop(self);
-        }
         self.close_modal();
         if !std::mem::take(&mut self.going_back) && (self.page != page || self.arg != arg) {
             self.history.push((self.page.clone(), self.arg.clone()));
@@ -702,12 +815,30 @@ impl Ui {
         self.st().set_typing(false);
         match page {
             "macro" => macros::open_editor(self, arg),
-            "hardware" => hardware::open(self),
             "gamepad" => gamepad::open(self),
+            "games" => games::open(self),
+            "game" => games::open_detail(self, arg),
             _ => {}
         }
+        // The page fades in: shown faded out first, then faded in a moment
+        // later (the newest opening only).
+        self.st().set_page_in(false);
+        self.win.global::<Theme>().set_page_in(false);
         self.st().set_page(page.into());
         self.render();
+        thread_local!(static OPENING: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+        let n = OPENING.with(|o| {
+            o.set(o.get() + 1);
+            o.get()
+        });
+        slint::Timer::single_shot(std::time::Duration::from_millis(30), move || {
+            if OPENING.with(|o| o.get()) == n {
+                with(|u| {
+                    u.st().set_page_in(true);
+                    u.win.global::<Theme>().set_page_in(true);
+                });
+            }
+        });
     }
 
     pub fn set_modal(&self, m: &str) {
@@ -720,6 +851,9 @@ impl Ui {
             self.p.bd = None;
         }
         self.confirm = None;
+        if self.hw.learn != 0 {
+            hardware::learn_stop(self);
+        }
         self.set_modal("");
     }
 
@@ -743,6 +877,7 @@ impl Ui {
     // ------------------------------------------------------------ drawing
 
     pub fn push_status(&mut self) {
+        home::note_profile(self);
         let s = self.st();
         s.set_active(engine().active_profile().into());
         s.set_paused(engine().is_paused());
@@ -781,23 +916,20 @@ impl Ui {
         s.set_n_bindings(profiles.iter().map(|p| p["Configurations"].as_array().map(|a| a.len()).unwrap_or(0)).sum::<usize>() as i32);
         s.set_n_maps(self.doc["hardwareMaps"].as_array().map(|a| a.len()).unwrap_or(0) as i32);
         match self.page.as_str() {
-            "home" => {
-                let active = engine().active_profile();
-                let cur = profiles.iter().find(|p| p["Name"].as_str() == Some(&active)).cloned().unwrap_or_else(|| json!({ "Name": active, "Group": "BuiltIn" }));
-                let row = self.profile_row(&cur);
-                self.st().set_current(row);
-                let rows: Vec<ProfileRow> = profiles.iter().filter(|p| p["Name"] != "System").map(|p| self.profile_row(p)).collect();
-                self.lists.home_profiles.set(rows);
-            }
+            "home" => home::render(self),
             "profiles" => profiles::render_list(self),
-            "profile" => profiles::render_editor(self),
+            "profile" => {
+                profiles::render_editor(self);
+                hardware::render(self);
+            }
             "macros" => macros::render_list(self),
             "macro" => macros::render_editor(self),
-            "hardware" => hardware::render(self),
             "gamepad" => gamepad::render(self),
             "settings" => settings::render(self),
             "tools" => tools::render(self),
             "guide" => tools::render_guide(self),
+            "games" => games::render_list(self),
+            "game" => games::render_detail(self),
             _ => {}
         }
         if self.st().get_modal() == "new-profile" {
@@ -820,16 +952,17 @@ impl Ui {
             "profile" if self.arg == "Desktop" || self.arg == "System" => crate::i18n::tr(&self.arg),
             "profile" => self.arg.clone(),
             "macro" => self.st().get_me_name().to_string(),
+            "game" => games::crumb(&self.arg),
             _ => String::new(),
         };
         let (crumb, page) = match self.page.as_str() {
             "profiles" | "profile" => (crate::i18n::tr("Profiles"), "profiles"),
             "macros" | "macro" => (crate::i18n::tr("Macros"), "macros"),
-            "hardware" => (crate::i18n::tr("Mouse"), "hardware"),
             "gamepad" => (crate::i18n::tr("Gamepad"), "gamepad"),
             "settings" => (crate::i18n::tr("Settings"), "settings"),
             "tools" => (crate::i18n::tr("Tools"), "tools"),
             "guide" => (crate::i18n::tr("Shortcut guide"), "guide"),
+            "games" | "game" => (crate::i18n::tr("Games"), "games"),
             _ => (crate::i18n::tr("Home"), "home"),
         };
         let s = self.st();
@@ -955,6 +1088,12 @@ impl Ui {
                 self.mic = Some(m);
                 self.push_status();
             }
+            // No page shows the library yet.
+            EngineEvent::Library => {
+                games::changed(self);
+                big::changed(self);
+            }
+            EngineEvent::Nav(n) => big::nav(self, n),
             EngineEvent::DataChanged => {
                 self.reload_doc();
                 self.render();

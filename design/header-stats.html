@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>InputForge — library header options</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&family=Lalezar&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#ff2a45;--soft:#ff6a7e;--ok:#3fd27a;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--field:#141519}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:14px;padding:28px 40px 80px}
+body[dir=rtl]{font-family:Vazirmatn,system-ui,sans-serif}
+.cut{clip-path:polygon(var(--c,9px) 0,100% 0,100% calc(100% - var(--c,9px)),calc(100% - var(--c,9px)) 100%,0 100%,0 var(--c,9px))}
+.opt{margin-bottom:46px}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:14px;border:1px solid #2a2b30;padding:3px 9px;border-radius:20px}
+.head{display:flex;align-items:flex-end;gap:16px;padding:18px 24px 20px;background:#000;border:1px dashed #1f2024}
+h1{margin:0;font-family:Lalezar,sans-serif;font-weight:400;font-size:34px;line-height:1}
+body:not([dir=rtl]) h1{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:700;font-size:31px}
+.grow{flex:1}
+.btns{display:flex;gap:8px;flex:0 0 auto;white-space:nowrap}.btns span{--c:8px;height:36px;padding:0 14px;background:#26272c;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:#fff}
+.btns span.p{background:var(--accent)}
+svg{width:16px;height:16px;fill:currentColor;flex:0 0 auto}
+/* A */
+.a-row{display:flex;gap:10px;margin-top:14px}
+.a-chip{--c:10px;background:var(--field);display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px}
+body[dir=rtl] .a-chip{padding:8px 10px 8px 14px}
+.a-hex{width:32px;height:29px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:#ff2a451f;display:flex;align-items:center;justify-content:center;color:var(--soft)}
+.a-hex.ok{background:#3fd27a1f;color:var(--ok)}
+.a-n{font-size:17px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.a-l{font-size:11px;color:var(--muted);font-weight:600}
+/* B */
+.b-row{display:flex;align-items:center;gap:22px;margin-top:12px}
+.b-it{display:flex;align-items:baseline;gap:7px}
+.b-it svg{align-self:center;color:var(--soft);width:15px;height:15px}
+.b-n{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.b-l{font-size:12.5px;color:var(--muted)}
+.b-sep{width:1px;height:18px;background:#2a2b30}
+/* C */
+.c-row{display:flex;gap:10px;margin-top:14px}
+.c-card{--c:10px;background:var(--field);padding:10px 14px;min-width:150px}
+.c-top{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;font-weight:700}
+.c-top svg{width:13px;height:13px}
+.c-n{font-size:19px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.c-n small{font-size:12px;color:var(--muted);font-weight:600}
+.c-bar{height:3px;background:#24252b;margin-top:8px}
+.c-bar i{display:block;height:100%;background:var(--ok)}
+
+.c-bar.r i{background:linear-gradient(90deg,var(--accent),var(--soft))}
+/* subtle */
+.s-row{display:flex;align-items:center;margin-top:10px;font-size:13px;color:var(--muted);white-space:nowrap}
+.s-it{display:inline-flex;align-items:center;gap:6px}
+.s-it b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+.s-it svg{width:15px;height:15px}
+.s1 .s-it{margin-inline-end:18px}.s1 .s-it svg{color:var(--soft)}
+.s1 .s-it.ok svg{color:var(--ok)}
+.s2 .s-it svg{color:var(--text2)}
+.s2 .dot{width:3px;height:3px;border-radius:50%;background:#44454c;margin:0 12px}
+.s2 .s-it.ok b{color:var(--ok)}
+.s3{gap:8px}.s3 .s-it{background:#141519;height:28px;padding:0 11px;border-radius:14px}
+.s3 .s-it svg{color:var(--soft)}.s3 .s-it.ok svg{color:var(--ok)}
+.cur{color:var(--muted);font-size:12px;margin-top:14px}
+.cur span{display:inline-flex;gap:6px;align-items:center;margin-inline-end:16px}
+.toggle{position:fixed;bottom:14px;inset-inline-start:14px;background:#202126;color:var(--text2);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
+</style>
+</head>
+<body dir="rtl">
+<script>
+const I={pad:"M7,6H17A6,6 0 0,1 23,12A6,6 0 0,1 17,18C15.22,18 13.63,17.23 12.53,16H11.47C10.37,17.23 8.78,18 7,18A6,6 0 0,1 1,12A6,6 0 0,1 7,6M6,9V11H4V13H6V15H8V13H10V11H8V9H6M15.5,12A1.5,1.5 0 0,0 14,13.5A1.5,1.5 0 0,0 15.5,15A1.5,1.5 0 0,0 17,13.5A1.5,1.5 0 0,0 15.5,12M18.5,9A1.5,1.5 0 0,0 17,10.5A1.5,1.5 0 0,0 18.5,12A1.5,1.5 0 0,0 20,10.5A1.5,1.5 0 0,0 18.5,9Z",
+dl:"M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z",
+timer:"M12,20A7,7 0 0,1 5,13A7,7 0 0,1 12,6A7,7 0 0,1 19,13A7,7 0 0,1 12,20M19.03,7.39L20.45,5.97C20,5.46 19.55,5 19.04,4.56L17.62,6C16.07,4.74 14.12,4 12,4A9,9 0 0,0 3,13A9,9 0 0,0 12,22C17,22 21,17.97 21,13C21,10.88 20.26,8.93 19.03,7.39M11,14H13V8H11M15,1H9V3H15V1Z"};
+const s=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const T={ar:{t:"الألعاب",games:"لعبة في مكتبتك",gamesS:"لعبة",inst:"مثبتة",of:"من",hours:"ساعة",played:"وقت اللعب",onpc:"على هذا الجهاز",lib:"في المكتبة",em:"المحاكيات",big:"الشاشة الكبيرة",add:"أضف لعبة",
+ A:"١ — نفس السطر، الأرقام بيضاء عريضة والأيقونات ملونة",B:"٢ — الأرقام بيضاء ونقط بين الأجزاء، المثبت بالأخضر",C:"٣ — نفس السطر داخل كبسولات خفيفة",now:"الحالي",lang:"English"},
+ en:{t:"Games",games:"games in your library",gamesS:"games",inst:"installed",of:"of",hours:"h",played:"played",onpc:"on this PC",lib:"in your library",em:"Emulators",big:"Big Picture",add:"Add a game",
+ A:"1 — same line, bold white numbers, coloured icons",B:"2 — white numbers, dots between, installed in green",C:"3 — same line in soft pills",now:"Now",lang:"العربية"}};
+let L="ar";
+function draw(){const t=T[L];document.body.dir=L=="ar"?"rtl":"ltr";
+const btns=`<div class="btns"><span class="cut">${t.em}</span><span class="cut">${t.big}</span><span class="cut p">+ ${t.add}</span></div>`;
+document.getElementById("out").innerHTML=`
+<div class="opt"><div class="tag">${t.now}</div><div class="head"><div class="grow"><h1>${t.t}</h1>
+<div class="cur"><span>${s(I.pad)} 57 ${t.games}</span><span>${s(I.dl)} 12 ${t.inst}</span><span>${s(I.timer)} 1470 ${t.hours} ${t.played}</span></div></div>${btns}</div></div>
+
+<div class="opt"><div class="tag">${t.A}</div><div class="head"><div class="grow"><h1>${t.t}</h1>
+<div class="s-row s1">
+<span class="s-it">${s(I.pad)}<b>57</b> ${t.games}</span>
+<span class="s-it ok">${s(I.dl)}<b>12</b> ${t.inst}</span>
+<span class="s-it">${s(I.timer)}<b>1,470</b> ${t.hours} ${t.played}</span></div></div>${btns}</div></div>
+<div class="opt"><div class="tag">${t.B}</div><div class="head"><div class="grow"><h1>${t.t}</h1>
+<div class="s-row s2">
+<span class="s-it">${s(I.pad)}<b>57</b> ${t.games}</span><i class="dot"></i>
+<span class="s-it ok">${s(I.dl)}<b>12</b> ${t.inst}</span><i class="dot"></i>
+<span class="s-it">${s(I.timer)}<b>1,470</b> ${t.hours} ${t.played}</span></div></div>${btns}</div></div>
+<div class="opt"><div class="tag">${t.C}</div><div class="head"><div class="grow"><h1>${t.t}</h1>
+<div class="s-row s3">
+<span class="s-it">${s(I.pad)}<b>57</b> ${t.games}</span>
+<span class="s-it ok">${s(I.dl)}<b>12</b> ${t.inst}</span>
+<span class="s-it">${s(I.timer)}<b>1,470</b> ${t.hours} ${t.played}</span></div></div>${btns}</div></div>
+`;
+document.getElementById("tg").textContent=t.lang;}
+</script>
+<div id="out"></div>
+<button class="toggle" id="tg" onclick="L=L=='ar'?'en':'ar';draw()"></button>
+<script>draw()</script>
+</body>
+</html>

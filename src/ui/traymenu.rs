@@ -59,6 +59,7 @@ fn items(u: &super::Ui, win: &TrayMenu) -> Vec<TrayItem> {
     let paused = engine().is_paused();
     let mut v = vec![
         it("open", tr("Open InputForge"), ic.get_home(), String::new(), -1, false),
+        it("big", tr("Big Picture"), ic.get_joystick(), String::new(), -1, false),
         it("snip", tr("Screenshot"), ic.get_screenshot(), keys_for(u, "Screenshot"), -1, true),
         it("ocr", tr("Copy text from screen"), ic.get_ocr(), keys_for(u, "Copy Text From Screen"), -1, false),
         it("pick", tr("Pick color"), ic.get_eyedropper(), keys_for(u, "Pick Color"), -1, false),
@@ -218,6 +219,7 @@ fn decorate(win: &TrayMenu, hwnd: isize) {
 pub(super) fn run(id: &str) {
     match id {
         "open" => super::with(|u| u.show()),
+        "big" => super::with(super::big::open),
         "snip" => crate::tools::run("Snip", ""),
         "ocr" => crate::tools::run("Ocr", ""),
         "pick" => crate::picker::open(),

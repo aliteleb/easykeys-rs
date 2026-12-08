@@ -4,8 +4,7 @@
 //! page scrolls to the one being pressed.
 
 use super::{BindingRow, Ui};
-use slint::{Model, VecModel};
-use std::rc::Rc;
+use slint::{Model, ModelRc};
 use std::time::{Duration, Instant};
 
 type K = (String, String);
@@ -13,7 +12,7 @@ type K = (String, String);
 /// A binding on the page: its list and row there, its keys, whether it's a
 /// double tap, and whether its profile is the one in front.
 struct Row {
-    model: Rc<VecModel<BindingRow>>,
+    model: ModelRc<BindingRow>,
     at: usize,
     keys: Vec<K>,
     double: bool,
@@ -48,7 +47,7 @@ impl Lit {
         self.rows.clear();
     }
 
-    pub fn add(&mut self, model: Rc<VecModel<BindingRow>>, at: usize, keys: Vec<K>, double: bool, front: bool) {
+    pub fn add(&mut self, model: ModelRc<BindingRow>, at: usize, keys: Vec<K>, double: bool, front: bool) {
         self.rows.push(Row { model, at, keys, double, front });
     }
 

@@ -1,6 +1,9 @@
 export global Theme {
     /// 0 Hub, 1 Neon. Set from the saved "UiTheme" setting.
     in-out property <int> style: 0;
+    /// False for a moment while a page opens, so every page fades in the same
+    /// way (set from Rust: a page's own timer would start late on a first open).
+    in-out property <bool> page-in: true;
     /// Corner roundness relative to the default look.
     out property <float> round: style == 1 ? 0.15 : 0.3;
     /// Text and icons drawn on the accent color.

@@ -1,0 +1,548 @@
+// The Games pages' look ("Cyber"): a red accent, angled cut corners
+// (top-left and bottom-right), hexagon icon tiles, thin tech lines and
+// numbers in a monospace face. Play stays green.
+//
+// Slint can't clip to a shape, so a picture is cut by drawing its corners
+// over it in the colours around it (CutCorners).
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "../widgets.slint";
+
+export global Cy {
+    out property <color> accent: #ff2a45;
+    out property <color> soft: #ff6a7e;
+    out property <color> field: #141519;
+    out property <color> field-hover: #1c1d22;
+    out property <color> field-focus: #1a1b20;
+    out property <color> btn: #26272c;
+    out property <color> btn-hover: #31323a;
+    out property <color> menu: #242528;
+    out property <color> dialog: #18191d;
+    out property <color> ok: #3fd27a;
+    out property <color> warn: #f6b93b;
+    out property <string> mono: "Cascadia Mono";
+    out property <brush> red: @linear-gradient(180deg, #ff4a62 0%, #e01733 100%);
+    out property <brush> red-hover: @linear-gradient(180deg, #ff6176 0%, #f02a46 100%);
+    out property <brush> green: @linear-gradient(180deg, #4fdc86 0%, #2fbf68 100%);
+    out property <brush> green-hover: @linear-gradient(180deg, #63ea97 0%, #3dcf77 100%);
+    out property <brush> box: @linear-gradient(135deg, #1d1e22 0%, #141519 100%);
+    // See-through, over the game page's glow.
+    out property <brush> glass-box: @linear-gradient(135deg, #2a2b3170 0%, #14151960 100%);
+}
+
+/// A filled shape with its top-left and bottom-right corners cut. mark draws
+/// the "on" line inside it: 1 along the bottom, 2 down the start side.
+export component Cut inherits Rectangle {
+    in property <length> cut: 8px;
+    in property <brush> fill: Cy.field;
+    in property <int> mark: 0;
+    in property <brush> mark-color: Cy.accent;
+    property <float> w: root.width / 1px;
+    property <float> h: root.height / 1px;
+    property <float> c: min(root.cut / 1px, min(w, h) / 2);
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.fill;
+        commands: "M \{root.c} 0 L \{root.w} 0 L \{root.w} \{root.h - root.c} L \{root.w - root.c} \{root.h} L 0 \{root.h} L 0 \{root.c} Z";
+    }
+    if root.mark == 1: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.mark-color;
+        commands: "M 0 \{root.h - 2} L \{root.w - root.c + 2} \{root.h - 2} L \{root.w - root.c} \{root.h} L 0 \{root.h} Z";
+    }
+    if root.mark == 2: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.mark-color;
+        commands: "M 0 \{root.c} L 3 \{root.c - 3} L 3 \{root.h} L 0 \{root.h} Z";
+    }
+    @children
+}
+
+/// Drawn over a picture: its two corners in the colours around it, so it
+/// looks cut. band: a frame's width along the cut (0 for none).
+export component CutCorners inherits Rectangle {
+    in property <length> cut: 10px;
+    in property <length> band: 0px;
+    in property <brush> band-color: transparent;
+    in property <brush> outside: #000;
+    property <float> w: root.width / 1px;
+    property <float> h: root.height / 1px;
+    property <float> c: root.cut / 1px;
+    property <float> b: root.band / 1px;
+    if root.band > 0: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.band-color;
+        commands: "M 0 0 L \{root.c + root.b} 0 L 0 \{root.c + root.b} Z M \{root.w} \{root.h} L \{root.w - root.c - root.b} \{root.h} L \{root.w} \{root.h - root.c - root.b} Z";
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.outside;
+        commands: "M -1 -1 L \{root.c} -1 L \{root.c} 0 L 0 \{root.c} L -1 \{root.c} Z M \{root.w + 1} \{root.h + 1} L \{root.w - root.c} \{root.h + 1} L \{root.w - root.c} \{root.h} L \{root.w} \{root.h - root.c} L \{root.w + 1} \{root.h - root.c} Z";
+    }
+}
+
+/// A hexagon tile, for icons, store letters and step numbers.
+export component Hex inherits Rectangle {
+    in property <brush> fill: #ff2a451f;
+    property <float> w: root.width / 1px;
+    property <float> h: root.height / 1px;
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: root.fill;
+        commands: "M \{root.w * 0.25} 0 L \{root.w * 0.75} 0 L \{root.w} \{root.h / 2} L \{root.w * 0.75} \{root.h} L \{root.w * 0.25} \{root.h} L 0 \{root.h / 2} Z";
+    }
+    @children
+}
+
+/// A store's letter on its colour, in a hexagon ("S" for Steam).
+export component StoreMark inherits Hex {
+    in property <string> letter;
+    in property <color> tint: #444;
+    in property <length> font: 13px;
+    fill: root.tint;
+    Text {
+        text: root.letter;
+        color: #ffffff;
+        font-size: root.font;
+        font-weight: 800;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+/// A short hint under a control while the pointer rests on it.
+export component Tip inherits PopupWindow {
+    in property <string> text;
+    close-policy: no-auto-close;
+    width: t.preferred-width + 18px;
+    height: 28px;
+    Rectangle {
+        transform-scale-x: Theme.flip;
+        border-radius: 4px;
+        background: #2c2d31;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000090;
+        t := Text {
+            text: root.text;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// A button. kind: 0 plain, 1 red (the main one), 2 glass (over a picture),
+/// 3 see-through (over the game page's glow).
+/// square: just its icon. after: an icon after the text ("Next ›").
+export component CBtn inherits Cut {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> after;
+    in property <length> icon-size: 18px;
+    in property <int> kind: 0;
+    in property <bool> enabled: true;
+    in property <bool> square: false;
+    in property <string> tip;
+    in property <brush> icon-color: root.kind == 1 || root.kind == 2 ? #ffffff : root.square ? Theme.text2 : Theme.text;
+    callback clicked;
+    property <bool> hot: ta.has-hover && root.enabled;
+    height: 38px;
+    width: root.square ? root.height : lay.preferred-width;
+    cut: 8px;
+    fill: root.kind == 1 ? (hot ? Cy.red-hover : Cy.red)
+        : root.kind == 2 ? (hot ? #000000b0 : #00000080)
+        : root.kind == 3 ? (hot ? #ffffff26 : #ffffff12)
+        : (hot ? Cy.btn-hover : Cy.btn);
+    opacity: root.enabled ? 1 : 0.4;
+    lay := HorizontalLayout {
+        padding-left: root.square ? 0px : 15px;
+        padding-right: root.square ? 0px : 15px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "": Icon { d: root.icon; size: root.icon-size; color: root.icon-color; }
+        if root.text != "": Text {
+            transform-scale-x: Theme.flip;
+            text: root.text;
+            color: root.kind == 0 ? Theme.text : #ffffff;
+            font-size: 13px;
+            font-weight: root.kind == 1 ? 800 : 600;
+            vertical-alignment: center;
+        }
+        if root.after != "": Icon { d: root.after; size: root.icon-size; color: root.icon-color; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { tip.close(); root.clicked(); }
+        changed has-hover => { if !self.has-hover { tip.close(); } }
+    }
+    Timer {
+        interval: 450ms;
+        running: root.tip != "" && ta.has-hover;
+        triggered => { tip.show(); self.running = false; }
+    }
+    tip := Tip {
+        text: root.tip;
+        x: (root.width - self.width) / 2 + (Theme.rtl ? self.width : 0px);
+        y: root.height + 8px;
+    }
+}
+
+/// Play (green), or Install from its store (red, two lines).
+export component PlayBtn inherits Rectangle {
+    in property <bool> installed: true;
+    in property <bool> running: false;
+    in property <string> store;
+    in property <bool> big: false;
+    callback clicked;
+    property <bool> hot: ta.has-hover && !root.running;
+    height: root.big ? 52px : 46px;
+    width: lay.preferred-width;
+    // The glow under it.
+    if !root.running: Rectangle {
+        x: 10px;
+        width: parent.width - 20px;
+        y: 4px;
+        height: parent.height - 8px;
+        background: #00000001;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-blur: root.hot ? 30px : 24px;
+        drop-shadow-color: root.installed ? (root.hot ? #3fd27a60 : #3fd27a40) : (root.hot ? #ff2a4560 : #ff2a4540);
+    }
+    Cut {
+        width: parent.width;
+        height: parent.height;
+        cut: 12px;
+        fill: root.running ? #3fd27a26 : root.installed ? (root.hot ? Cy.green-hover : Cy.green) : (root.hot ? Cy.red-hover : Cy.red);
+        // The light along its top edge.
+        Rectangle { x: 12px; y: 0; width: parent.width - 12px; height: 1px; background: root.running ? transparent : #ffffff40; }
+    }
+    lay := HorizontalLayout {
+        padding-left: root.big ? 26px : 22px;
+        padding-right: root.big ? 32px : 26px;
+        spacing: 9px;
+        alignment: center;
+        Icon {
+            d: root.installed || root.running ? Icons.play : Icons.download;
+            size: root.big ? 24px : 22px;
+            color: root.running ? Cy.ok : #ffffff;
+        }
+        if root.installed || root.running: Text {
+            transform-scale-x: Theme.flip;
+            text: root.running ? @tr("Playing now") : @tr("Play");
+            color: root.running ? Cy.ok : #ffffff;
+            font-size: root.big ? 18px : 16px;
+            font-weight: 800;
+            vertical-alignment: center;
+        }
+        if !root.installed && !root.running: VerticalLayout {
+            alignment: center;
+            spacing: 0px;
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: @tr("Install");
+                color: #ffffff;
+                font-size: root.big ? 18px : 16px;
+                font-weight: 800;
+            }
+            if root.store != "": Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: @tr("from {}", root.store);
+                color: #ffffffcc;
+                font-size: 11px;
+                font-weight: 600;
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: !root.running;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A small label: an icon and a word. kind: 0 grey, 1 green, 2 red.
+export component CTag inherits Cut {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> kind: 0;
+    cut: 5px;
+    height: 22px;
+    width: lay.preferred-width;
+    fill: root.kind == 1 ? #3fd27a22 : root.kind == 2 ? #ff2a4524 : #ffffff12;
+    lay := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 4px;
+        alignment: center;
+        if root.icon != "": Icon {
+            d: root.icon;
+            size: root.kind == 2 ? 11px : 12px;
+            color: root.kind == 1 ? Cy.ok : root.kind == 2 ? #ff9aa8 : Theme.text2;
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            text: root.text;
+            color: root.kind == 1 ? Cy.ok : root.kind == 2 ? #ff9aa8 : Theme.text2;
+            font-size: 11px;
+            font-weight: 650;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// A rounded-off pill that opens a menu: an icon, its value, a down arrow.
+export component Pill inherits Cut {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> set: false;
+    callback clicked;
+    property <bool> hot: ta.has-hover;
+    height: 38px;
+    width: lay.preferred-width;
+    cut: 8px;
+    fill: root.set ? #ff2a4522 : hot ? Cy.field-hover : Cy.field;
+    mark: root.set ? 1 : 0;
+    lay := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 7px;
+        alignment: center;
+        Icon { d: root.icon; size: 15px; color: root.set || root.hot ? #ffffff : Theme.text2; }
+        Text {
+            transform-scale-x: Theme.flip;
+            text: root.text;
+            color: root.set || root.hot ? #ffffff : Theme.text2;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Icon { d: Icons.chevron-down; size: 14px; color: root.set || root.hot ? #ffffff : Theme.text2; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A row in a menu: an icon or a store's mark, its name, and a number or a tick.
+export component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> letter;
+    in property <color> tint;
+    in property <string> note;
+    in property <bool> on: false;
+    in property <bool> check: false;
+    callback clicked;
+    height: 36px;
+    border-radius: 4px;
+    background: ta.has-hover ? Theme.panel3 : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.icon != "": Icon { d: root.icon; size: 16px; color: ta.has-hover || root.on ? #ffffff : Theme.text2; }
+        if root.letter != "": VerticalLayout {
+            alignment: center;
+            StoreMark { width: 20px; height: 20px; letter: root.letter; tint: root.tint; font: 9px; }
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            horizontal-stretch: 1;
+            text: root.text;
+            color: ta.has-hover || root.on ? #ffffff : Theme.text2;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.note != "": Text {
+            transform-scale-x: Theme.flip;
+            text: root.note;
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Cy.mono;
+            vertical-alignment: center;
+        }
+        if root.check: Icon { d: Icons.check; size: 15px; color: Theme.muted; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A menu's panel: cut corners, rows inside.
+export component MenuPanel inherits Cut {
+    cut: 10px;
+    fill: Cy.menu;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 0px;
+        @children
+    }
+}
+
+export component MenuLine inherits Rectangle {
+    height: 11px;
+    Rectangle { x: 4px; width: parent.width - 8px; height: 1px; background: Theme.line2; }
+}
+
+/// A field to type in, on a cut shape that lights along the bottom when in use.
+export component CField inherits Cut {
+    in property <string> placeholder;
+    in property <string> icon;
+    in property <length> icon-size: 16px;
+    in property <length> font: 13px;
+    in property <length> pad: 11px;
+    in-out property <string> text;
+    out property <bool> focused: input.has-focus;
+    callback edited(string);
+    callback accepted();
+    callback key(KeyEvent) -> EventResult;
+    public function grab() { input.focus(); }
+    fill: input.has-focus ? Cy.field-focus : Cy.field;
+    mark: input.has-focus ? 1 : 0;
+    cut: 8px;
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        spacing: 8px;
+        if root.icon != "": Icon { d: root.icon; size: root.icon-size; color: Theme.muted; }
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.text == "": Text {
+                width: parent.width;
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.placeholder;
+                color: Theme.muted;
+                font-size: root.font;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            keys := FocusScope {
+                capture-key-pressed(e) => { return root.key(e); }
+                input := TextInput {
+                    width: parent.width;
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    vertical-alignment: center;
+                    text <=> root.text;
+                    color: #ffffff;
+                    font-size: root.font;
+                    single-line: true;
+                    selection-background-color: Cy.accent.with-alpha(0.45);
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(); }
+                }
+            }
+        }
+        // Empties it (the page hears it as typed).
+        if root.text != "": Rectangle {
+            width: 26px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 26px;
+                    background: cxa.has-hover ? #ffffff14 : transparent;
+                    Icon { d: Icons.close; size: 14px; color: cxa.has-hover ? Theme.text : Theme.muted; }
+                    cxa := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.text = "";
+                            root.edited("");
+                            input.focus();
+                        }
+                    }
+                }
+            }
+        }
+        @children
+    }
+}
+
+/// A line in "Facts": an icon and a label, then the value.
+export component FactRow inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> value;
+    in property <brush> value-color: Theme.text;
+    in property <bool> mono: false;
+    spacing: 12px;
+    HorizontalLayout {
+        width: 100px;
+        spacing: 7px;
+        alignment: start;
+        if root.icon != "": VerticalLayout { alignment: start; padding-top: 2px; Icon { d: root.icon; size: 14px; color: #6c6e75; } }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+    if root.value != "": Text {
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        horizontal-stretch: 1;
+        text: root.value;
+        color: root.value-color;
+        font-size: 13px;
+        font-weight: 700;
+        font-family: root.mono ? Cy.mono : Theme.font;
+        wrap: word-wrap;
+    }
+    @children
+}
+
+/// A spinning ring, while something loads.
+export component Spinner inherits Rectangle {
+    width: 18px;
+    height: 18px;
+    Rectangle { border-radius: self.width / 2; border-width: 2px; border-color: #ffffff22; }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 18;
+        viewbox-height: 18;
+        stroke: Cy.accent;
+        stroke-width: 2px;
+        transform-rotation: Math.mod(animation-tick() / 700ms, 1) * 360deg;
+        commands: "M 9 1 A 8 8 0 0 1 17 9";
+    }
+}

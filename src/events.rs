@@ -19,6 +19,10 @@ pub enum Event {
     Hardware { name: String, down: bool },
     /// Progress of learning a new hardware button.
     Learn(serde_json::Value),
+    /// The game library changed (a scan found something, or a game was edited).
+    Library,
+    /// A controller button for Big Picture, while it is in front (repeats when held).
+    Nav(&'static str),
 }
 
 type Sink = Box<dyn Fn(Event) + Send + Sync>;

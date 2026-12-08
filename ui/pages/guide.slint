@@ -1,9 +1,8 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, Icon, Card, Page, PageHead, Keys, AppIcon, Tag, Words, Toggle, FlowArrow } from "../widgets.slint";
+import { Btn, Icon, Card, Page, PageHead, Keys, AppIcon, Tag, Words, Toggle, FlowArrow, TextBox } from "../widgets.slint";
 import { State, Api, GuideCard } from "../state.slint";
 import { Target } from "profile.slint";
-import { LineEdit } from "std-widgets.slint";
 
 /// One profile and its shortcuts.
 component GuideColumn inherits VerticalLayout {
@@ -130,10 +129,10 @@ export component GuidePage inherits Page {
                 VerticalLayout { alignment: center; Toggle { on: State.guide-system; toggled(v) => { Api.pk-set("guide-system", v ? 1 : 0); } } }
             }
         }
-        LineEdit { transform-scale-x: Theme.flip;
+        TextBox {
             width: 260px;
             changed has-focus => { State.typing = self.has-focus; }
-            placeholder-text: @tr("Search shortcuts");
+            icon: Icons.search; placeholder-text: @tr("Search shortcuts");
             text <=> State.guide-query;
             edited(t) => { Api.guide-search(t); }
         }

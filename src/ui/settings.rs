@@ -11,9 +11,10 @@ const POSITIONS: [&str; 8] = ["Top Left", "Top Center", "Top Right", "Middle Lef
 
 type Item = (&'static str, &'static str, &'static str, &'static str);
 
-const GENERAL: [Item; 2] = [
+const GENERAL: [Item; 3] = [
     ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts InputForge in the tray when you sign in.")),
     ("RunAsadministrator", "admin", crate::i18n::mark("Run as administrator"), crate::i18n::mark("Needed for keys to work while an app that runs as administrator is in front.")),
+    ("AskStoreToPlay", "gamepad", crate::i18n::mark("Ask which store to play from"), crate::i18n::mark("For a game you own on more than one store, Play asks which copy to open, with the best one suggested. When off, the best one opens.")),
 ];
 const MIC: [Item; 2] = [
     ("LockMicState", "lock", crate::i18n::mark("Lock the microphone state"), crate::i18n::mark("Keeps the microphone muted or unmuted the way you set it, even if another app changes it.")),
@@ -63,6 +64,24 @@ pub fn wire(api: &Api) {
     api.on_upd_check(|| with(|u| check_now(u, true)));
     api.on_upd_install(|| with(install_update));
     api.on_upd_notes(|| crate::sysinfo::open_path(std::path::Path::new(crate::update::RELEASES)));
+    api.on_set_igdb(|id, secret| {
+        let (id, secret) = (id.trim().to_string(), secret.trim().to_string());
+        with(move |u| {
+            set(u, "IgdbId".into(), json!(id));
+            set(u, "IgdbSecret".into(), json!(secret));
+        })
+    });
+    api.on_clear_library(|| {
+        with(|u| {
+            let text = crate::i18n::tr("Clear your game library? Every game, its play time and its pictures go, and InputForge won't look for games until you ask it to. A copy of the library is kept in the data folder (library-previous).");
+            u.ask(&text, &crate::i18n::tr("Clear library"), |u| {
+                crate::library::clear();
+                super::games::forget(u);
+                u.toast(&crate::i18n::tr("Library cleared."), 1);
+                u.render();
+            });
+        })
+    });
     api.on_open_log(|| {
         let _ = crate::api::handle("openLog", &Value::Null);
     });
@@ -174,6 +193,7 @@ pub fn render(u: &mut Ui) {
         "bell" => icons.get_bell(),
         "shield" => icons.get_shield(),
         "move" => icons.get_move(),
+        "gamepad" => icons.get_gamepad(),
         _ => icons.get_monitor(),
     };
     let st = &u.doc["settings"];
@@ -193,6 +213,9 @@ pub fn render(u: &mut Ui) {
     u.st().set_set_position(pos);
     u.st().set_set_language(crate::i18n::is_arabic() as i32);
     u.st().set_upd_auto(st["AutoCheckUpdates"].is_null() || truthy(&st["AutoCheckUpdates"]));
+    let (id, secret) = (st["IgdbId"].as_str().unwrap_or("").to_string(), st["IgdbSecret"].as_str().unwrap_or("").to_string());
+    u.st().set_set_igdb_id(id.into());
+    u.st().set_set_igdb_secret(secret.into());
 }
 
 // ---------------------------------------------------------------- updates

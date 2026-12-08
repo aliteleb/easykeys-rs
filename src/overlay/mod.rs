@@ -7,7 +7,7 @@
 //! badges can be dragged anywhere; the rest is click-through.
 
 mod extra;
-mod svg;
+pub(crate) mod svg;
 
 use crate::app::app;
 use std::sync::mpsc::{Receiver, Sender, channel};

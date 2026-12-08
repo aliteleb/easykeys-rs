@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>InputForge — extra buttons</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--panel:#1c1d20;--panel2:#242528;--panel3:#2c2d31;--line:#202124;--line2:#303135;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--accent:#00b4ff;--ok:#3fd27a;--orange:#ff9a2e;--danger:#ff5a6a;--teal:#5ff0e0;--violet:#b8a6ff}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:13px;display:flex;gap:40px;padding:30px;align-items:flex-start}
+body[dir=rtl]{font-family:Vazirmatn,system-ui,sans-serif}
+svg{width:16px;height:16px;fill:currentColor;flex:0 0 auto}
+.card{width:330px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.hd{display:flex;align-items:center}.hd b{flex:1;font-size:14px}.hd span{color:var(--muted);font-size:12px}
+.mouse{height:190px;display:flex;align-items:center;justify-content:center;color:#3a3b40}.mouse svg{width:120px;height:170px}
+.row{height:38px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:6px;position:relative}
+.row:hover{background:var(--panel2)}
+.row .ic{color:var(--violet)}.row.hw .ic{color:var(--teal)}
+.row .nm{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .bd{color:var(--muted);font-size:12px}
+.row .acts{display:none;gap:4px}
+.row.hw:hover .bd{display:none}.row.hw:hover .acts{display:flex}
+.ib{width:26px;height:26px;border-radius:5px;border:0;background:var(--panel3);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#383940;color:#fff}.ib.del:hover{background:#ff5a6a33;color:var(--danger)}
+.ib svg{width:14px;height:14px}
+.sec{display:flex;align-items:center;margin-top:10px;height:28px}
+.sec span{flex:1;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:1px}
+.add{height:26px;padding:0 9px 0 7px;border-radius:5px;border:1px solid var(--line2);background:transparent;color:var(--text2);display:flex;align-items:center;gap:4px;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
+.add:hover{background:var(--panel2);color:#fff;border-color:#45464c}
+.empty{color:var(--muted);font-size:12px;padding:6px 10px 2px}
+/* dialog */
+.veil{position:fixed;inset:0;background:#000000b0;display:none;align-items:center;justify-content:center}
+.veil.on{display:flex}
+.dlg{width:520px;background:#18191d;border:1px solid var(--line2);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.dt{display:flex;align-items:center;gap:12px}
+.chip{width:46px;height:46px;border-radius:8px;background:var(--panel3);display:flex;align-items:center;justify-content:center;color:var(--text2);transition:.2s}
+.chip svg{width:22px;height:22px}
+.l1 .chip{background:#ff9a2e22;color:var(--orange)}.l2 .chip{background:#3fd27a1f;color:var(--ok)}
+.dt b{font-size:15px;display:block}.dt small{color:var(--muted);font-size:12px}
+.l1 .dt b{color:var(--orange)}
+.lead{color:var(--text2);line-height:1.6;font-size:12.5px}
+.in{height:36px;background:var(--panel);border:1px solid var(--line2);border-radius:6px;color:#fff;padding:0 10px;font:inherit;width:100%}
+.tg{display:flex;align-items:center;gap:10px;color:var(--text2)}
+.sw{width:34px;height:18px;border-radius:9px;background:var(--accent);position:relative;flex:0 0 auto}.sw:after{content:"";position:absolute;top:2px;inset-inline-start:18px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tag{font-size:11px;font-weight:700;color:var(--accent);background:#00b4ff22;border-radius:10px;padding:2px 8px}
+.btns{display:flex;gap:8px;justify-content:flex-end}
+.b{height:34px;padding:0 14px;border-radius:6px;border:0;background:var(--panel3);color:#fff;font:inherit;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
+.b.p{background:var(--accent);color:#001b27}.b:disabled{opacity:.4}
+.info{color:var(--muted);font-size:12px}
+.note{position:fixed;bottom:12px;inset-inline-start:12px;display:flex;gap:6px}
+.note button{background:#202126;color:var(--text2);border:0;border-radius:6px;padding:7px 11px;cursor:pointer;font:inherit}
+.dots{display:inline-flex;gap:4px;margin-inline-start:6px}.dots i{width:5px;height:5px;border-radius:50%;background:var(--orange);animation:d 1s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes d{0%,100%{opacity:.25}50%{opacity:1}}
+</style>
+</head>
+<body dir="rtl">
+<div class="card" id="card"></div>
+<div class="veil" id="veil"><div class="dlg" id="dlg"></div></div>
+<div class="note"><button id="lang"></button></div>
+<script>
+const I={m:"M11,1.07C7.05,1.56 4,4.92 4,9H11M4,15A8,8 0 0,0 12,23A8,8 0 0,0 20,15V11H4M13,1.07V9H20C20,4.92 16.94,1.56 13,1.07Z",
+chip:"M6,4H18V5H21V7H18V9H21V11H18V13H21V15H18V17H21V19H18V20H6V19H3V17H6V15H3V13H6V11H3V9H6V7H3V5H6V4M11,15V18H12V15H11M13,15V18H14V15H13M15,15V18H16V15H15Z",
+plus:"M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z",edit:"M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z",
+trash:"M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z",check:"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z",
+rec:"M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7Z",
+rep:"M17,17H7V14L3,18L7,22V19H19V13H17M7,7H17V10L21,6L17,2V5H5V11H7V7Z"};
+const s=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const T={ar:{mouse:"الماوس",hint:"انقر زرًا أو اسحبه",extra:"أزرار إضافية",add:"إضافة",bind:"انقر للربط",none:"لا أزرار إضافية بعد. أضف زر DPI أو زرًا جانبيًا من ماوسك.",
+ btns:["النقر الأيسر","النقر الأيمن","النقر الأوسط","للأمام","للخلف"],binds:["","","","Alt + Tab (العجلة)","كتم الميكروفون"],
+ t0:"أضف زرًا من ماوسك",s0:"أزرار جانبية، أزرار DPI وG، إمالة العجلة",l0:"يعمل مع Logitech (G305 وG402 وG502 وMX…) وRedragon والفئران بلا علامة تجارية. يُتجاهل النقر الأيسر والأيمن.",
+ t1:"جارٍ الاستماع… اضغط الزر الآن",s1:"اضغط الزر مرة واحدة ثم اتركه. يتوقف خلال 12 ث.",t2:"تم العثور على الزر",s2:"تقرير الجهاز · البايت 5 · 046D:C53F",
+ name:"اسم الزر",off:"إيقاف عمله الأصلي",rec:"مُستحسن",offInfo:"يقوم الزر بما تربطه به فقط. وحيث لا يُربط بشيء، يعمل كما كان.",
+ start:"ابدأ",stop:"إيقاف",again:"استمع مجددًا",cancel:"إلغاء",save:"احفظ الزر",rename:"إعادة التسمية",del:"حذف",lang:"English",newname:"زر جديد"},
+ en:{mouse:"Mouse",hint:"Click or drag a button",extra:"EXTRA BUTTONS",add:"Add",bind:"Click to bind",none:"No extra buttons yet. Add a DPI or side button from your mouse.",
+ btns:["Left click","Right click","Middle click","Forward","Back"],binds:["","","","Alt + Tab (Wheel)","Mute Mic"],
+ t0:"Add a button from your mouse",s0:"Side buttons, DPI and G keys, wheel tilt",l0:"Works with Logitech (G305, G402, G502, MX…), Redragon and unbranded mice. Left and right click are ignored.",
+ t1:"Listening… press the button now",s1:"Press the button once and let go. Stopping in 12 s.",t2:"Button found",s2:"Device report · byte 5 · 046D:C53F",
+ name:"Button name",off:"Turn off its own job",rec:"Recommended",offInfo:"The button only does what you bind it to. Where nothing is bound, it works as before.",
+ start:"Start",stop:"Stop",again:"Listen again",cancel:"Cancel",save:"Save button",rename:"Rename",del:"Delete",lang:"العربية",newname:"New button"}};
+let L="ar",step=0,hw=["G402 DPI Up","G402 DPI Down","G305 DPI","G402 DPI SHIFT","GM-226 Top Button 1","GM-226 Top Button 2"],timer;
+function card(){const t=T[L];document.body.dir=L=="ar"?"rtl":"ltr";
+ let h=`<div class="hd"><b>${t.mouse}</b><span>${t.hint}</span></div><div class="mouse">${s(I.m)}</div>`;
+ t.btns.forEach((b,i)=>h+=`<div class="row"><span class="ic">${s(I.m)}</span><span class="nm">${b}</span><span class="bd">${t.binds[i]||t.bind}</span></div>`);
+ h+=`<div class="sec"><span>${t.extra}</span><button class="add" onclick="openD()">${s(I.plus)}${t.add}</button></div>`;
+ if(!hw.length) h+=`<div class="empty">${t.none}</div>`;
+ hw.forEach((n,i)=>h+=`<div class="row hw"><span class="ic">${s(I.chip)}</span><span class="nm">${n}</span><span class="bd">${t.bind}</span>
+  <span class="acts"><button class="ib" title="${t.rename}" onclick="ren(${i})">${s(I.edit)}</button><button class="ib del" title="${t.del}" onclick="hw.splice(${i},1);card()">${s(I.trash)}</button></span></div>`);
+ document.getElementById("card").innerHTML=h;document.getElementById("lang").textContent=t.lang;if(document.getElementById("veil").classList.contains("on"))dlg();}
+function ren(i){const n=prompt(T[L].rename,hw[i]);if(n){hw[i]=n;card()}}
+function openD(){step=0;document.getElementById("veil").classList.add("on");dlg()}
+function close_(){clearTimeout(timer);document.getElementById("veil").classList.remove("on")}
+function listen(){step=1;dlg();timer=setTimeout(()=>{step=2;dlg()},2200)}
+function dlg(){const t=T[L],d=document.getElementById("dlg");d.className="dlg l"+step;
+ const head=`<div class="dt"><div class="chip">${s(step==2?I.check:I.chip)}</div><div><b>${[t.t0,t.t1,t.t2][step]}${step==1?'<span class="dots"><i></i><i></i><i></i></span>':""}</b><small>${[t.s0,t.s1,t.s2][step]}</small></div></div>`;
+ let body="",btn="";
+ if(step==0){body=`<div class="lead">${t.l0}</div>`;btn=`<button class="b" onclick="close_()">${t.cancel}</button><button class="b p" onclick="listen()">${s(I.rec)}${t.start}</button>`}
+ if(step==1){btn=`<button class="b" onclick="close_()">${t.stop}</button>`}
+ if(step==2){body=`<input class="in" id="nm" placeholder="${t.name}" value="${t.newname}"><div class="tg"><span class="sw"></span>${t.off}<span class="tag">${t.rec}</span></div><div class="info">${t.offInfo}</div>`;
+  btn=`<button class="b" onclick="listen()">${s(I.rep)}${t.again}</button><button class="b" onclick="close_()">${t.cancel}</button><button class="b p" onclick="hw.push(document.getElementById('nm').value||'${t.newname}');close_();card()">${s(I.check)}${t.save}</button>`}
+ d.innerHTML=head+body+`<div class="btns">${btn}</div>`;}
+document.getElementById("lang").onclick=()=>{L=L=="ar"?"en":"ar";card()};
+card();
+</script>
+</body>
+</html>

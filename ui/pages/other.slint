@@ -1,8 +1,8 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, SectionTitle, Tag, Toggle, Keys, Dialog, Seg } from "../widgets.slint";
-import { State, Api, SettingRow, DeviceRow } from "../state.slint";
-import { LineEdit, ScrollView, Slider, ComboBox } from "std-widgets.slint";
+import { Btn, DeleteBtn, Icon, Card, Rise, Page, PageHead, SectionTitle, Tag, Toggle, Keys, Dialog, Seg, TextBox } from "../widgets.slint";
+import { State, Api, SettingRow } from "../state.slint";
+import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
 
 /// A check box; greyed out (and fixed) when it can't change.
 component Check inherits HorizontalLayout {
@@ -37,280 +37,106 @@ component Check inherits HorizontalLayout {
     }
 }
 
-component DeviceCard inherits Card {
-    in property <DeviceRow> d;
-    in property <int> index;
+/// Learning an extra mouse button: opened by the + next to "Extra buttons" in
+/// a profile. Listen, press the button, name it and save it.
+export component LearnDialog inherits Dialog {
+    title: @tr("Add a mouse button");
+    panel-width: 560px;
+    close => { Api.close-modal(); }
     VerticalLayout {
-        padding: 18px;
-        spacing: 14px;
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 16px;
         HorizontalLayout {
-            spacing: 14px;
-            Rectangle {
-                width: 46px;
-                height: 46px;
-                border-radius: 13px * Theme.round;
-                background: @linear-gradient(135deg, Theme.accent.with-alpha(0.16) 0%, #7a5cff2a 100%);
-                Icon { d: Icons.mouse; size: 24px; color: #9fc2ff; }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.name; color: #ffffff; font-weight: 650; font-size: 15px; overflow: elide; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
-            }
-            if d.mapped > 0: VerticalLayout { alignment: center; Tag { text: d.mapped == 1 ? @tr("1 learned button") : @tr("{} learned buttons", d.mapped); kind: 2; } }
-        }
-        if d.has-dpi: VerticalLayout {
-            spacing: 6px;
-            HorizontalLayout {
-                Icon { d: Icons.speed; size: 15px; color: Theme.muted; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: "  DPI"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: d.dpi-values[Math.round(sl.value)];
-                    font-size: 22px;
-                    font-weight: 700;
-                    color: #ffffff;
-                }
-            }
-            sl := Slider {
-                minimum: 0;
-                maximum: max(1, d.dpi-values.length - 1);
-                value: d.dpi-index;
-                changed(v) => { Api.hw-dpi(root.index, Math.round(v)); }
-            }
-            HorizontalLayout {
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.dpi-values[0]; color: Theme.muted; font-size: 11px; horizontal-stretch: 1; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: d.dpi-values[d.dpi-values.length - 1]; color: Theme.muted; font-size: 11px; }
-            }
-        }
-        if d.has-lighting: VerticalLayout {
-            spacing: 6px;
-            HorizontalLayout {
-                spacing: 6px;
-                Icon { d: Icons.light; size: 15px; color: Theme.muted; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Lighting"); color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-            }
-            ComboBox { transform-scale-x: Theme.flip;
-                model: [@tr("Breathing · slow"), @tr("Breathing"), @tr("Breathing · medium"), @tr("Cycle"), @tr("Cycle · fast"), @tr("Cycle · fastest"), @tr("Steady"), @tr("Off")];
-                current-index: d.lighting;
-                selected => { Api.hw-light(self.current-index); }
-            }
-        }
-        if !d.has-dpi && !d.has-lighting: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-            text: @tr("No DPI or lighting control for this mouse. Its extra buttons can still be learned below.");
-            color: Theme.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-    }
-}
-
-export component HardwarePage inherits Page {
-    PageHead {
-        title: @tr("Mouse");
-        sub: @tr("DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile.");
-        VerticalLayout { alignment: center; Btn { text: @tr("Refresh"); icon: Icons.repeat; clicked => { Api.hw-refresh(); } } }
-    }
-    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("DEVICES"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-    Rectangle { height: 10px; }
-    if State.hw-loading: Card { height: 60px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Looking for mice…"); color: Theme.muted; } }
-    if !State.hw-loading && State.hw-devices.length == 0: Card { height: 60px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No mice found."); color: Theme.muted; } }
-    VerticalLayout {
-        spacing: 12px;
-        for d[i] in State.hw-devices: DeviceCard { d: d; index: i; order: i; }
-    }
-    SectionTitle { text: @tr("LEARN A BUTTON"); }
-    Card {
-        border-color: State.hw-learn == 1 ? #ff9a2e66 : State.hw-learn == 2 ? #3fd27a66 : Theme.line;
-        HorizontalLayout {
-            padding: 18px;
-            spacing: 18px;
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 56px;
-                    height: 56px;
-                    border-radius: 16px * Theme.round;
-                    background: State.hw-learn == 1 ? #ff9a2e22 : State.hw-learn == 2 ? #3fd27a1f : Theme.panel3;
-                    Icon {
-                        d: State.hw-learn == 2 ? Icons.check : Icons.chip;
-                        size: 28px;
-                        color: State.hw-learn == 1 ? Theme.orange : State.hw-learn == 2 ? Theme.ok : Theme.text2;
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                spacing: 6px;
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: State.hw-learn == 0 ? @tr("Teach InputForge an extra mouse button") : State.hw-learn == 1 ? @tr("● Listening… press the button now") : State.hw-learn-dup != "" ? @tr("Already learned") : @tr("Button found");
-                    color: State.hw-learn == 1 ? Theme.orange : State.hw-learn-dup != "" ? Theme.danger : #ffffff;
-                    font-weight: 700;
-                }
-                if State.hw-learn == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: @tr("Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored.");
-                    color: Theme.muted;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
-                if State.hw-learn == 1: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: @tr("Press the button once and let go. Stopping in {} s.", State.hw-learn-left);
-                    color: Theme.muted;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
-                if State.hw-learn == 2 && State.hw-learn-dup != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: @tr("This button is already saved as \"{}\". Listen again for another one.", State.hw-learn-dup);
-                    color: Theme.muted;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
-                if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    LineEdit { transform-scale-x: Theme.flip;
-                        width: 260px;
-                        text <=> State.hw-name;
-                        placeholder-text: @tr("Name it, e.g. G7 or Sniper");
-                        // Ready to type over the suggested name.
-                        init => {
-                            self.focus();
-                            self.select-all();
-                        }
-                        accepted => { Api.hw-save-map(); }
-                    }
-                    Btn { kind: 1; text: @tr("Save button"); icon: Icons.check; enabled: State.hw-name != ""; clicked => { Api.hw-save-map(); } }
-                }
-                if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    padding-top: 4px;
-                    Check {
-                        text: @tr("Turn off the button's own job while InputForge uses it");
-                        enabled: State.hw-learn-own == 1;
-                        checked: State.hw-learn-own == 0 ? false : State.hw-learn-own == 2 ? true : State.hw-turn-off;
-                        toggled => { State.hw-turn-off = !State.hw-turn-off; }
-                    }
-                    if State.hw-learn-own != 0: VerticalLayout { alignment: center; Tag { text: @tr("Recommended"); kind: 1; } }
-                }
-                if State.hw-learn == 2 && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: State.hw-learn-own == 2 ? @tr("Always off on this mouse: the button only does what you bind it to.")
-                        : State.hw-learn-own == 0 ? @tr("This mouse does the button's own job by itself, so InputForge can't turn it off. Your binding runs as well.")
-                        : State.hw-turn-off ? @tr("The button only does what you bind it to. Where nothing is bound, it works as before.")
-                        : @tr("The button keeps doing its own job (Back, a key…), and your binding runs as well.");
-                    color: Theme.muted;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
-                if State.hw-learn == 2: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-info; color: Theme.text2; font-size: 12px; }
-                if State.hw-learn == 2 && State.hw-learn-note != "" && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                if State.hw-learn == 0: Btn { kind: 1; text: @tr("Start"); icon: Icons.record; clicked => { Api.hw-learn-start(); } }
-                if State.hw-learn == 2: Btn { text: @tr("Listen again"); icon: Icons.repeat; clicked => { Api.hw-learn-again(); } }
-                if State.hw-learn != 0: Btn { text: State.hw-learn == 2 ? @tr("Cancel") : @tr("Stop"); icon: Icons.stop; clicked => { Api.hw-learn-stop(); } }
-            }
-        }
-    }
-    SectionTitle {
-        text: @tr("LEARNED BUTTONS");
-        Tag { text: State.hw-maps.length; }
-        Rectangle { horizontal-stretch: 1; }
-        if State.hw-maps.length > 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Press one to see it light up · double-click a name to rename"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-    }
-    if State.hw-maps.length == 0: Card { height: 70px; Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("No learned buttons yet."); color: Theme.muted; } }
-    mg := Rectangle {
-        property <int> cols: max(1, Math.floor((self.width + 10px) / 260px));
-        property <length> cw: (self.width - (cols - 1) * 10px) / cols;
-        height: max(0px, Math.ceil(State.hw-maps.length / cols) * 72px - 10px);
-        for m[i] in State.hw-maps: Rise {
-            order: i;
-            x: Math.mod(i, mg.cols) * (mg.cw + 10px);
-            y: Math.floor(i / mg.cols) * 72px;
-            width: mg.cw;
-            height: 62px;
-            border-radius: 12px * Theme.round;
-            background: m.down ? #3a2306 : Theme.panel;
-            border-width: 1px;
-            border-color: m.down ? Theme.orange : Theme.line;
-            animate background, border-color { duration: 90ms; }
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 10px;
-                spacing: 12px;
+            spacing: 16px;
                 VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 38px;
-                        height: 38px;
-                        border-radius: 10px * Theme.round;
-                        background: #10292a;
-                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.short; color: Theme.teal; font-size: 10px; font-weight: 800; }
+                        width: 56px;
+                        height: 56px;
+                        border-radius: 16px * Theme.round;
+                        background: State.hw-learn == 1 ? #ff9a2e22 : State.hw-learn == 2 ? #3fd27a1f : Theme.panel3;
+                        Icon {
+                            d: State.hw-learn == 2 ? Icons.check : Icons.chip;
+                            size: 28px;
+                            color: State.hw-learn == 1 ? Theme.orange : State.hw-learn == 2 ? Theme.ok : Theme.text2;
+                        }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    if State.hw-renaming != m.name: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                        text: m.name;
-                        color: #ffffff;
-                        font-weight: 650;
-                        overflow: elide;
-                        TouchArea { double-clicked => { State.hw-renaming = m.name; } }
+                    spacing: 6px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: State.hw-learn == 0 ? @tr("Teach InputForge an extra mouse button") : State.hw-learn == 1 ? @tr("● Listening… press the button now") : State.hw-learn-dup != "" ? @tr("Already learned") : @tr("Button found");
+                        color: State.hw-learn == 1 ? Theme.orange : State.hw-learn-dup != "" ? Theme.danger : #ffffff;
+                        font-weight: 700;
                     }
-                    if State.hw-renaming == m.name: LineEdit { transform-scale-x: Theme.flip;
-                        height: 28px;
-                        text: m.name;
-                        init => {
-                            self.focus();
-                            self.select-all();
-                        }
-                        accepted(t) => { Api.hw-rename(m.name, t); }
-                        changed has-focus => {
-                            if (!self.has-focus && State.hw-renaming == m.name) {
-                                Api.hw-rename(m.name, self.text);
+                    if State.hw-learn == 0: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored.");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if State.hw-learn == 1: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("Press the button once and let go. Stopping in {} s.", State.hw-learn-left);
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if State.hw-learn == 2 && State.hw-learn-dup != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("This button is already saved as \"{}\". Listen again for another one.", State.hw-learn-dup);
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        TextBox {
+                            horizontal-stretch: 1;
+                            text <=> State.hw-name;
+                            placeholder-text: @tr("Name it, e.g. G7 or Sniper");
+                            // Ready to type over the suggested name.
+                            init => {
+                                self.grab();
+                                self.select-all();
                             }
+                            accepted => { Api.hw-save-map(); }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.kind + " · " + m.sub; color: Theme.muted; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
-                        // Its own job: off (only what it's bound to) or kept. Click to switch.
-                        if m.own == 1: Rectangle {
-                            width: ot.preferred-width + 12px;
-                            height: 18px;
-                            border-radius: 9px;
-                            background: m.keep ? #ff9a2e22 : #3fd27a1f;
-                            ot := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: m.keep ? @tr("keeps own job") : @tr("own job off"); color: m.keep ? Theme.orange : Theme.ok; font-size: 10px; font-weight: 700; }
-                            TouchArea { mouse-cursor: pointer; clicked => { Api.hw-keep-own(m.name); } }
+                    if State.hw-learn == 2 && State.hw-learn-dup == "": HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        padding-top: 4px;
+                        Check {
+                            text: @tr("Turn off the button's own job while InputForge uses it");
+                            enabled: State.hw-learn-own == 1;
+                            checked: State.hw-learn-own == 0 ? false : State.hw-learn-own == 2 ? true : State.hw-turn-off;
+                            toggled => { State.hw-turn-off = !State.hw-turn-off; }
                         }
+                        if State.hw-learn-own != 0: VerticalLayout { alignment: center; Tag { text: @tr("Recommended"); kind: 1; } }
                     }
+                    if State.hw-learn == 2 && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: State.hw-learn-own == 2 ? @tr("Always off on this mouse: the button only does what you bind it to.")
+                            : State.hw-learn-own == 0 ? @tr("This mouse does the button's own job by itself, so InputForge can't turn it off. Your binding runs as well.")
+                            : State.hw-turn-off ? @tr("The button only does what you bind it to. Where nothing is bound, it works as before.")
+                            : @tr("The button keeps doing its own job (Back, a key…), and your binding runs as well.");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if State.hw-learn == 2: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-info; color: Theme.text2; font-size: 12px; }
+                    if State.hw-learn == 2 && State.hw-learn-note != "" && State.hw-learn-dup == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.hw-learn-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                 }
-                VerticalLayout { alignment: center; DeleteBtn { small: true; text: ""; confirmed => { Api.hw-remove(m.name); } } }
-            }
         }
-    }
-    if State.hw-log != "" && State.hw-learn != 0: SectionTitle { text: @tr("REPORTS"); }
-    if State.hw-log != "" && State.hw-learn != 0: Rectangle {
-        height: 170px;
-        border-radius: 12px * Theme.round;
-        background: Theme.bg2;
-        border-width: 1px;
-        border-color: Theme.line;
-        ScrollView {
-            content-width: self.visible-width;
-            content-height: lt.preferred-height + 20px;
-            lt := Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                x: 12px;
-                y: 10px;
-                text: State.hw-log;
-                font-family: "Cascadia Mono";
-                font-size: 12px;
-                color: #9da0b5;
-            }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            if State.hw-learn == 2: Btn { text: @tr("Listen again"); icon: Icons.repeat; clicked => { Api.hw-learn-again(); } }
+            Btn { text: State.hw-learn == 1 ? @tr("Stop") : @tr("Cancel"); clicked => { Api.close-modal(); } }
+            if State.hw-learn == 0: Btn { kind: 1; text: @tr("Start"); icon: Icons.record; clicked => { Api.hw-learn-start(); } }
+            if State.hw-learn == 2 && State.hw-learn-dup == "": Btn { kind: 1; text: @tr("Save button"); icon: Icons.check; enabled: State.hw-name != ""; clicked => { Api.hw-save-map(); } }
         }
     }
 }
@@ -460,6 +286,9 @@ component AboutColumn inherits VerticalLayout {
 
 export component SettingsPage inherits Page {
     max-content: 900px + 24px + 300px;
+    // A narrow window: the app's column goes under the settings instead of
+    // beside them, so nothing is cut off.
+    property <bool> wide: root.visible-width >= 1080px;
     HorizontalLayout {
         spacing: 24px;
         alignment: start;
@@ -680,6 +509,62 @@ export component SettingsPage inherits Page {
                         spacing: 16px;
                         VerticalLayout {
                             alignment: center;
+                            Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.gamepad; color: Theme.text2; } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Game library"); color: Theme.text; font-weight: 600; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Empty it to start again from nothing: games, play time and pictures."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Btn { kind: 2; text: @tr("Clear library…"); icon: Icons.trash; clicked => { Api.clear-library(); } } }
+                    }
+                }
+                Rectangle { height: 10px; }
+                Card {
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.search; color: Theme.text2; } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Game database (IGDB)"); color: Theme.text; font-weight: 600; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Find it online also searches IGDB, for games Steam and Epic don't have. It needs a free key: make an app at dev.twitch.tv/console and copy its Client ID and Client Secret here."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            TextBox {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Client ID");
+                                text <=> State.set-igdb-id;
+                                edited => { Api.set-igdb(State.set-igdb-id, State.set-igdb-secret); }
+                            }
+                            TextBox {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Client Secret");
+                                input-type: password;
+                                text <=> State.set-igdb-secret;
+                                edited => { Api.set-igdb(State.set-igdb-id, State.set-igdb-secret); }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 10px; }
+                Card {
+                    height: 74px;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
                             Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.info; color: Theme.text2; } }
                         }
                         VerticalLayout {
@@ -692,7 +577,20 @@ export component SettingsPage inherits Page {
                     }
                 }
         }
-        AboutColumn { width: 300px; }
+        // Beside the settings it stays in view while they scroll, down to
+        // the end of the column it sits in.
+        if root.wide: Rectangle {
+            width: 300px;
+            about := AboutColumn {
+                width: parent.width;
+                height: self.preferred-height;
+                y: max(0px, min(-root.content-y, parent.height - self.height));
+            }
+        }
+    }
+    if !root.wide: HorizontalLayout {
+        padding-top: 18px;
+        AboutColumn { max-width: 900px; horizontal-stretch: 1; }
     }
 }
 

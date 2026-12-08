@@ -1,0 +1,305 @@
+// Big Picture: the game library full screen, for the couch and the controller.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "widgets.slint";
+import { GameCard } from "state.slint";
+
+/// A card in a row: its place in the whole row, and the game.
+export struct BigCard { idx: int, g: GameCard }
+/// focus: the card picked in this row; scroll: the first card shown.
+export struct BigRow { title: string, cards: [BigCard], count: int, focus: int, scroll: int }
+
+component Tile inherits Rectangle {
+    in property <GameCard> g;
+    in property <bool> on;
+    in property <float> s;
+    callback clicked;
+    transform-scale-x: on ? 1.1 : 1;
+    transform-scale-y: on ? 1.1 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 160ms; easing: ease-out; }
+    border-radius: 10px * s;
+    drop-shadow-blur: on ? 40px * s : 10px * s;
+    drop-shadow-color: on ? Theme.accent.with-alpha(0.45) : #000000c0;
+    Rectangle {
+        clip: true;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(160deg, g.tint 0%, g.tint.darker(70%) 100%);
+        if !g.has-cover: Text { transform-scale-x: Theme.flip;
+            x: 14px * s;
+            width: parent.width - 28px * s;
+            text: g.name;
+            color: #ffffffd8;
+            font-size: 24px * s;
+            font-weight: 700;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if g.has-cover: Image { transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: g.cover;
+            image-fit: cover;
+            opacity: g.installed ? 1 : 0.5;
+        }
+    }
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: on ? 4px * s : 0px;
+        border-color: g.running ? Theme.ok : #ffffff;
+    }
+    if g.running: Rectangle {
+        x: 10px * s;
+        y: 10px * s;
+        height: 30px * s;
+        width: rl.preferred-width;
+        border-radius: 15px * s;
+        background: Theme.ok;
+        rl := HorizontalLayout {
+            padding-left: 10px * s;
+            padding-right: 12px * s;
+            spacing: 5px * s;
+            Icon { d: Icons.play; size: 16px * s; color: #002810; }
+            Text { transform-scale-x: Theme.flip; text: @tr("Playing"); color: #002810; font-size: 15px * s; font-weight: 700; vertical-alignment: center; }
+        }
+    }
+    if g.favorite: Rectangle {
+        x: parent.width - 44px * s;
+        y: 10px * s;
+        width: 34px * s;
+        height: 34px * s;
+        border-radius: 17px * s;
+        background: #000000a8;
+        Icon { d: Icons.star; size: 20px * s; color: Theme.warn; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A controller button as it looks on the controller, with what it does.
+component Hint inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <color> tint;
+    in property <string> text;
+    in property <float> s;
+    spacing: 10px * s;
+    Rectangle {
+        width: 34px * s;
+        height: 34px * s;
+        border-radius: 17px * s;
+        background: #ffffff1a;
+        border-width: 2px * s;
+        border-color: root.tint;
+        Text { transform-scale-x: Theme.flip; text: root.glyph; color: root.tint; font-size: 17px * s; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text { transform-scale-x: Theme.flip; text: root.text; color: #ffffffd0; font-size: 19px * s; font-weight: 600; vertical-alignment: center; }
+}
+
+export component BigWindow inherits Window {
+    title: "InputForge";
+    background: #000000;
+    default-font-family: Theme.font;
+    preferred-width: 1600px;
+    preferred-height: 900px;
+
+    in property <[BigRow]> rows;
+    in property <int> cur-row;
+    // Two backgrounds, so a new one fades in over the last.
+    in property <image> bg-a;
+    in property <image> bg-b;
+    in property <bool> has-a;
+    in property <bool> has-b;
+    in property <bool> show-b;
+    in property <GameCard> cur;
+    in property <image> logo;
+    in property <bool> has-logo;
+    in property <string> meta;
+    in property <string> genres;
+    in property <string> clock;
+    in property <bool> playstation;
+    in property <string> toast;
+    in property <string> empty;
+    callback nav(string);
+    callback click(int, int);
+
+    property <float> s: min(self.height / 1080px, self.width / 1600px);
+    property <length> card-w: 200px * s;
+    property <length> card-h: 300px * s;
+    property <length> step: card-w + 30px * s;
+    property <length> side: 90px * s;
+    property <length> rows-y: max(480px * s, self.height - 470px * s);
+    property <length> row-h: card-h + 110px * s;
+
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow { root.nav("Left"); return accept; }
+            if e.text == Key.RightArrow { root.nav("Right"); return accept; }
+            if e.text == Key.UpArrow { root.nav("Up"); return accept; }
+            if e.text == Key.DownArrow { root.nav("Down"); return accept; }
+            if e.text == Key.Return || e.text == " " { root.nav("A"); return accept; }
+            if e.text == Key.Escape || e.text == Key.Backspace { root.nav("B"); return accept; }
+            if e.text == "f" || e.text == "F" { root.nav("Y"); return accept; }
+            if e.text == Key.PageUp { root.nav("LB"); return accept; }
+            if e.text == Key.PageDown { root.nav("RB"); return accept; }
+            reject
+        }
+    }
+
+    // The picked game's picture, behind everything.
+    Rectangle {
+        background: @linear-gradient(160deg, cur.tint.darker(30%) 0%, #000000 100%);
+        if root.has-a: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.bg-a;
+            image-fit: cover;
+            opacity: root.show-b ? 0 : 1;
+            animate opacity { duration: 450ms; easing: ease-in-out; }
+        }
+        if root.has-b: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.bg-b;
+            image-fit: cover;
+            opacity: root.show-b ? 1 : 0;
+            animate opacity { duration: 450ms; easing: ease-in-out; }
+        }
+    }
+    main := Rectangle {
+        transform-scale-x: Theme.flip;
+        Rectangle { background: @linear-gradient(90deg, #000000e8 0%, #00000088 45%, #00000000 75%); }
+        Rectangle { background: @linear-gradient(180deg, #00000060 0%, #00000000 18%, #00000000 38%, #000000f0 72%); }
+
+        // Top: the app, and the time.
+        HorizontalLayout {
+            y: 34px * s;
+            height: 48px * s;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: 14px * s;
+            Image { source: @image-url("../assets/app/logo.png"); width: 44px * s; height: 44px * s; }
+            Text { transform-scale-x: Theme.flip;
+                text: @tr("Games");
+                color: #ffffff;
+                font-size: 30px * s;
+                font-family: Theme.title-font;
+                font-weight: Theme.rtl ? 400 : 700;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Hint { s: root.s; glyph: root.playstation ? "✕" : "A"; tint: root.playstation ? #7fb2ff : #5fd35f; text: root.cur.running ? @tr("Playing now") : @tr("Play"); }
+            Rectangle { width: 22px * s; }
+            Hint { s: root.s; glyph: root.playstation ? "△" : "Y"; tint: root.playstation ? #4fd6b0 : #f5c542; text: root.cur.favorite ? @tr("Remove from favorites") : @tr("Add to favorites"); }
+            Rectangle { width: 22px * s; }
+            Hint { s: root.s; glyph: root.playstation ? "○" : "B"; tint: root.playstation ? #ff6b7a : #ff5a5a; text: @tr("Exit"); }
+            Rectangle { width: 40px * s; }
+            Text { transform-scale-x: Theme.flip;
+                text: root.clock;
+                color: #ffffff;
+                font-size: 30px * s;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        // The picked game: its logo (or name) and what's known.
+        if root.has-logo: Image { transform-scale-x: Theme.flip;
+            x: root.side;
+            y: 120px * s;
+            width: min(620px * s, parent.width * 0.45);
+            height: max(80px * s, root.rows-y - 300px * s);
+            source: root.logo;
+            image-fit: contain;
+            horizontal-alignment: Theme.rtl ? ImageHorizontalAlignment.right : ImageHorizontalAlignment.left;
+            vertical-alignment: ImageVerticalAlignment.bottom;
+        }
+        if !root.has-logo: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            x: root.side;
+            y: 120px * s;
+            width: parent.width * 0.55;
+            height: max(80px * s, root.rows-y - 300px * s);
+            text: root.cur.name;
+            color: #ffffff;
+            font-size: 64px * s;
+            font-family: Theme.title-font;
+            font-weight: Theme.rtl ? 400 : 800;
+            wrap: word-wrap;
+            vertical-alignment: bottom;
+        }
+        VerticalLayout {
+            x: root.side;
+            y: root.rows-y - 160px * s;
+            width: parent.width * 0.6;
+            spacing: 8px * s;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.meta;
+                color: root.cur.running ? Theme.ok : #ffffffe0;
+                font-size: 24px * s;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: root.genres;
+                color: #ffffff99;
+                font-size: 19px * s;
+                overflow: elide;
+            }
+        }
+
+        if root.rows.length == 0: Text { transform-scale-x: Theme.flip;
+            y: root.rows-y;
+            width: parent.width;
+            text: root.empty;
+            color: #ffffffb0;
+            font-size: 26px * s;
+            horizontal-alignment: center;
+        }
+
+        // The rows: the picked one on top, the ones above slide away.
+        for r[ri] in root.rows: Rectangle {
+            property <float> sc: r.scroll;
+            animate sc { duration: 200ms; easing: ease-out; }
+            property <int> off: ri - root.cur-row;
+            y: root.rows-y + off * root.row-h;
+            animate y { duration: 260ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+            height: root.row-h;
+            opacity: off < 0 ? 0 : off == 0 ? 1 : 0.55;
+            animate opacity { duration: 220ms; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                x: root.side;
+                y: 0px;
+                width: parent.width - 2 * root.side;
+                text: r.title;
+                color: #ffffff;
+                font-size: 24px * s;
+                font-weight: 700;
+            }
+            for c in r.cards: Tile {
+                s: root.s;
+                g: c.g;
+                on: ri == root.cur-row && c.idx == r.focus;
+                x: root.side + (c.idx - parent.sc) * root.step;
+                y: 54px * s;
+                width: root.card-w;
+                height: root.card-h;
+                clicked => { root.click(ri, c.idx); }
+            }
+        }
+
+        if root.toast != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 110px * s;
+            width: tl.preferred-width;
+            height: 56px * s;
+            border-radius: 28px * s;
+            background: #000000c8;
+            border-width: 1px;
+            border-color: #ffffff30;
+            tl := HorizontalLayout {
+                padding-left: 26px * s;
+                padding-right: 26px * s;
+                Text { transform-scale-x: Theme.flip; text: root.toast; color: #ffffff; font-size: 22px * s; font-weight: 600; vertical-alignment: center; }
+            }
+        }
+    }
+}

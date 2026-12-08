@@ -1,8 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap } from "../widgets.slint";
+import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap, TextBox } from "../widgets.slint";
 import { State, Api, ToolUse } from "../state.slint";
-import { LineEdit } from "std-widgets.slint";
 import { SettingGroup } from "other.slint";
 
 /// One shortcut of a tool: its profile and keys. A click opens it in the
@@ -183,6 +182,22 @@ component KeyHelp inherits HorizontalLayout {
     Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.does; color: Theme.text2; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
 }
 
+/// A heading over a group in the tools list.
+component GroupLabel inherits Rectangle {
+    in property <string> text;
+    height: 30px;
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        x: 10px;
+        y: parent.height - self.height - 4px;
+        width: parent.width - 20px;
+        text: root.text;
+        color: Theme.muted;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+    }
+}
+
 /// One tool in the tools list.
 component ToolTab inherits Rectangle {
     in property <string> icon;
@@ -242,6 +257,8 @@ export component ToolsPage inherits Page {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 4px;
+                    // For players and content makers first; the rest under "More tools".
+                    GroupLabel { text: @tr("FOR GAMING AND CREATING"); }
                     ToolTab {
                         icon: Icons.eyedropper;
                         tint: #f2c14e;
@@ -258,22 +275,30 @@ export component ToolsPage inherits Page {
                         on: root.sel == 1;
                         clicked => { root.sel = 1; }
                     }
-                    for t[i] in [
-                        { icon: Icons.pin, tint: Theme.teal, title: @tr("Always on top") },
-                        { icon: Icons.monitor, tint: Theme.warn, title: @tr("Keep awake") },
-                        { icon: Icons.mouse, tint: Theme.pink, title: @tr("Find my mouse") },
-                        { icon: Icons.copy, tint: Theme.orange, title: @tr("Paste plain text") },
-                        { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot") },
-                        { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen") },
-                        { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history") },
-                        { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor") }]: ToolTab {
+                    for t in [
+                        { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot"), at: 7 },
+                        { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history"), at: 9 },
+                        { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor"), at: 10 }]: ToolTab {
                         icon: t.icon;
                         tint: t.tint;
                         title: t.title;
-                        // The shortcut guide (2) lives on the Guide page.
-                        sub: i == 7 ? (State.mon-on ? @tr("On now") : @tr("Off")) : i == 1 && State.awake-on ? @tr("On now") : State.tool-uses[i + 3] == "" ? @tr("No shortcut yet") : State.tool-uses[i + 3];
-                        on: root.sel == i + 3;
-                        clicked => { root.sel = i + 3; }
+                        sub: t.at == 10 ? (State.mon-on ? @tr("On now") : @tr("Off")) : State.tool-uses[t.at] == "" ? @tr("No shortcut yet") : State.tool-uses[t.at];
+                        on: root.sel == t.at;
+                        clicked => { root.sel = t.at; }
+                    }
+                    GroupLabel { text: @tr("MORE TOOLS"); }
+                    for t in [
+                        { icon: Icons.pin, tint: Theme.teal, title: @tr("Always on top"), at: 3 },
+                        { icon: Icons.monitor, tint: Theme.warn, title: @tr("Keep awake"), at: 4 },
+                        { icon: Icons.mouse, tint: Theme.pink, title: @tr("Find my mouse"), at: 5 },
+                        { icon: Icons.copy, tint: Theme.orange, title: @tr("Paste plain text"), at: 6 },
+                        { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen"), at: 8 }]: ToolTab {
+                        icon: t.icon;
+                        tint: t.tint;
+                        title: t.title;
+                        sub: t.at == 4 && State.awake-on ? @tr("On now") : State.tool-uses[t.at] == "" ? @tr("No shortcut yet") : State.tool-uses[t.at];
+                        on: root.sel == t.at;
+                        clicked => { root.sel = t.at; }
                     }
                 }
             }
@@ -736,8 +761,7 @@ export component ToolsPage inherits Page {
                     Option {
                         title: @tr("Never keep from");
                         desc: @tr("Programs whose copies are never kept, by name, with commas between: keepass, bitwarden");
-                        LineEdit {
-                            transform-scale-x: Theme.flip;
+                        TextBox {
                             width: 260px;
                             text: State.clip-skip;
                             placeholder-text: "keepass, bitwarden";

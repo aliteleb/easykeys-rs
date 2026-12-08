@@ -154,7 +154,7 @@ pub fn sync(u: &Ui) {
     let any = !on.is_empty();
     WATCH.with(|t| {
         if any && !t.running() {
-            t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1500), || super::with(|u| sync(u)));
+            t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1500), || super::when_idle("tray tools", || super::with(|u| sync(u))));
         } else if !any && t.running() {
             t.stop();
         }

@@ -3,7 +3,8 @@
 //! opens with the details and "free memory". The readings come from
 //! src/monitor.rs.
 
-use super::{StatItem, StatsBar, StatsPanel, Theme};
+use super::monbar;
+use super::{StatItem, StatsPanel, Theme};
 use crate::i18n::tr;
 use crate::monitor::{self, Sample};
 use serde_json::{Value, json};
@@ -21,7 +22,6 @@ pub const RATES: [u64; 3] = [500, 1000, 2000];
 pub const AUTO: [i64; 4] = [0, 80, 85, 90];
 /// The black backing's strength, percent (0: none).
 pub const BACKING: [i64; 5] = [0, 25, 50, 75, 100];
-const BAR_H: f32 = 22.0;
 const PANEL_W: f32 = 380.0;
 /// Automatic freeing waits this long after the last time.
 const AUTO_GAP: Duration = Duration::from_secs(600);
@@ -70,14 +70,13 @@ pub fn cfg() -> Cfg {
 }
 
 struct Sb {
-    bar: StatsBar,
+    /// The bar itself is src/ui/monbar.rs, on its own thread.
     panel: StatsPanel,
     cfg: Cfg,
     panel_open: bool,
     /// Hidden because a full-screen app is in front.
     covered: bool,
     watch: slint::Timer,
-    drag: slint::Timer,
     freeing: bool,
     last_free: Option<Instant>,
     note: String,
@@ -95,9 +94,9 @@ fn with_sb<R>(f: impl FnOnce(&mut Sb) -> R) -> Option<R> {
 pub fn sync() {
     let c = cfg();
     if !c.on {
+        monbar::hide();
         with_sb(|s| {
             s.cfg = c.clone();
-            let _ = s.bar.hide();
             let _ = s.panel.hide();
             s.panel_open = false;
             s.watch.stop();
@@ -107,10 +106,18 @@ pub fn sync() {
     }
     let exists = SB.with(|c| c.borrow().is_some());
     if !exists {
-        let (Ok(bar), Ok(panel)) = super::without_taskbar(|| (StatsBar::new(), StatsPanel::new())) else { return };
-        bar.on_open_panel(|| toggle_panel());
-        bar.on_start_drag(start_drag);
-        bar.on_free(|| free(false));
+        let Ok(panel) = super::without_taskbar(StatsPanel::new) else { return };
+        monbar::init(
+            || {
+                let _ = slint::invoke_from_event_loop(toggle_panel);
+            },
+            |x, y| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_sb(|s| s.cfg.pos = Some((x, y)));
+                    super::with(move |u| super::settings::set(u, "MonPos".into(), json!([x, y])));
+                });
+            },
+        );
         panel.on_free(|| free(false));
         panel.on_dismiss(close_panel);
         panel.on_settings(|| {
@@ -123,13 +130,11 @@ pub fn sync() {
         });
         SB.with(|cell| {
             *cell.borrow_mut() = Some(Sb {
-                bar,
                 panel,
                 cfg: c.clone(),
                 panel_open: false,
                 covered: false,
                 watch: slint::Timer::default(),
-                drag: slint::Timer::default(),
                 freeing: false,
                 last_free: None,
                 note: String::new(),
@@ -138,21 +143,12 @@ pub fn sync() {
     }
     with_sb(|s| {
         s.cfg = c.clone();
-        theme(&s.bar.global::<Theme>());
         theme(&s.panel.global::<Theme>());
         s.panel.set_free_note(note(s).into());
-        s.bar.set_backing(c.backing as f32 / 100.0);
-        if !s.covered {
-            let _ = s.bar.show();
-            decorate(s.bar.window(), false);
-            // A new side takes effect at once, not with the next new reading.
-            let shown: Vec<String> = s.bar.get_items().iter().map(|i| i.id.to_string()).collect();
-            if !shown.is_empty() {
-                place_bar(s, &shown);
-            }
-        }
     });
+    monbar::set_draggable(c.drag);
     monitor::run(true, c.rate, tick);
+    // A new side or backing takes effect at once, not with the next reading.
     update();
 }
 
@@ -214,7 +210,7 @@ fn item(id: &str, hist: &[Sample], w: f32, h: f32) -> Option<StatItem> {
     let s = hist.last()?;
     let pct = |v: f32| format!("{v:.0}%");
     let (icon, label, value, sub, tint, lvl, vals): (SharedString, String, String, String, Color, i32, Vec<f32>);
-    let ic = |f: fn(&super::Icons) -> SharedString| SB.with(|c| c.borrow().as_ref().map(|s| f(&s.bar.global::<super::Icons>())).unwrap_or_default());
+    let ic = |f: fn(&super::Icons) -> SharedString| SB.with(|c| c.borrow().as_ref().map(|s| f(&s.panel.global::<super::Icons>())).unwrap_or_default());
     match id {
         "cpu" => {
             icon = ic(|i| i.get_chip());
@@ -306,34 +302,24 @@ fn update() {
     if !c.on {
         return;
     }
-    let bar: Vec<StatItem> = c.items.iter().filter_map(|id| item(id, &hist, 0.0, 0.0)).collect();
+    let bar: Vec<monbar::Reading> = c.items.iter().filter_map(|id| item(id, &hist, 0.0, 0.0)).map(|i| reading(&i)).collect();
     let panel_open = with_sb(|s| s.panel_open).unwrap_or(false);
-    let panel: Vec<StatItem> = if panel_open { IDS.iter().filter_map(|id| item(id, &hist, 171.0, 52.0)).collect() } else { Vec::new() };
     let full = c.hide_full && full_screen_in_front();
-    let shown: Vec<String> = bar.iter().map(|i| i.id.to_string()).collect();
-    let n = bar.len();
-    with_sb(|s| {
-        let size_changed = s.bar.get_items().row_count() != n;
-        s.bar.set_items(ModelRc::new(VecModel::from(bar)));
-        if panel_open {
-            s.panel.set_items(ModelRc::new(VecModel::from(panel)));
-        }
-        let mut back = false;
-        if full != s.covered {
-            s.covered = full;
-            if full {
-                let _ = s.bar.hide();
-            } else {
-                let _ = s.bar.show();
-                decorate(s.bar.window(), false);
-                back = true;
-            }
-        }
-        // Shown again after a full-screen app: put it back in its place too.
-        if (size_changed || back || !s.bar.window().is_visible()) && !s.covered {
-            place_bar(s, &shown);
-        }
-    });
+    with_sb(|s| s.covered = full);
+    if panel_open {
+        // The panel is Slint: it waits while the main window moves.
+        super::when_idle("monitor panel", || {
+            let hist = monitor::history();
+            let panel: Vec<StatItem> = IDS.iter().filter_map(|id| item(id, &hist, 171.0, 52.0)).collect();
+            with_sb(|s| s.panel.set_items(ModelRc::new(VecModel::from(panel))));
+        });
+    }
+    if full || bar.is_empty() {
+        monbar::hide();
+    } else {
+        let (x, y, scale) = bar_place(&c, &bar);
+        monbar::show(monbar::Look { readings: bar, backing: c.backing as f32 / 100.0, rtl: crate::i18n::is_arabic(), x, y, scale });
+    }
     // Freeing by itself, at most every ten minutes.
     let s = hist.last().copied().unwrap_or_default();
     if c.auto > 0 && s.ram() >= c.auto as f32 && with_sb(|s| !s.freeing && s.last_free.is_none_or(|t| t.elapsed() > AUTO_GAP)).unwrap_or(false) {
@@ -341,13 +327,18 @@ fn update() {
     }
 }
 
-use slint::Model;
-
-/// Its size for these readings (ui/statsbar.slint: Reading, the free button).
-fn bar_size(ids: &[String]) -> (f32, f32) {
-    let readings: f32 = ids.iter().map(|id| if id == "down" || id == "up" { 91.0 } else { 63.0 }).sum();
-    (readings + ids.len() as f32 * 4.0 + 4.0, BAR_H)
+/// A reading as the bar draws it.
+fn reading(i: &StatItem) -> monbar::Reading {
+    monbar::Reading {
+        icon: i.icon.to_string(),
+        value: i.value.to_string(),
+        tint: (i.tint.red(), i.tint.green(), i.tint.blue()),
+        level: i.level,
+        wide: i.id == "down" || i.id == "up",
+    }
 }
+
+use slint::Model;
 
 fn monitor_of(at: POINT) -> (RECT, f32) {
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -360,17 +351,17 @@ fn monitor_of(at: POINT) -> (RECT, f32) {
     }
 }
 
-/// Above the taskbar on the main screen (left, middle or right), or where it was dragged.
-fn place_bar(s: &Sb, ids: &[String]) {
-    let (lw, lh) = bar_size(ids);
-    s.bar.window().set_size(slint::LogicalSize::new(lw, lh));
-    let probe = s.cfg.pos.map(|(x, y)| POINT { x, y }).unwrap_or(POINT { x: i32::MIN, y: 0 });
+/// Above the taskbar on the main screen (left, middle or right), or where
+/// it was dragged: its top-left (physical pixels) and the screen's scale.
+fn bar_place(c: &Cfg, readings: &[monbar::Reading]) -> (i32, i32, f32) {
+    let (lw, lh) = monbar::size(readings);
+    let probe = c.pos.map(|(x, y)| POINT { x, y }).unwrap_or(POINT { x: i32::MIN, y: 0 });
     let (wa, scale) = monitor_of(probe);
-    let (w, h) = ((lw * scale) as i32, (lh * scale) as i32);
-    let (x, y) = match s.cfg.pos {
+    let (w, h) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
+    let (x, y) = match c.pos {
         Some((x, y)) => (x.clamp(wa.left, (wa.right - w).max(wa.left)), y.clamp(wa.top, (wa.bottom - h).max(wa.top))),
         None => {
-            let x = match s.cfg.place {
+            let x = match c.place {
                 // Right against the screen's edge.
                 0 => wa.left,
                 1 => (wa.left + wa.right - w) / 2,
@@ -380,7 +371,7 @@ fn place_bar(s: &Sb, ids: &[String]) {
             (x, wa.bottom - h)
         }
     };
-    s.bar.window().set_position(slint::PhysicalPosition::new(x, y));
+    (x, y, scale)
 }
 
 fn hwnd_of(w: &slint::Window) -> isize {
@@ -446,41 +437,15 @@ fn full_screen_in_front() -> bool {
     }
 }
 
-/// Dragged with the mouse: Windows moves it; where it ends up is kept.
-fn start_drag() {
-    with_sb(|s| {
-        if !s.cfg.drag {
-            return;
-        }
-        use slint::winit_030::WinitWindowAccessor;
-        s.bar.window().with_winit_window(|w| {
-            let _ = w.drag_window();
-        });
-        let start = s.bar.window().position();
-        s.drag.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
-            let down = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x01) } < 0;
-            if down {
-                return;
-            }
-            with_sb(|s| {
-                s.drag.stop();
-                let p = s.bar.window().position();
-                if p != start {
-                    s.cfg.pos = Some((p.x, p.y));
-                    super::with(move |u| super::settings::set(u, "MonPos".into(), json!([p.x, p.y])));
-                }
-            });
-        });
-    });
-}
-
 fn toggle_panel() {
     if with_sb(|s| s.panel_open).unwrap_or(false) {
         close_panel();
         return;
     }
     with_sb(|s| s.panel_open = true);
-    update();
+    let hist = monitor::history();
+    let items: Vec<StatItem> = IDS.iter().filter_map(|id| item(id, &hist, 171.0, 52.0)).collect();
+    with_sb(|s| s.panel.set_items(ModelRc::new(VecModel::from(items))));
     with_sb(|s| {
         let n = s.panel.get_items().row_count();
         let rows = n.div_ceil(2) as f32;
@@ -488,14 +453,14 @@ fn toggle_panel() {
         s.panel.set_free_note(note(s).into());
         s.panel.set_freeing(s.freeing);
         // Next to the bar, on the side with room.
-        let bp = s.bar.window().position();
-        let bs = s.bar.window().size();
-        let (wa, scale) = monitor_of(POINT { x: bp.x, y: bp.y });
+        let Some((bx, by, bw, bh)) = monbar::rect() else { return };
+        let (bp, bs) = (POINT { x: bx, y: by }, (bw as u32, bh as u32));
+        let (wa, scale) = monitor_of(bp);
         let (w, h) = ((PANEL_W * scale) as i32, (lh * scale) as i32);
         let gap = (8.0 * scale) as i32;
-        let right_side = bp.x + bs.width as i32 / 2 > (wa.left + wa.right) / 2;
-        let x = if right_side { bp.x + bs.width as i32 - w } else { bp.x };
-        let y = if bp.y - h - gap >= wa.top { bp.y - h - gap } else { bp.y + bs.height as i32 + gap };
+        let right_side = bp.x + bs.0 as i32 / 2 > (wa.left + wa.right) / 2;
+        let x = if right_side { bp.x + bs.0 as i32 - w } else { bp.x };
+        let y = if bp.y - h - gap >= wa.top { bp.y - h - gap } else { bp.y + bs.1 as i32 + gap };
         let x = x.clamp(wa.left + 4, (wa.right - w - 4).max(wa.left));
         let y = y.clamp(wa.top + 4, (wa.bottom - h - 4).max(wa.top));
         s.panel.window().set_size(slint::LogicalSize::new(PANEL_W, lh));
@@ -509,7 +474,7 @@ fn toggle_panel() {
         // Closes when something else is clicked (once it had the focus).
         let seen = std::cell::Cell::new(false);
         let since = Instant::now();
-        let bar = hwnd_of(s.bar.window());
+        let bar = monbar::hwnd();
         s.watch.start(slint::TimerMode::Repeated, Duration::from_millis(150), move || {
             let front = unsafe { GetForegroundWindow() }.0 as isize;
             if front == hwnd {
@@ -543,7 +508,6 @@ pub fn free(auto: bool) {
             s.freeing = true;
             s.last_free = Some(Instant::now());
             s.panel.set_freeing(true);
-            s.bar.set_freeing(true);
             true
         });
         // The monitor isn't on: free anyway (its shortcut), just without the panel.
@@ -558,7 +522,6 @@ pub fn free(auto: bool) {
                     s.freeing = false;
                     s.note = text.clone();
                     s.panel.set_freeing(false);
-                    s.bar.set_freeing(false);
                     s.panel.set_free_note(text.clone().into());
                 });
                 let title = if auto { tr("Memory freed by itself") } else { tr("Memory freed") };
@@ -583,26 +546,30 @@ pub fn shot(out: String) {
     slint::Timer::single_shot(Duration::from_millis(9000), move || {
         toggle_panel();
         slint::Timer::single_shot(Duration::from_millis(1200), move || {
+            let c = cfg();
+            let hist = monitor::history();
+            let readings: Vec<monbar::Reading> = c.items.iter().filter_map(|id| item(id, &hist, 0.0, 0.0)).map(|i| reading(&i)).collect();
             with_sb(|s| {
                 s.watch.stop();
-                let bar = s.bar.window().take_snapshot();
+                let (_, _, scale) = bar_place(&c, &readings);
+                let b = monbar::picture(&monbar::Look { readings, backing: c.backing as f32 / 100.0, rtl: crate::i18n::is_arabic(), x: 0, y: 0, scale });
                 let panel = s.panel.window().take_snapshot();
-                if let (Ok(b), Ok(p)) = (bar, panel) {
+                if let Ok(p) = panel {
                     // The panel with the bar under it.
                     let w = b.width().max(p.width());
                     let h = b.height() + p.height() + 10;
                     let mut px = vec![0u8; (w * h * 4) as usize];
-                    let mut put = |img: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, oy: u32| {
-                        for y in 0..img.height() {
-                            for x in 0..img.width() {
-                                let i = ((y * img.width() + x) * 4) as usize;
+                    let mut put = |bytes: &[u8], iw: u32, ih: u32, oy: u32| {
+                        for y in 0..ih {
+                            for x in 0..iw {
+                                let i = ((y * iw + x) * 4) as usize;
                                 let o = (((y + oy) * w + x) * 4) as usize;
-                                px[o..o + 4].copy_from_slice(&img.as_bytes()[i..i + 4]);
+                                px[o..o + 4].copy_from_slice(&bytes[i..i + 4]);
                             }
                         }
                     };
-                    put(&p, 0);
-                    put(&b, p.height() + 10);
+                    put(p.as_bytes(), p.width(), p.height(), 0);
+                    put(b.data(), b.width(), b.height(), p.height() + 10);
                     let _ = std::fs::write(&out, crate::sysinfo::encode_png(w, h, &px));
                 }
             });

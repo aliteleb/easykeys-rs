@@ -9,3 +9,6 @@
 # Remote support tool
 support/target/
 support/bin/
+
+# Claude Code (local)
+/.claude/

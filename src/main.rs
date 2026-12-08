@@ -9,6 +9,7 @@ mod events;
 mod gamepad;
 mod hardware;
 mod i18n;
+mod library;
 mod log;
 mod mic;
 mod monitor;
@@ -60,6 +61,52 @@ fn main() {
     // `--pad-probe [seconds]`: print what every XInput slot holds (diagnostics).
     if let Some(i) = args.iter().position(|a| a == "--pad-probe") {
         gamepad::probe(args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(5));
+        return;
+    }
+
+    // `--games`: find the installed games and print them (diagnostics).
+    if has("--games") {
+        library::print_scan();
+        return;
+    }
+
+    // `--game-art`: fetch the games' pictures and descriptions now (diagnostics).
+    if has("--game-art") {
+        library::print_art();
+        return;
+    }
+
+    // `--fake-games [n]`: time the library with n made-up games (diagnostics).
+    if let Some(i) = args.iter().position(|a| a == "--fake-games") {
+        library::bench(args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(2000));
+        return;
+    }
+
+    // `--add-game <exe>`: add a game by hand (diagnostics, until the page has a button).
+    if let Some(i) = args.iter().position(|a| a == "--add-game") {
+        match library::add_file(args.get(i + 1).map(String::as_str).unwrap_or("")) {
+            Ok(id) => println!("added {id}: {:?}", library::get(&id).map(|g| g.name)),
+            Err(e) => println!("can't add: {e}"),
+        }
+        return;
+    }
+
+    // `--play <id or name>`: start a game and wait until it closes (diagnostics).
+    if let Some(i) = args.iter().position(|a| a == "--play") {
+        let want = args.get(i + 1).cloned().unwrap_or_default().to_lowercase();
+        let all = library::games();
+        let Some(g) = all.iter().find(|g| g.id == want).or_else(|| all.iter().find(|g| g.sort.contains(&want))) else {
+            println!("no game matches {want:?}");
+            return;
+        };
+        let before = (g.plays, g.playtime);
+        match library::play_and_wait(&g.id, true) {
+            Ok(()) => {
+                let after = library::get(&g.id).map(|g| (g.plays, g.playtime)).unwrap_or(before);
+                println!("{}: plays {} -> {}, play time {} s -> {} s", g.name, before.0, after.0, before.1, after.1);
+            }
+            Err(e) => println!("can't start: {e}"),
+        }
         return;
     }
 
@@ -142,6 +189,26 @@ fn main() {
             gamepad::load_settings();
             gamepad::start();
         }
+        // INPUTFORGE_START=hook,fg,settings,library,gamepad: also what the
+        // real app starts (timing a page with them running).
+        let start = std::env::var("INPUTFORGE_START").unwrap_or_default();
+        let on = |k: &str| start.split(',').any(|s| s == k || s == "all");
+        if on("hook") {
+            engine::hook::start();
+        }
+        if on("fg") {
+            engine::foreground::start(|w| app::app().on_window(w));
+        }
+        if on("settings") {
+            apply_startup_settings();
+        }
+        if on("library") {
+            library::start();
+        }
+        if on("gamepad") {
+            gamepad::load_settings();
+            gamepad::start();
+        }
         ui::shot(&get(1), &get(4), &get(2), get(3) == "ar");
         return;
     }
@@ -166,6 +233,7 @@ fn main() {
     engine::hook::start();
     engine::foreground::start(|w| app::app().on_window(w));
     apply_startup_settings();
+    library::start();
     gamepad::load_settings();
     gamepad::start();
     // The startup task from when it was called Easy Keys: one for InputForge instead.

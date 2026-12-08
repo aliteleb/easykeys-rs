@@ -34,6 +34,7 @@ impl App {
     /// Any window without its own profile, InputForge's included, gets Desktop.
     pub fn on_window(&self, w: Window) {
         warn_if_admin(&w);
+        crate::library::on_foreground(&w.path);
         *self.window.lock().unwrap() = w.clone();
         crate::overlay::foreground_changed();
         self.activate(false);

@@ -105,7 +105,7 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
         obj.insert("Settings".into(), json!({}));
         changed = true;
     }
-    let defaults: [(&str, Value); 19] = [
+    let defaults: [(&str, Value); 20] = [
         ("AutoCheckUpdates", json!(true)),
         ("NightMode", json!(true)),
         ("AutoHideSideMenu", json!(false)),
@@ -125,6 +125,7 @@ pub fn ensure_schema(doc: &mut Value) -> bool {
         ("ShowAppStatus", json!(false)),
         ("DragIndicators", json!(false)),
         ("IndicatorPosition", json!("Top Right")),
+        ("AskStoreToPlay", json!(true)),
     ];
     let settings = obj.get_mut("Settings").unwrap().as_object_mut().unwrap();
     for (k, v) in defaults {

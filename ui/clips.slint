@@ -3,8 +3,8 @@
 
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Btn, Icon, Seg } from "widgets.slint";
-import { LineEdit, TextEdit, ScrollView, ListView } from "std-widgets.slint";
+import { Btn, Icon, Seg, TextBox } from "widgets.slint";
+import { TextEdit, ScrollView, ListView } from "std-widgets.slint";
 
 export struct ClipRow {
     id: int,
@@ -196,6 +196,8 @@ export component ClipsWindow inherits Window {
     in property <[ClipTab]> tabs;
     in property <int> tab: -1;
     in property <int> kind;
+    // The order: 0 last used first, 1 newest added first.
+    in property <int> sort;
     in-out property <string> query;
     in property <int> current;
     in property <int> scroll-tick;
@@ -226,6 +228,9 @@ export component ClipsWindow inherits Window {
     callback search(string);
     callback row-press(int, bool, bool, bool);
     callback row-double(int);
+    /// A row dragged out of the window (to drop it in another app).
+    callback row-drag(int);
+    callback set-sort(int);
     /// Scrolled near the end: more rows, please.
     callback more();
     callback set-tab(int);
@@ -255,11 +260,11 @@ export component ClipsWindow inherits Window {
     function run(what: string) {
         root.menu = 0;
         root.act(what);
-        search-box.focus();
+        search-box.grab();
     }
 
     public function focus-search() {
-        search-box.focus();
+        search-box.grab();
     }
 
     property <length> row-h: 62px;
@@ -288,7 +293,7 @@ export component ClipsWindow inherits Window {
                 if (e.text == Key.Escape) {
                     root.editing = false;
                     root.naming = false;
-                    search-box.focus();
+                    search-box.grab();
                     return accept;
                 }
                 return reject;
@@ -338,17 +343,22 @@ export component ClipsWindow inherits Window {
                     padding: 12px;
                     padding-bottom: 8px;
                     spacing: 10px;
-                    search-box := LineEdit {
-                        transform-scale-x: Theme.flip;
+                    search-box := TextBox {
                         horizontal-stretch: 1;
-                        placeholder-text: @tr("Type to search, notes too");
+                        icon: Icons.search; placeholder-text: @tr("Type to search, notes too");
                         text <=> root.query;
                         edited(t) => { root.search(t); }
                     }
                     Seg {
                         items: [{ text: @tr("All"), icon: "" }, { text: "", icon: Icons.text-doc }, { text: "", icon: Icons.image }];
                         current: root.kind;
-                        picked(i) => { root.set-kind(i); search-box.focus(); }
+                        picked(i) => { root.set-kind(i); search-box.grab(); }
+                    }
+                    // Left out when the window is too narrow for it and the search.
+                    if root.width >= 620px: Seg {
+                        items: [{ text: @tr("Last used"), icon: "" }, { text: @tr("Date added"), icon: "" }];
+                        current: root.sort;
+                        picked(i) => { root.set-sort(i); search-box.grab(); }
                     }
                 }
                 // All, pinned, and the groups: the wheel or the arrows scroll them.
@@ -376,7 +386,7 @@ export component ClipsWindow inherits Window {
                             count: t.count;
                             icon: t.id == -2 ? Icons.pin : t.id > 0 ? Icons.folder : Icons.history;
                             on: root.tab == t.id;
-                            clicked => { root.set-tab(t.id); search-box.focus(); }
+                            clicked => { root.set-tab(t.id); search-box.grab(); }
                             right-clicked(x, y) => {
                                 if (t.id > 0) {
                                     root.open-menu(2, t.id, x, y);
@@ -449,7 +459,18 @@ export component ClipsWindow inherits Window {
                                 height: root.row-h;
                                 Rectangle {
                                     rta := TouchArea {
+                                        // Held with the left button, and not yet dragged out.
+                                        property <bool> left;
+                                        moved => {
+                                            if (self.left && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
+                                                self.left = false;
+                                                root.row-drag(i);
+                                            }
+                                        }
                                         pointer-event(e) => {
+                                            if (e.kind != PointerEventKind.move) {
+                                                self.left = e.kind == PointerEventKind.down && e.button == PointerEventButton.left;
+                                            }
                                             if (e.kind == PointerEventKind.down) {
                                                 root.row-press(i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
                                                 if (e.button == PointerEventButton.right) {
@@ -702,7 +723,7 @@ export component ClipsWindow inherits Window {
             if root.editing: Sheet {
                 title: @tr("Edit clip");
                 panel-width: 560px;
-                close => { root.editing = false; search-box.focus(); }
+                close => { root.editing = false; search-box.grab(); }
                 if root.ed-can-text: TextEdit {
                     transform-scale-x: Theme.flip;
                     height: 220px;
@@ -710,23 +731,23 @@ export component ClipsWindow inherits Window {
                     wrap: word-wrap;
                 }
                 Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Note (to find it by)"); color: Theme.text2; font-size: 12px; font-weight: 600; }
-                LineEdit { transform-scale-x: Theme.flip; text <=> root.ed-note; placeholder-text: @tr("For example: home address"); accepted => { root.edit-save(); } }
+                TextBox { autofocus: true; text <=> root.ed-note; placeholder-text: @tr("For example: home address"); accepted => { root.edit-save(); } }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.editing = false; search-box.focus(); } }
+                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.editing = false; search-box.grab(); } }
                     Btn { kind: 1; icon: Icons.check; text: @tr("Save"); clicked => { root.edit-save(); } }
                 }
             }
             if root.naming: Sheet {
                 title: root.name-title;
-                close => { root.naming = false; search-box.focus(); }
-                name-box := LineEdit { transform-scale-x: Theme.flip; text <=> root.name-text; placeholder-text: @tr("Group name"); accepted => { root.name-save(); } }
-                init => { name-box.focus(); }
+                close => { root.naming = false; search-box.grab(); }
+                name-box := TextBox { text <=> root.name-text; placeholder-text: @tr("Group name"); accepted => { root.name-save(); } }
+                init => { name-box.grab(); }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.naming = false; search-box.focus(); } }
+                    Btn { kind: 3; text: @tr("Cancel"); clicked => { root.naming = false; search-box.grab(); } }
                     Btn { kind: 1; icon: Icons.check; text: @tr("Save"); enabled: root.name-text != ""; clicked => { root.name-save(); } }
                 }
             }
