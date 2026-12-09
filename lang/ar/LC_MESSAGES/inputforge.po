@@ -3688,8 +3688,8 @@ msgstr "‏تبديل الخلفية تلقائيًا"
 msgid "Stop changing the background"
 msgstr "‏إيقاف تبديل الخلفية تلقائيًا"
 
-msgid "Best: 3840 × 1240 (at least 1920 × 620), wide like the page. Taller ones lose their top and bottom."
-msgstr "‏الأفضل: عرض 3840 وارتفاع 1240 (وعلى الأقل عرض 1920 وارتفاع 620)، عريضة مثل الصفحة. الأطول منها يُقص أعلاها وأسفلها."
+msgid "Best: 1920 × 620 or larger. The page's top takes its shape."
+msgstr "‏الأفضل: عرض 1920 وارتفاع 620 أو أكبر. أعلى الصفحة يأخذ شكلها."
 
 msgid "Best: 600 px wide or more, a PNG with a clear background."
 msgstr "‏الأفضل: عرض 600 بكسل أو أكثر، بصيغة PNG بخلفية شفافة."
@@ -3813,3 +3813,27 @@ msgstr "‏تتضمن محرر مراحل"
 
 msgid "Installed in · {}"
 msgstr "‏مثبتة في · {}"
+
+msgid "Frame it"
+msgstr "‏اضبطها"
+
+msgid "Drag to move, scroll to zoom"
+msgstr "‏اسحب لتحريكها، ومرّر العجلة للتكبير"
+
+msgid "Whole picture"
+msgstr "‏الصورة كاملة"
+
+msgid "Fill"
+msgstr "‏ملء"
+
+msgid "Reset"
+msgstr "‏إعادة الضبط"
+
+msgid "The whole picture shows"
+msgstr "‏تظهر الصورة كاملة"
+
+msgid "{}% of the picture shows"
+msgstr "‏يظهر {}% من الصورة"
+
+msgid "Installed on this PC · {}"
+msgstr "‏مثبتة على هذا الجهاز · {}"

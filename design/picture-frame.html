@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>InputForge — frame a picture</title>
+<style>
+:root{--accent:#ff2a45;--ok:#3fd27a;--amber:#ffb43a;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--field:#141519}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:14px;padding:26px 30px 80px;user-select:none}
+.cut{clip-path:polygon(var(--c,9px) 0,100% 0,100% calc(100% - var(--c,9px)),calc(100% - var(--c,9px)) 100%,0 100%,0 var(--c,9px))}
+.note{color:var(--muted);font-size:12px;margin:0 0 18px;max-width:980px;line-height:1.6}
+.note b{color:var(--text2)}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:30px 0 12px}
+
+/* the dialog, as in Change its pictures */
+.dlg{--c:16px;background:#101114;width:1180px;max-width:100%;padding:22px 24px 20px}
+.dlg .t{font-size:17px;font-weight:700;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:16px}
+.tabs span{--c:8px;padding:8px 16px;background:var(--field);font-weight:600;font-size:13px;color:var(--text2);cursor:pointer}
+.tabs span.on{background:var(--accent);color:#fff}
+.body{display:flex;gap:20px}
+.choices{width:min(300px,26%);flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+.choices div{--c:8px;height:70px;background:#222 center/cover;cursor:pointer;outline:2px solid transparent;outline-offset:-2px}
+.choices.cv div{height:130px}
+.choices div.on{outline-color:var(--accent)}
+.frame{flex:1;min-width:0}
+.ftitle{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ftitle b{font-size:14px}
+.ftitle small{color:var(--muted);font-size:12px}
+.ftitle .grow{flex:1}
+
+/* the preview: exactly what the page will show */
+.stage{position:relative;overflow:hidden;background:#000;cursor:grab;--c:12px}
+.stage:active{cursor:grabbing}
+.stage .blur{position:absolute;inset:-30px;background:center/cover;filter:blur(26px) brightness(.55)}
+.stage img{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.stage .shade1{position:absolute;inset:0;background:linear-gradient(90deg,#000000c8 0%,#0000 60%);pointer-events:none}
+.stage .shade2{position:absolute;inset:0;background:linear-gradient(0deg,#000000a8 0%,#0000 55%);pointer-events:none}
+.stage .fakecover{position:absolute;left:3.5%;bottom:9%;width:7.5%;aspect-ratio:2/3;background:center/cover;outline:2px solid #fff3;pointer-events:none}
+.stage .grid3{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:linear-gradient(90deg,#0000 33.2%,#fff5 33.3%,#0000 33.4%,#0000 66.6%,#fff5 66.7%,#0000 66.8%),linear-gradient(0deg,#0000 33.2%,#fff5 33.3%,#0000 33.4%,#0000 66.6%,#fff5 66.7%,#0000 66.8%)}
+.stage.drag .grid3{opacity:1}
+.hint{position:absolute;right:10px;top:10px;background:#000a;padding:5px 10px;font-size:11.5px;color:var(--text2);pointer-events:none;--c:6px}
+
+.controls{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.chip{--c:8px;padding:8px 13px;background:var(--field);font-size:12.5px;font-weight:600;color:var(--text2);cursor:pointer;display:flex;gap:7px;align-items:center}
+.chip.on{background:#2a1418;color:#fff;box-shadow:inset 0 -2px 0 var(--accent)}
+.zoom{display:flex;align-items:center;gap:10px;flex:1;min-width:260px}
+.zoom span{font-size:12px;color:var(--muted);white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--accent)}
+.val{font-variant-numeric:tabular-nums;color:var(--text);font-size:12.5px;width:44px;text-align:right}
+.shown{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:7px;margin-top:10px}
+.shown i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.shown.part i{background:var(--amber)}
+.foot{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.btn{--c:9px;padding:10px 20px;font-weight:700;font-size:13px;background:var(--field);color:var(--text2);cursor:pointer}
+.btn.pri{background:var(--accent);color:#fff}
+.tall{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2);cursor:pointer}
+.tog{width:34px;height:18px;border-radius:9px;background:#333;position:relative;transition:.2s}
+.tog::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s}
+.tall.on .tog{background:var(--accent)}
+.tall.on .tog::after{left:18px}
+</style>
+</head>
+<body>
+<p class="note"><b>Frame a picture.</b> New panel next to the choices in <b>Change its pictures</b> (and the Pictures step of Add a game).
+The preview is the game page's top at its real shape, so what you see is exactly what shows. <b>Drag</b> the picture to move it,
+<b>scroll</b> or use the slider to zoom. <b>Whole picture</b> shrinks it until nothing is cut and fills the sides with the same picture blurred (as the page already does while loading).
+<b>Fill</b> is today's look. <b>Taller top</b> grows the page's top to the picture's own shape (up to 600 px), so a 1920×620 background shows whole with no blur at all.
+The same panel frames the <b>cover</b> on the 2:3 card. Saved per game; Reset goes back to Fill.</p>
+
+<div class="dlg cut">
+  <div class="t">Change its pictures · Resident Evil 7 Biohazard</div>
+  <div class="tabs"><span class="cut" data-k="cover">Cover</span><span class="cut on" data-k="hero">Background</span><span class="cut" data-k="logo">Logo</span></div>
+  <div class="body">
+    <div class="choices" id="choices"></div>
+    <div class="frame">
+      <div class="ftitle"><b>Frame it</b><small id="sub">What the game page shows</small><span class="grow"></span>
+        <label class="tall" id="tall"><span class="tog"></span>Taller top</label></div>
+      <div class="stage cut" id="stage">
+        <div class="blur" id="blur"></div><img id="img"><div class="shade1" id="s1"></div><div class="shade2" id="s2"></div>
+        <div class="fakecover cut" id="fc"></div><div class="grid3"></div><div class="hint cut">Drag to move · scroll to zoom</div>
+      </div>
+      <div class="controls">
+        <span class="chip cut" id="pWhole">Whole picture</span>
+        <span class="chip cut" id="pFill">Fill</span>
+        <div class="zoom"><span>Zoom</span><input type="range" id="z" min="0" max="1000" value="0"><span class="val" id="zv"></span></div>
+        <span class="chip cut" id="reset">Reset</span>
+      </div>
+      <div class="shown" id="shown"><i></i><span></span></div>
+    </div>
+  </div>
+  <div class="foot"><span class="btn cut">Cancel</span><span class="btn pri cut">Save</span></div>
+</div>
+
+<script>
+const PIC={hero:'img/re7-hero.jpg',cover:'img/re7-cover.jpg'};
+const st={hero:{s:null,x:.5,y:.5,tall:false},cover:{s:null,x:.5,y:.5}};
+let k='hero', iw=1, ih=1;
+const stage=document.getElementById('stage'), img=document.getElementById('img'), z=document.getElementById('z');
+function size(){ // stage size: page top is ~1840 x 420 (4.38:1), cover 2:3
+  const W=k=='hero'?stage.parentElement.clientWidth:260;
+  let H=k=='hero'?W/4.38:W*1.5;
+  if(k=='hero'&&st.hero.tall) H=Math.min(W*600/1840, W*ih/iw);
+  stage.style.width=W+'px'; stage.style.height=H+'px'; return [W,H];
+}
+function lim(){const [W,H]=size(); const fit=Math.min(W/iw,H/ih), fill=Math.max(W/iw,H/ih); return {W,H,fit,fill,max:fill*3};}
+function draw(){
+  const o=st[k], L=lim(); if(o.s==null) o.s=L.fill; o.s=Math.min(Math.max(o.s,L.fit),L.max);
+  const w=iw*o.s,h=ih*o.s;
+  // x,y: which point of the picture sits in the middle (0..1); clamped so no gap appears unless smaller than the frame
+  const left = w<=L.W ? (L.W-w)/2 : Math.min(0,Math.max(L.W-w, L.W/2-o.x*w));
+  const top  = h<=L.H ? (L.H-h)/2 : Math.min(0,Math.max(L.H-h, L.H/2-o.y*h));
+  img.style.width=iw+'px'; img.style.transform=`translate(${left}px,${top}px) scale(${o.s})`;
+  z.value=Math.round(1000*Math.log(o.s/L.fit)/Math.log(L.max/L.fit));
+  document.getElementById('zv').textContent=Math.round(o.s/L.fill*100)+'%';
+  const vis=Math.min(1,L.W/w)*Math.min(1,L.H/h);
+  const sh=document.getElementById('shown'); sh.classList.toggle('part',vis<.999);
+  sh.querySelector('span').textContent=vis>=.999?'The whole picture shows':`${Math.round(vis*100)}% of the picture shows`;
+  document.getElementById('pWhole').classList.toggle('on',Math.abs(o.s-L.fit)<1e-6);
+  document.getElementById('pFill').classList.toggle('on',Math.abs(o.s-L.fill)<1e-6);
+}
+function load(){
+  document.querySelectorAll('.tabs span').forEach(t=>t.classList.toggle('on',t.dataset.k==k));
+  const c=document.getElementById('choices'); c.className='choices'+(k=='cover'?' cv':'');
+  c.innerHTML=[0,1,2,3].map(i=>`<div class="cut ${i?'':'on'}" style="background-image:url(${PIC[k]});${i?'filter:hue-rotate('+i*70+'deg) saturate(.6)':''}"></div>`).join('');
+  const hero=k=='hero';
+  ['s1','s2','fc'].forEach(id=>document.getElementById(id).style.display=hero?'':'none');
+  document.getElementById('tall').style.display=hero?'':'none';
+  document.getElementById('sub').textContent=hero?'What the game page shows':'What the library card shows';
+  document.getElementById('fc').style.backgroundImage=`url(${PIC.cover})`;
+  document.getElementById('blur').style.backgroundImage=`url(${PIC[k]})`;
+  img.onload=()=>{iw=img.naturalWidth;ih=img.naturalHeight;draw();}; img.src=PIC[k];
+}
+document.querySelectorAll('.tabs span').forEach(t=>t.onclick=()=>{if(t.dataset.k!='logo'){k=t.dataset.k;load();}});
+z.oninput=()=>{const L=lim(); st[k].s=L.fit*Math.pow(L.max/L.fit,z.value/1000); draw();};
+stage.onwheel=e=>{e.preventDefault(); st[k].s*=e.deltaY<0?1.08:1/1.08; draw();};
+let d=null;
+stage.onpointerdown=e=>{d={x:e.clientX,y:e.clientY,ox:st[k].x,oy:st[k].y}; stage.setPointerCapture(e.pointerId); stage.classList.add('drag');};
+stage.onpointermove=e=>{if(!d)return; const o=st[k]; o.x=Math.min(1,Math.max(0,d.ox-(e.clientX-d.x)/(iw*o.s))); o.y=Math.min(1,Math.max(0,d.oy-(e.clientY-d.y)/(ih*o.s))); draw();};
+stage.onpointerup=()=>{d=null; stage.classList.remove('drag');};
+document.getElementById('pWhole').onclick=()=>{st[k].s=lim().fit;draw();};
+document.getElementById('pFill').onclick=()=>{st[k].s=lim().fill;draw();};
+document.getElementById('reset').onclick=()=>{Object.assign(st[k],{s:null,x:.5,y:.5,tall:false});document.getElementById('tall').classList.remove('on');draw();};
+document.getElementById('tall').onclick=e=>{e.preventDefault();st.hero.tall=!st.hero.tall;e.currentTarget.classList.toggle('on',st.hero.tall);st.hero.s=null;draw();};
+addEventListener('resize',draw);
+load();
+</script>
+</body>
+</html>

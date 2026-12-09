@@ -214,8 +214,11 @@ fn load_maps() -> Vec<Map> {
 fn apply_diversions(leases: &Mutex<Vec<Lease>>) {
     let maps = MAPS.lock().unwrap().clone();
     for l in leases.lock().unwrap().iter_mut() {
-        let cids: Vec<u16> = maps.iter().filter(|m| m.vid == LOGITECH && m.pid == l.link.pid && m.hpp_dev == l.dev).filter_map(|m| m.cid).collect();
+        let mine: Vec<&Map> = maps.iter().filter(|m| m.vid == LOGITECH && m.pid == l.link.pid && m.hpp_dev == l.dev).collect();
+        let cids: Vec<u16> = mine.iter().filter_map(|m| m.cid).collect();
         l.divert(&cids);
+        let spies: Vec<&&Map> = mine.iter().filter(|m| m.spy).collect();
+        l.set_native(!spies.is_empty() && spies.iter().all(|m| m.keep_own));
     }
 }
 
@@ -412,6 +415,13 @@ fn on_report(o: &Opened, data: &[u8], link: Option<&Link>, leases: &Mutex<Vec<Le
     for m in &maps {
         if let Some(down) = m.matches(info, data, &hpp) {
             button(&m.name, down);
+            // A diverted Back / Forward… asked to keep its own job: send it on.
+            if m.keep_own
+                && let Some(name) = m.cid.and_then(native_button)
+                && !crate::engine::engine().is_paused()
+            {
+                crate::engine::input::mouse_button(name, down);
+            }
         }
     }
 }
@@ -562,10 +572,28 @@ pub fn describe(m: &Value) -> (String, String) {
 pub fn own_job(m: &Value) -> i32 {
     match m["InputKind"].as_str() {
         Some("RawMouse") | Some("Key") => 1,
-        _ if int(&m["LogitechFeatureId"]).is_some_and(|f| f == hidpp::REPROG as i64 || f == hidpp::SPY as i64) => 2,
+        // The spy reports either way: kept, the mouse stays on its own profile.
+        _ if int(&m["LogitechFeatureId"]) == Some(hidpp::SPY as i64) => 1,
+        // A diverted control: InputForge sends Back / Forward / Middle on itself.
+        _ if int(&m["LogitechFeatureId"]) == Some(hidpp::REPROG as i64) => {
+            if int(&m["LogitechCid"]).and_then(|c| native_button(c as u16)).is_some() { 1 } else { 2 }
+        }
         _ if int(&m["VID"]) == Some(gm226::VID as i64) && int(&m["PID"]) == Some(gm226::PID as i64) => 2,
         _ => 0,
     }
+}
+
+/// The mouse button a Logitech control does by itself, when InputForge can
+/// send it on.
+fn native_button(cid: u16) -> Option<&'static str> {
+    Some(match cid {
+        0x52 => "MButton",
+        0x53 => "XButton1",
+        0x56 => "XButton2",
+        0x5B => "WheelLeft",
+        0x5D => "WheelRight",
+        _ => return None,
+    })
 }
 
 fn suggest_name(m: &Value) -> String {

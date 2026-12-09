@@ -30,6 +30,8 @@ pub struct State {
     /// The pictures to choose from: (full size link or file, its small copy).
     covers: Vec<(String, Image)>,
     heroes: Vec<(String, Image)>,
+    /// Each background at its own shape (for framing it), in the same order.
+    hero_wide: Vec<Image>,
     logo: Option<(String, Image)>,
     /// Each picture's full size (width, height), in the same order.
     cover_sizes: Vec<(u32, u32)>,
@@ -61,7 +63,11 @@ pub fn wire(api: &Api) {
     });
     api.on_ag_hero(|i| {
         with(move |u| {
-            u.ag.hero = i.max(0) as usize;
+            let i = i.max(0) as usize;
+            if i != u.ag.hero {
+                set_frame(u, (1.0, 0.5, 0.5));
+            }
+            u.ag.hero = i;
             render_pictures(u);
         })
     });
@@ -496,10 +502,10 @@ fn pictures(u: &mut Ui) {
                 steamstore::pictures(&it.appid).unwrap_or_default()
             };
             let covers = all(p.covers.iter().map(|c| c.1.clone()).collect(), |url| small_rgb(&url, 208, 312));
-            let heroes = all(p.heroes.iter().map(|c| c.1.clone()).collect(), |url| small_rgb(&url, 384, 216));
+            let heroes = all(p.heroes.iter().map(|c| c.1.clone()).collect(), |url| small_hero(&url));
             let logo = small_rgba(&p.logo, 440, 140);
             let covers: Vec<(String, Sized)> = p.covers.iter().zip(covers).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
-            let heroes: Vec<(String, Sized)> = p.heroes.iter().zip(heroes).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
+            let heroes: Vec<(String, (Sized, Rgb))> = p.heroes.iter().zip(heroes).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
             (covers, heroes, logo.map(|l| (p.logo.clone(), l)))
         },
         move |u, (covers, heroes, logo)| {
@@ -507,10 +513,25 @@ fn pictures(u: &mut Ui) {
                 return;
             }
             u.ag.cover_sizes = covers.iter().map(|c| (c.1.1, c.1.2)).collect();
-            u.ag.hero_sizes = heroes.iter().map(|c| (c.1.1, c.1.2)).collect();
+            u.ag.hero_sizes = heroes.iter().map(|c| (c.1.0.1, c.1.0.2)).collect();
             u.ag.logo_size = logo.as_ref().map(|l| (l.1.1, l.1.2)).unwrap_or((0, 0));
             u.ag.covers = covers.into_iter().map(|(s, b)| (s, Image::from_rgb8(b.0))).collect();
-            u.ag.heroes = heroes.into_iter().map(|(s, b)| (s, Image::from_rgb8(b.0))).collect();
+            u.ag.hero_wide = heroes.iter().map(|(_, (_, w))| Image::from_rgb8(w.clone())).collect();
+            u.ag.heroes = heroes.into_iter().map(|(s, (b, _))| (s, Image::from_rgb8(b.0))).collect();
+            // Editing a game: its background starts framed as it was.
+            let frame = u.ag.edit.as_deref().and_then(library::get).map_or((1.0, 0.5, 0.5), |g| library::hero_frame(&g));
+            set_frame(u, frame);
+            // Pictures for checking: INPUTFORGE_AG_TAB=1 on backgrounds,
+            // INPUTFORGE_FRAME=zoom,x,y framed so.
+            if let Some(t) = std::env::var("INPUTFORGE_AG_TAB").ok().and_then(|t| t.parse().ok()) {
+                u.st().set_ag_tab(t);
+            }
+            if let Some(f) = std::env::var("INPUTFORGE_FRAME").ok() {
+                let v: Vec<f32> = f.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                if v.len() == 3 {
+                    set_frame(u, (v[0], v[1], v[2]));
+                }
+            }
             u.ag.logo = logo.map(|(s, b)| (s, Image::from_rgba8(b.0)));
             u.ag.cover = 0;
             u.ag.hero = 0;
@@ -558,6 +579,15 @@ fn render_pictures(u: &mut Ui) {
     let hero = u.ag.heroes.get(u.ag.hero).map(|h| h.1.clone());
     s.set_ag_has_hero(hero.is_some());
     s.set_ag_hero(hero.unwrap_or_default());
+    s.set_ag_hero_wide(u.ag.hero_wide.get(u.ag.hero).cloned().unwrap_or_default());
+}
+
+/// How the chosen background is framed (see library::hero_frame).
+fn set_frame(u: &mut Ui, f: (f32, f32, f32)) {
+    let s = u.st();
+    s.set_ag_frame_z(f.0);
+    s.set_ag_frame_x(f.1);
+    s.set_ag_frame_y(f.2);
 }
 
 /// A picture of the user's own: 0 a cover, 1 a background.
@@ -566,12 +596,15 @@ fn own_picture(u: &mut Ui, kind: i32) {
     spawn(
         move || {
             let path = crate::sysinfo::browse_file(&tr("Pictures (*.jpg, *.png)"), "*.jpg;*.jpeg;*.png;*.webp;*.bmp")?;
-            let (w, h) = if kind == 0 { (208, 312) } else { (384, 216) };
-            let small = small_rgb(&path, w, h)?;
-            Some((path, small))
+            let (small, wide) = if kind == 0 { (small_rgb(&path, 208, 312)?, None) } else { small_hero(&path).map(|(s, w)| (s, Some(w)))? };
+            Some((path, small, wide))
         },
         move |u, r| {
-            let Some((path, small)) = r else { return };
+            let Some((path, small, wide)) = r else { return };
+            if let Some(w) = wide {
+                u.ag.hero_wide.push(Image::from_rgb8(w));
+                set_frame(u, (1.0, 0.5, 0.5));
+            }
             if kind == 0 { &mut u.ag.cover_sizes } else { &mut u.ag.hero_sizes }.push((small.1, small.2));
             let list = if kind == 0 { &mut u.ag.covers } else { &mut u.ag.heroes };
             list.push((path, Image::from_rgb8(small.0)));
@@ -667,7 +700,13 @@ fn judge(kind: Kind, w: u32, h: u32) -> (String, i32, String) {
     let ratio = w as f32 / h as f32;
     let shown = match kind {
         Kind::Cover => (ratio / (2.0 / 3.0)).min((2.0 / 3.0) / ratio),
-        Kind::Hero => (ratio / 3.8).min(1.0),
+        // The page's top takes its shape, 360 to 580 px high on a 1840 px
+        // wide page (HeroShape in games.slint): cut only past those.
+        Kind::Hero => {
+            let top = (1840.0 / ratio).clamp(360.0, 580.0);
+            let shape = 1840.0 / top;
+            (ratio / shape).min(shape / ratio)
+        }
         Kind::Logo => 1.0,
     };
     let note = if shown < 0.9 { trf!("{}% shows", (shown * 100.0).round() as i32) } else { String::new() };
@@ -705,6 +744,7 @@ fn add(u: &mut Ui) {
     let hero = u.ag.heroes.get(u.ag.hero).map(|c| c.0.clone()).unwrap_or_default();
     let logo = if u.ag.logo_on { u.ag.logo.as_ref().map(|l| l.0.clone()).unwrap_or_default() } else { String::new() };
     let details = u.ag.details.clone().filter(|d| d.appid == appid);
+    let frame = (u.st().get_ag_frame_z(), u.st().get_ag_frame_x(), u.st().get_ag_frame_y());
     spawn(
         move || {
             let id = match edit {
@@ -722,6 +762,9 @@ fn add(u: &mut Ui) {
             }
             let got = art::put(&id, &cover, &hero, &logo);
             library::set_art(&id, got);
+            if !hero.is_empty() {
+                library::set_hero_frame(&id, frame);
+            }
             Ok::<_, String>(id)
         },
         |u, r| {
@@ -768,6 +811,18 @@ fn small_rgb(src: &str, w: u32, h: u32) -> Option<Sized> {
     let img = load(src)?;
     let rgb = art::boxed(&img, w, h);
     Some((SharedPixelBuffer::clone_from_slice(rgb.as_raw(), rgb.width(), rgb.height()), img.width(), img.height()))
+}
+
+/// A background: its small copy for the list, and one at its own shape
+/// (960 px wide at most) for framing it.
+fn small_hero(src: &str) -> Option<(Sized, Rgb)> {
+    let img = load(src)?;
+    let tile = art::boxed(&img, 384, 216);
+    let wide = if img.width() > 960 { img.resize(960, 960 * 4, image::imageops::FilterType::Triangle) } else { img.clone() }.to_rgb8();
+    Some((
+        (SharedPixelBuffer::clone_from_slice(tile.as_raw(), tile.width(), tile.height()), img.width(), img.height()),
+        SharedPixelBuffer::clone_from_slice(wide.as_raw(), wide.width(), wide.height()),
+    ))
 }
 
 fn small_rgba(src: &str, w: u32, h: u32) -> Option<(SharedPixelBuffer<Rgba8Pixel>, u32, u32)> {

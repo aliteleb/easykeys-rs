@@ -12,3 +12,4 @@ support/bin/
 
 # Claude Code (local)
 /.claude/
+/design/img

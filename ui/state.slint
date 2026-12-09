@@ -471,6 +471,14 @@ export global State {
     in property <bool> ag-logo-on;
     in property <image> ag-hero;
     in property <bool> ag-has-hero;
+    // The chosen background at its own shape, and how it's framed (zoom: 1
+    // fills the page's top, 0 shows it whole; x, y: its point in the middle).
+    in property <image> ag-hero-wide;
+    // The pictures step's tab: 0 covers, 1 backgrounds, 2 the logo.
+    in-out property <int> ag-tab;
+    in-out property <float> ag-frame-z: 1;
+    in-out property <float> ag-frame-x: 0.5;
+    in-out property <float> ag-frame-y: 0.5;
     in property <string> ag-from;
     in property <string> ag-developer;
     in property <string> ag-desc;
@@ -507,6 +515,8 @@ export global State {
     in property <string> gd-plays;
     in property <string> gd-desc;
     in property <[string]> gd-genres;
+    // The same, on one line.
+    in property <string> gd-genres-line;
     in property <string> gd-developer;
     in property <string> gd-year;
     in property <string> gd-dir;
@@ -521,6 +531,11 @@ export global State {
     in property <string> gd-error;
     // Its backgrounds taking turns, and each one flipped and blurred under the page.
     in property <[image]> gd-slides;
+    // The first slide is its background, framed so (see ag-frame-z).
+    in property <bool> gd-framed;
+    in property <float> gd-frame-z: 1;
+    in property <float> gd-frame-x: 0.5;
+    in property <float> gd-frame-y: 0.5;
     in property <[image]> gd-mirrors;
     // Its cover with cut corners and a thin frame, for the top of the page.
     in property <image> gd-cover-cut;

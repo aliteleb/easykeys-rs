@@ -3,7 +3,7 @@
 
 mod battlenet;
 mod ea;
-mod epic;
+pub mod epic;
 mod gog;
 pub mod manual;
 mod riot;

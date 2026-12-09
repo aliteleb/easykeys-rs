@@ -580,10 +580,10 @@ fn want_shelf(u: &mut Ui, ids: Vec<String>) {
             use image::imageops::FilterType;
             todo.iter()
                 .map(|g| {
-                    let hero = art::path(g, art::Pic::Hero).and_then(|p| image::open(p).ok());
+                    let hero = art::path(g, art::Pic::Hero).and_then(|p| art::open(&p));
                     let big = hero.as_ref().map(|i| rgb_px(&i.resize_to_fill(1280, 360, FilterType::Triangle).to_rgb8()));
                     let thumb = hero.as_ref().map(|i| rgba_px(&cut_rgba(&i.resize_to_fill(280, 160, FilterType::Triangle).to_rgb8(), 20.0, 0.0, [0; 4])));
-                    let logo = art::path(g, art::Pic::Logo).and_then(|p| image::open(p).ok()).map(|i| rgba_px(&i.resize(660, 220, FilterType::Triangle).to_rgba8()));
+                    let logo = art::path(g, art::Pic::Logo).and_then(|p| art::open(&p)).map(|i| rgba_px(&i.resize(660, 220, FilterType::Triangle).to_rgba8()));
                     (g.id.clone(), big, thumb, logo)
                 })
                 .collect::<Vec<_>>()
@@ -1447,9 +1447,9 @@ mod loader {
     /// The cover, and its grey copy when asked.
     fn decode(dir: &Path, gray: bool) -> Option<(SharedPixelBuffer<Rgb8Pixel>, Option<SharedPixelBuffer<Rgb8Pixel>>)> {
         let thumb = dir.join(art::Pic::Thumb.file());
-        let img = match image::open(&thumb) {
+        let img = match art::open(&thumb).ok_or(()) {
             Ok(i) => i,
-            Err(_) => image::open(dir.join(art::Pic::Cover.file())).ok()?.resize_to_fill(art::THUMB_W, art::THUMB_H, image::imageops::FilterType::Triangle),
+            Err(_) => art::open(&dir.join(art::Pic::Cover.file()))?.resize_to_fill(art::THUMB_W, art::THUMB_H, image::imageops::FilterType::Triangle),
         };
         let rgb = img.to_rgb8();
         Some((rgb_px(&rgb), gray.then(|| gray_px(&rgb))))
@@ -1516,22 +1516,22 @@ fn load_detail(id: &str) {
             use image::imageops::FilterType;
             let fit = |i: image::DynamicImage| if i.width() > 1600 { i.resize(1600, 1600, FilterType::Triangle) } else { i };
             let mut backs: Vec<image::DynamicImage> = Vec::new();
-            if let Some(i) = art::path(&g, art::Pic::Hero).and_then(|p| image::open(p).ok()) {
+            if let Some(i) = art::path(&g, art::Pic::Hero).and_then(|p| art::open(&p)) {
                 backs.push(fit(i));
             }
             for p in art::shots(&g) {
-                if let Ok(i) = image::open(p) {
+                if let Some(i) = art::open(&p) {
                     backs.push(fit(i));
                 }
             }
             let mirrors: Vec<_> = backs.iter().map(|i| rgb_px(&mirror(i))).collect();
             let slides: Vec<_> = backs.iter().map(|i| rgb_px(&i.to_rgb8())).collect();
-            let logo = art::path(&g, art::Pic::Logo).and_then(|p| image::open(p).ok()).map(|i| {
+            let logo = art::path(&g, art::Pic::Logo).and_then(|p| art::open(&p)).map(|i| {
                 let i = if i.width() > 800 { i.resize(800, 800, FilterType::Triangle) } else { i };
                 rgba_px(&i.to_rgba8())
             });
             let cover = art::path(&g, art::Pic::Cover)
-                .and_then(|p| image::open(p).ok())
+                .and_then(|p| art::open(&p))
                 .map(|i| rgba_px(&cut_rgba(&i.resize_to_fill(264, 396, FilterType::Triangle).to_rgb8(), 28.0, 4.0, [255, 255, 255, 0x26])));
             (slides, mirrors, logo, cover)
         },
@@ -1592,6 +1592,11 @@ pub fn render_detail(u: &mut Ui) {
     s.set_gd_owned(super::model(owned));
     s.set_gd(row);
     s.set_gd_slides(super::model(u.g.slides.clone()));
+    let frame = library::hero_frame(&g);
+    s.set_gd_framed(art::path(&g, art::Pic::Hero).is_some());
+    s.set_gd_frame_z(frame.0);
+    s.set_gd_frame_x(frame.1);
+    s.set_gd_frame_y(frame.2);
     s.set_gd_mirrors(super::model(u.g.mirrors.clone()));
     s.set_gd_has_blur(blur.is_some());
     s.set_gd_blur(blur.unwrap_or_default());
@@ -1610,6 +1615,8 @@ pub fn render_detail(u: &mut Ui) {
     s.set_gd_last(if running { tr("Now") } else if all.last_played > 0 { ago(all.last_played) } else { tr("Never") }.into());
     s.set_gd_plays(all.plays.to_string().into());
     s.set_gd_desc(description(&g).into());
+    let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+    s.set_gd_genres_line(genres.iter().map(|g| g.as_str()).collect::<Vec<_>>().join(sep).into());
     s.set_gd_genres(super::model(genres));
     s.set_gd_developer(g.developer.as_str().into());
     s.set_gd_year(if g.year > 0 { g.year.to_string() } else { String::new() }.into());

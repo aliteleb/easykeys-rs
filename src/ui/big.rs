@@ -350,13 +350,13 @@ fn load_picture(u: &mut Ui, id: String) {
     let width = u.bp.as_ref().map(|b| b.win.window().size().width).unwrap_or(1920).clamp(640, 2560);
     spawn(
         move || {
-            let hero = art::path(&g, art::Pic::Hero).and_then(|p| image::open(p).ok()).map(|i| {
+            let hero = art::path(&g, art::Pic::Hero).and_then(|p| art::open(&p)).map(|i| {
                 let i = if i.width() > width { i.resize(width, width, image::imageops::FilterType::Triangle) } else { i };
                 let rgb = i.to_rgb8();
                 let (w, h) = rgb.dimensions();
                 SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(rgb.as_raw(), w, h)
             });
-            let logo = art::path(&g, art::Pic::Logo).and_then(|p| image::open(p).ok()).map(|i| {
+            let logo = art::path(&g, art::Pic::Logo).and_then(|p| art::open(&p)).map(|i| {
                 let i = if i.width() > 1000 { i.resize(1000, 1000, image::imageops::FilterType::Triangle) } else { i };
                 let rgba = i.to_rgba8();
                 let (w, h) = rgba.dimensions();

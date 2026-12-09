@@ -165,8 +165,14 @@ fn fetch_shots(id: &str, appid: &str) -> bool {
 /// subtitles, editions): games not found before then are looked up again.
 const MATCHED_BETTER: i64 = 1_796_693_000;
 
+/// Looked up before covers were found for games the stores no longer sell
+/// (and before PNG covers named .jpg were read): those without one, again.
+const COVERS_BETTER: i64 = 1_796_842_000;
+
 fn wanted(g: &Game, now: i64) -> bool {
-    g.meta == META_TODO || (g.meta == META_NONE && (now - g.meta_at > RETRY_NONE || g.meta_at < MATCHED_BETTER))
+    g.meta == META_TODO
+        || (g.meta == META_NONE && (now - g.meta_at > RETRY_NONE || g.meta_at < MATCHED_BETTER))
+        || (g.art & ART_COVER == 0 && g.meta != META_NOT_GAME && g.meta_at < COVERS_BETTER && g.listed())
 }
 
 /// Looks up the games that still need it, on its own thread (one at a time).
@@ -268,7 +274,15 @@ fn lookup(todo: Vec<Game>, now: i64) -> bool {
                     // Not on Steam: Epic's store page (Fortnite, Rocket
                     // League), else its own exe's icon will do (the page draws it).
                     let epic = epicstore::item(&g.name);
-                    let art = epic.as_ref().map_or(0, |e| put(&g.id, &e.cover, &e.hero, &e.logo));
+                    let mut art = epic.as_ref().map_or(0, |e| put(&g.id, &e.cover, &e.hero, &e.logo));
+                    // No longer sold: the Epic launcher's own copy of its pictures.
+                    if art & ART_COVER == 0
+                        && g.source == Source::Epic
+                        && let Some((cover, hero, logo)) = super::sources::epic::key_images(&g.game_id)
+                    {
+                        art |= put(&g.id, &cover, if art & ART_HERO == 0 { &hero } else { "" }, if art & ART_LOGO == 0 { &logo } else { "" });
+                    }
+                    let found = epic.is_some() || art != 0;
                     let id = g.id.clone();
                     super::update(&id, |x| {
                         if let Some(e) = &epic {
@@ -283,7 +297,7 @@ fn lookup(todo: Vec<Game>, now: i64) -> bool {
                             }
                         }
                         x.art |= art;
-                        x.meta = if epic.is_some() { META_DONE } else { META_NONE };
+                        x.meta = if found { META_DONE } else { META_NONE };
                         x.meta_at = now;
                     });
                     continue;
@@ -491,6 +505,19 @@ fn fetch_pictures(g: &Game, item: &steamstore::Item, cache: Option<&Path>) -> i3
             art |= ART_COVER;
         }
     }
+    // None (a game the store no longer sells): its wide picture, whole.
+    if art & ART_COVER == 0 {
+        let wide = local_file(&["header.jpg"]).and_then(|p| std::fs::read(p).ok()).or_else(|| {
+            ["capsule_616x353.jpg", "header.jpg"].iter().find_map(|f| {
+                crate::update::get(&format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{}/{f}", g.steam_id)).ok().filter(|b| b.len() > 1000)
+            })
+        });
+        if let Some(img) = wide.and_then(|b| image::load_from_memory(&b).ok())
+            && boxed_cover(&img, &dir)
+        {
+            art |= ART_COVER;
+        }
+    }
     let hero = dir.join(Pic::Hero.file());
     if place(&hero, local_file(&["library_hero.jpg"]), &item.hero) {
         art |= ART_HERO;
@@ -559,8 +586,13 @@ fn newest(dir: &Path, names: &[&str]) -> Option<PathBuf> {
 }
 
 /// The cover at the grid's size, cropped to its shape (never stretched).
+/// A picture from a file, by what's in it (Steam keeps some PNGs as .jpg).
+pub fn open(p: &Path) -> Option<image::DynamicImage> {
+    image::load_from_memory(&std::fs::read(p).ok()?).ok()
+}
+
 fn make_thumb(cover: &Path, to: &Path) -> bool {
-    let Ok(img) = image::open(cover) else { return false };
+    let Some(img) = open(cover) else { return false };
     let thumb = img.resize_to_fill(THUMB_W, THUMB_H, image::imageops::FilterType::Triangle).to_rgb8();
     let mut out = Vec::new();
     let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);

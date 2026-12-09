@@ -534,6 +534,30 @@ pub fn set_full(id: &str, d: &steamstore::Details) {
     });
 }
 
+/// How its background sits in the page's top: (zoom, x, y). Zoom 1 fills
+/// the top (cut to its shape), 0 shows the picture whole, up to 3 zoomed in;
+/// x and y are the point of the picture in the middle (0 to 1).
+pub fn hero_frame(g: &Game) -> (f32, f32, f32) {
+    let e = extra(g);
+    let a = e.get("hero_frame").and_then(|v| v.as_array());
+    let n = |i: usize, d: f32| a.and_then(|a| a.get(i)).and_then(|v| v.as_f64()).map_or(d, |v| v as f32);
+    (n(0, 1.0), n(1, 0.5), n(2, 0.5))
+}
+
+/// Saves how its background is framed (see [`hero_frame`]).
+pub fn set_hero_frame(id: &str, f: (f32, f32, f32)) {
+    update(id, |x| {
+        let mut e = extra(x);
+        if (f.0 - 1.0).abs() < 0.001 && (f.1 - 0.5).abs() < 0.001 && (f.2 - 0.5).abs() < 0.001 {
+            e.remove("hero_frame");
+        } else {
+            let r = |v: f32| ((v * 1000.0).round() / 1000.0) as f64;
+            e.insert("hero_frame".into(), serde_json::json!([r(f.0), r(f.1), r(f.2)]));
+        }
+        x.extra = serde_json::Value::Object(e).to_string();
+    });
+}
+
 /// Renames a game.
 pub fn set_name(id: &str, name: &str) {
     if name.trim().is_empty() {

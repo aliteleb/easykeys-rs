@@ -242,12 +242,6 @@ component ButtonLine inherits Rise {
     property <bool> edit-hot;
     property <bool> del-hot;
     property <bool> tools: r.hw && State.hw-renaming != r.key && (bta.has-hover || edit-hot || del-hot);
-    changed tools => {
-        if (!self.tools) {
-            self.edit-hot = false;
-            self.del-hot = false;
-        }
-    }
     border-width: State.drag-btn == r.key ? 1.5px : 0px;
     border-color: Theme.accent;
     background: r.down || State.drag-btn == r.key ? Theme.accent.with-alpha(0.22) : bta.has-hover ? #ffffff0a : #ffffff00;
@@ -332,11 +326,18 @@ component ButtonLine inherits Rise {
             horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
             overflow: elide;
         }
-        if root.tools: HorizontalLayout {
-            spacing: 4px;
-            VerticalLayout { alignment: center; Btn { kind: 3; small: true; icon: Icons.edit; changed hovered => { root.edit-hot = self.hovered; } clicked => { State.hw-renaming = r.key; } } }
-            VerticalLayout { alignment: center; Btn { kind: 2; small: true; icon: Icons.trash; changed hovered => { root.del-hot = self.hovered; } clicked => { Api.hw-remove(r.key); } } }
-        }
+    }
+    // Always there for a learned button, only shown while the pointer is on
+    // the line: made and removed on hover, it flickered between the line and
+    // itself and the click went to the line.
+    if r.hw && State.hw-renaming != r.key: HorizontalLayout {
+        visible: root.tools;
+        x: parent.width - self.width - 10px;
+        width: self.preferred-width;
+        height: parent.height;
+        spacing: 4px;
+        VerticalLayout { alignment: center; Btn { kind: 3; small: true; icon: Icons.edit; changed hovered => { root.edit-hot = self.hovered; } clicked => { State.hw-renaming = r.key; } } }
+        VerticalLayout { alignment: center; Btn { kind: 2; small: true; icon: Icons.trash; changed hovered => { root.del-hot = self.hovered; } clicked => { Api.hw-remove(r.key); } } }
     }
 }
 

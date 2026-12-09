@@ -5,28 +5,35 @@ import { State, Api, SettingRow } from "../state.slint";
 import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
 
 /// A check box; greyed out (and fixed) when it can't change.
-component Check inherits HorizontalLayout {
+component Check inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> checked;
     callback toggled();
-    spacing: 9px;
-    alignment: start;
-    VerticalLayout {
-        alignment: center;
-        Rectangle {
-            width: 18px;
-            height: 18px;
-            border-radius: 5px;
-            opacity: root.enabled ? 1 : 0.45;
-            background: root.checked ? Theme.accent : #00000000;
-            border-width: root.checked ? 0px : 1.5px;
-            border-color: Theme.muted;
-            animate background { duration: 120ms; }
-            if root.checked: Icon { d: Icons.check; size: 14px; color: Theme.on-accent; }
+    // The click covers the box and its text (a TouchArea in the layout got
+    // a cell of its own beside them, and clicks on them did nothing).
+    min-width: row.min-width;
+    preferred-width: row.preferred-width;
+    min-height: row.min-height;
+    row := HorizontalLayout {
+        spacing: 9px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                opacity: root.enabled ? 1 : 0.45;
+                background: root.checked ? Theme.accent : #00000000;
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: Theme.muted;
+                animate background { duration: 120ms; }
+                if root.checked: Icon { d: Icons.check; size: 14px; color: Theme.on-accent; }
+            }
         }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 13px; vertical-alignment: center; }
     }
-    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 13px; vertical-alignment: center; }
     TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => {

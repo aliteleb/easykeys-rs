@@ -96,6 +96,39 @@ fn old_launcher(root: &std::path::Path) -> Vec<Found> {
     out
 }
 
+/// A game's pictures from the launchers' own catalog caches (by its app
+/// name): its tall box, its wide box and its logo. Kept even for games the
+/// store no longer sells.
+pub fn key_images(app: &str) -> Option<(String, String, String)> {
+    use base64::Engine;
+    let mut items: Vec<Value> = Vec::new();
+    // The new launcher: cache\prod\catalog-cache.json, items by id.
+    if let Some(d) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("com.epicgames.eglv2").join("cache").join("prod").join("catalog-cache.json"))
+        && let Ok(text) = std::fs::read_to_string(d)
+        && let Ok(v) = serde_json::from_str::<Value>(&text)
+        && let Some(map) = v["items"].as_object()
+    {
+        items.extend(map.values().map(|x| x["item"].clone()));
+    }
+    // The old one: catcache.bin (base64 JSON).
+    if let Ok(raw) = std::fs::read(epic_data().join("EpicGamesLauncher").join("Data").join("Catalog").join("catcache.bin")) {
+        let text: Vec<u8> = raw.into_iter().filter(|b| !b.is_ascii_whitespace()).collect();
+        if let Ok(json) = base64::engine::general_purpose::STANDARD.decode(&text)
+            && let Ok(Value::Array(v)) = serde_json::from_slice::<Value>(&json)
+        {
+            items.extend(v);
+        }
+    }
+    let it = items.iter().find(|it| it["releaseInfo"].as_array().is_some_and(|r| r.iter().any(|r| r["appId"].as_str() == Some(app))))?;
+    let pic = |kinds: &[&str]| {
+        kinds.iter().find_map(|k| it["keyImages"].as_array()?.iter().find(|i| i["type"].as_str() == Some(k))?["url"].as_str().map(String::from)).unwrap_or_default()
+    };
+    let cover = pic(&["DieselGameBoxTall", "OfferImageTall", "Thumbnail"]);
+    let hero = pic(&["DieselGameBox", "OfferImageWide", "DieselStoreFrontWide"]);
+    let logo = pic(&["DieselGameBoxLogo"]);
+    (!cover.is_empty() || !hero.is_empty()).then_some((cover, hero, logo))
+}
+
 /// The games in the account's library, from the launcher's catalog cache
 /// (base64 JSON). Extra content and engine plugins are left out.
 fn owned(root: &std::path::Path) -> Vec<Found> {

@@ -22,45 +22,6 @@ component SectionTitle inherits Rectangle {
     }
 }
 
-/// A fact in a tile: its label over its value (or what's put inside).
-component InfoTile inherits Cut {
-    in property <string> icon;
-    in property <string> label;
-    in property <string> value;
-    horizontal-stretch: 1;
-    cut: 12px;
-    fill: Cy.glass-box;
-    height: tl.preferred-height;
-    tl := VerticalLayout {
-        padding: 14px;
-        spacing: 7px;
-        HorizontalLayout {
-            spacing: 6px;
-            Icon { d: root.icon; size: 13px; color: #6c6e75; }
-            Text {
-                transform-scale-x: Theme.flip;
-                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                horizontal-stretch: 1;
-                text: root.label;
-                color: Theme.muted;
-                font-size: 11.5px;
-                font-weight: 600;
-                overflow: elide;
-            }
-        }
-        if root.value != "": Text {
-            transform-scale-x: Theme.flip;
-            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-            text: root.value;
-            color: Theme.text;
-            font-size: 13.5px;
-            font-weight: 700;
-            overflow: elide;
-        }
-        @children
-    }
-}
-
 /// A picture's size on it, with a dot for how sharp it will look (green
 /// sharp, amber fair, red blurry) and how much of it shows.
 component SizeChip inherits Rectangle {
@@ -1125,6 +1086,50 @@ component OwnChip inherits Cut {
 /// One game: its backgrounds taking turns across the top, mirrored and
 /// blurred under the page, a big Play, and what's known about it.
 /// A picture that fades in when it appears, instead of popping in.
+/// The height of a game page's top for a background of this shape: its own
+/// shape, between 360 px and 580 px, so a wide background shows whole and a
+/// tall one doesn't push the page down.
+export global HeroShape {
+    pure public function height(width: length, ratio: float) -> length {
+        ratio > 0 ? max(360px, min(580px, width / ratio)) : 420px
+    }
+}
+
+/// A picture placed by its frame: zoom 1 fills the box (cut to its shape),
+/// 0 shows it whole, up to 3 zoomed in; fx, fy are the point of it in the
+/// middle (0 to 1).
+component Framed inherits Rectangle {
+    in property <image> source;
+    in property <float> zoom: 1;
+    in property <float> fx: 0.5;
+    in property <float> fy: 0.5;
+    out property <float> ratio: root.source.height > 0 ? root.source.width / root.source.height : 1;
+    property <bool> wide: root.height <= 0 || root.width / root.height > root.ratio;
+    // Its size when it fills the box.
+    property <length> fw: root.wide ? root.width : root.height * root.ratio;
+    property <length> fh: root.wide ? root.width / root.ratio : root.height;
+    // The zoom that shows it whole, and the one it's at.
+    out property <float> fit-k: root.wide ? (root.height <= 0 ? 1 : root.height * root.ratio / root.width) : root.width / root.ratio / root.height;
+    out property <float> k: max(root.fit-k, min(3, root.zoom));
+    out property <length> w: root.fw * root.k;
+    out property <length> h: root.fh * root.k;
+    property <length> vx: root.w <= root.width ? (root.width - root.w) / 2 : max(root.width - root.w, min(0px, root.width / 2 - root.fx * root.w));
+    property <length> vy: root.h <= root.height ? (root.height - root.h) / 2 : max(root.height - root.h, min(0px, root.height / 2 - root.fy * root.h));
+    // How much of the picture shows (1: all of it).
+    out property <float> shown: min(1, root.width / max(1px, root.w)) * min(1, root.height / max(1px, root.h));
+    clip: true;
+    Image {
+        transform-scale-x: Theme.flip;
+        // The window is mirrored in Arabic: placed from the other side.
+        x: Theme.rtl ? root.width - root.vx - root.w : root.vx;
+        y: root.vy;
+        width: root.w;
+        height: root.h;
+        source: root.source;
+        image-fit: fill;
+    }
+}
+
 component FadeImage inherits Image {
     property <bool> on;
     opacity: root.on ? 1 : 0;
@@ -1135,9 +1140,10 @@ component FadeImage inherits Image {
 export component GamePage inherits ScrollView {
     opacity: State.page-in ? 1 : 0;
     animate opacity { duration: 220ms; easing: ease-out; }
-    property <length> hero-h: 420px;
-    property <int> at: 0;
     property <int> n: State.gd-slides.length;
+    property <image> first: root.n > 0 ? State.gd-slides[0] : State.gd-blur;
+    property <length> hero-h: HeroShape.height(root.visible-width, root.first.height > 0 ? root.first.width / root.first.height : 0);
+    property <int> at: 0;
     property <string> gid: State.gd.id;
     changed gid => { root.at = 0; root.pics-in = false; }
     // While its backgrounds are read the page shows its cover blurred, then
@@ -1223,12 +1229,13 @@ export component GamePage inherits ScrollView {
                 Rectangle {
                     opacity: root.pics-in ? 1 : 0;
                     animate opacity { duration: 700ms; easing: ease-out; }
-                    for s[i] in State.gd-slides: Image {
-                        transform-scale-x: Theme.flip;
+                    for s[i] in State.gd-slides: Framed {
                         width: parent.width;
                         height: parent.height;
                         source: s;
-                        image-fit: cover;
+                        zoom: i == 0 && State.gd-framed ? State.gd-frame-z : 1;
+                        fx: i == 0 && State.gd-framed ? State.gd-frame-x : 0.5;
+                        fy: i == 0 && State.gd-framed ? State.gd-frame-y : 0.5;
                         opacity: i == root.at ? 1 : 0;
                         animate opacity { duration: root.fade; easing: ease; }
                     }
@@ -1562,40 +1569,7 @@ export component GamePage inherits ScrollView {
                             }
                         }
                     }
-                    // ---- the rest of its details, in order
-                    if State.gd-publisher != "" || State.gd-release != "" || State.gd-genres.length > 0 || State.gd-dir != "": VerticalLayout {
-                        padding-top: 26px;
-                        spacing: 12px;
-                        SectionTitle { text: @tr("Details"); }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            if State.gd-publisher != "": InfoTile { icon: Icons.studio; label: @tr("Publisher"); value: State.gd-publisher; }
-                            if State.gd-release != "": InfoTile { icon: Icons.calendar; label: @tr("Release date"); value: State.gd-release; }
-                            if State.gd-genres.length > 0: InfoTile {
-                                icon: Icons.tag;
-                                label: @tr("Genres");
-                                HorizontalLayout {
-                                    alignment: start;
-                                    spacing: 5px;
-                                    for gn in State.gd-genres: CTag { kind: 2; text: gn; }
-                                }
-                            }
-                            if State.gd-dir != "": InfoTile {
-                                icon: Icons.folder;
-                                label: State.gd-size != "" ? @tr("Installed in · {}", State.gd-size) : @tr("Installed in");
-                                Text {
-                                    transform-scale-x: Theme.flip;
-                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                                    text: State.gd-dir;
-                                    color: dra.has-hover ? Cy.soft : Cy.accent;
-                                    font-size: 12.5px;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                    dra := TouchArea { mouse-cursor: pointer; clicked => { Api.game-folder(State.gd.id); } }
-                                }
-                            }
-                        }
-                    }
+                    // ---- what it offers (its details sit in the box at the side)
                     if State.gd-features.length > 0: VerticalLayout {
                         padding-top: 26px;
                         spacing: 12px;
@@ -1633,22 +1607,6 @@ export component GamePage inherits ScrollView {
                             }
                         }
                     }
-                    if State.gd-links.length > 0: VerticalLayout {
-                        padding-top: 26px;
-                        spacing: 12px;
-                        SectionTitle { text: @tr("Links"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 8px;
-                            for l in State.gd-links: CBtn {
-                                kind: 3;
-                                icon: Icons.link;
-                                icon-size: 15px;
-                                text: l.name;
-                                clicked => { Api.game-link(l.url); }
-                            }
-                        }
-                    }
                     if State.gd-fetching: HorizontalLayout {
                         padding-top: 20px;
                         spacing: 8px;
@@ -1666,12 +1624,34 @@ export component GamePage inherits ScrollView {
                         padding: 18px;
                         spacing: 12px;
                         if State.gd-developer != "": FactRow { icon: Icons.studio; label: @tr("Developer"); value: State.gd-developer; }
-                        if State.gd-year != "": FactRow { icon: Icons.calendar; label: @tr("Released"); value: State.gd-year; mono: true; }
+                        if State.gd-publisher != "" && State.gd-publisher != State.gd-developer: FactRow { icon: Icons.studio; label: @tr("Publisher"); value: State.gd-publisher; }
+                        if State.gd-release != "" || State.gd-year != "": FactRow {
+                            icon: Icons.calendar;
+                            label: @tr("Released");
+                            value: State.gd-release != "" ? State.gd-release : State.gd-year;
+                        }
+                        if State.gd-genres-line != "": FactRow { icon: Icons.tag; label: @tr("Genres"); value: State.gd-genres-line; }
                         FactRow {
                             icon: Icons.disk;
                             label: @tr("Status");
-                            value: State.gd.installed ? @tr("Installed on this PC") : @tr("Not installed");
+                            value: !State.gd.installed ? @tr("Not installed") : State.gd-size != "" ? @tr("Installed on this PC · {}", State.gd-size) : @tr("Installed on this PC");
                             value-color: State.gd.installed ? Cy.ok : Theme.text2;
+                        }
+                        if State.gd-dir != "": FactRow {
+                            icon: Icons.folder;
+                            label: @tr("Folder");
+                            Text {
+                                transform-scale-x: Theme.flip;
+                                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                text: State.gd-dir;
+                                color: dra.has-hover ? Cy.soft : Cy.accent;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                overflow: elide;
+                                dra := TouchArea { mouse-cursor: pointer; clicked => { Api.game-folder(State.gd.id); } }
+                            }
                         }
                         FactRow { icon: Icons.repeat; label: @tr("Times played"); value: State.gd-plays; mono: true; }
                         FactRow {
@@ -1706,6 +1686,47 @@ export component GamePage inherits ScrollView {
                                         ala := TouchArea { mouse-cursor: pointer; clicked => { Api.game-colls-open(); } }
                                     }
                                 }
+                            }
+                        }
+                        // Its links, under a line.
+                        if State.gd-links.length > 0: Rectangle { height: 1px; background: #ffffff14; }
+                        if State.gd-links.length > 0: Text {
+                            transform-scale-x: Theme.flip;
+                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            text: @tr("Links");
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                        if State.gd-links.length > 0: Rectangle {
+                            property <length> gap: 6px;
+                            property <length> tw: (self.width - gap) / 2;
+                            property <int> rows: Math.ceil(State.gd-links.length / 2);
+                            height: rows * 32px + max(0, rows - 1) * gap;
+                            for l[i] in State.gd-links: Cut {
+                                x: Math.mod(i, 2) * (parent.tw + parent.gap);
+                                y: Math.floor(i / 2) * (32px + parent.gap);
+                                width: parent.tw;
+                                height: 32px;
+                                cut: 7px;
+                                fill: lka.has-hover ? #2c2d33 : #1f2026;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 7px;
+                                    VerticalLayout { alignment: center; Icon { d: Icons.link; size: 13px; color: lka.has-hover ? Cy.accent : Theme.muted; } }
+                                    Text {
+                                        transform-scale-x: Theme.flip;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        horizontal-stretch: 1;
+                                        text: l.name;
+                                        color: lka.has-hover ? #ffffff : Theme.text2;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                lka := TouchArea { mouse-cursor: pointer; clicked => { Api.game-link(l.url); } }
                             }
                         }
                     }
@@ -2091,17 +2112,209 @@ component OwnPicOpt inherits Cut {
 }
 
 /// How the game's page will look: the background, the cover and the logo.
+/// A zoom slider: from showing the picture whole to 3 times filling.
+component ZoomSlider inherits Rectangle {
+    in property <float> lo: 1;
+    in-out property <float> value: 1;
+    property <float> hi: 3;
+    property <float> t: root.hi <= root.lo + 0.001 ? 0 : max(0, min(1, Math.log(max(root.lo, root.value) / root.lo, root.hi / root.lo)));
+    height: 22px;
+    Rectangle { y: (parent.height - 4px) / 2; height: 4px; background: #2a2b31; }
+    Rectangle { x: 0; y: (parent.height - 4px) / 2; width: parent.width * root.t; height: 4px; background: Cy.accent; }
+    Rectangle {
+        x: (parent.width - 14px) * root.t;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: zta.pressed || zta.has-hover ? #ffffff : #e6e6ea;
+    }
+    zta := TouchArea {
+        mouse-cursor: pointer;
+        function at(x: length) {
+            if root.hi > root.lo + 0.001 {
+                root.value = root.lo * Math.pow(root.hi / root.lo, max(0, min(1, (x - 7px) / (self.width - 14px))));
+            }
+        }
+        pointer-event(e) => { if e.kind == PointerEventKind.down { self.at(self.mouse-x); } }
+        moved => { if self.pressed { self.at(self.mouse-x); } }
+    }
+}
+
+/// Framing the chosen background: the page's top at its real shape (as on a
+/// 1840 px wide page), drag to move it, scroll or the slider to zoom.
+component HeroFrameEditor inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    property <float> ratio: State.ag-hero-wide.height > 0 ? State.ag-hero-wide.width / State.ag-hero-wide.height : 0;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            transform-scale-x: Theme.flip;
+            text: @tr("Frame it");
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: @tr("Drag to move, scroll to zoom");
+            color: Theme.muted;
+            font-size: 11.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    stage := Rectangle {
+        height: HeroShape.height(1840px, root.ratio) * self.width / 1840px;
+        background: #000000;
+        clip: true;
+        // Behind it, as on the page: the same picture, dimmed.
+        if State.ag-has-hero: Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: State.ag-hero-wide;
+            image-fit: cover;
+            opacity: 0.3;
+        }
+        fr := Framed {
+            width: parent.width;
+            height: parent.height;
+            source: State.ag-hero-wide;
+            zoom: State.ag-frame-z;
+            fx: State.ag-frame-x;
+            fy: State.ag-frame-y;
+        }
+        Rectangle { background: @linear-gradient(90deg, #000000c8 0%, #00000000 60%); }
+        Rectangle { background: @linear-gradient(0deg, #000000a8 0%, #00000000 55%); }
+        if State.ag-has-cover: Rectangle {
+            x: parent.width * 0.04;
+            y: parent.height * 0.9 - self.height;
+            width: parent.width * 0.075;
+            height: self.width * 1.5;
+            clip: true;
+            Image {
+                transform-scale-x: Theme.flip;
+                width: parent.width;
+                height: parent.height;
+                source: State.ag-cover;
+                image-fit: cover;
+            }
+        }
+        // While dragging: thirds, to place it by.
+        if sta.pressed: Rectangle {
+            Rectangle { x: parent.width / 3; width: 1px; background: #ffffff55; }
+            Rectangle { x: parent.width * 2 / 3; width: 1px; background: #ffffff55; }
+            Rectangle { y: parent.height / 3; height: 1px; background: #ffffff55; }
+            Rectangle { y: parent.height * 2 / 3; height: 1px; background: #ffffff55; }
+        }
+        CutCorners { cut: 10px; band: 0px; band-color: transparent; outside: Cy.dialog; }
+        sta := TouchArea {
+            enabled: State.ag-has-hero;
+            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            property <float> sx;
+            property <float> sy;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    self.sx = State.ag-frame-x;
+                    self.sy = State.ag-frame-y;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    // Mirrored in Arabic: a drag to the right reads as one to the left.
+                    State.ag-frame-x = max(0, min(1, self.sx - (self.mouse-x - self.pressed-x) / max(1px, fr.w) * (Theme.rtl ? -1 : 1)));
+                    State.ag-frame-y = max(0, min(1, self.sy - (self.mouse-y - self.pressed-y) / max(1px, fr.h)));
+                }
+            }
+            scroll-event(e) => {
+                if e.delta-y == 0 {
+                    return reject;
+                }
+                State.ag-frame-z = max(fr.fit-k, min(3, fr.k * (e.delta-y > 0 ? 1.1 : 1 / 1.1)));
+                accept
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Pill {
+            height: 32px;
+            toggle: true;
+            text: @tr("Whole picture");
+            set: fr.k <= fr.fit-k + 0.001;
+            clicked => { State.ag-frame-z = 0; }
+        }
+        Pill {
+            height: 32px;
+            toggle: true;
+            text: @tr("Fill");
+            set: abs(fr.k - max(fr.fit-k, 1)) < 0.001;
+            clicked => { State.ag-frame-z = 1; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Pill {
+            height: 32px;
+            toggle: true;
+            icon: Icons.history;
+            text: @tr("Reset");
+            clicked => {
+                State.ag-frame-z = 1;
+                State.ag-frame-x = 0.5;
+                State.ag-frame-y = 0.5;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Text {
+            transform-scale-x: Theme.flip;
+            text: @tr("Zoom");
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        ZoomSlider {
+            horizontal-stretch: 1;
+            lo: fr.fit-k;
+            value: fr.k;
+            changed value => { State.ag-frame-z = self.value; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: fr.shown >= 0.995 ? #3fd27a : #ffb43a; }
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: fr.shown >= 0.995 ? @tr("The whole picture shows") : @tr("{}% of the picture shows", Math.round(fr.shown * 100));
+            color: Theme.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
 component PagePreview inherits Rectangle {
     in property <length> cover-w: 64px;
     in property <length> logo-x: 92px;
     in property <length> logo-h: 52px;
     Rectangle { background: #151821; }
-    if State.ag-has-hero: Image {
-        transform-scale-x: Theme.flip;
+    if State.ag-has-hero: Framed {
         width: parent.width;
         height: parent.height;
-        source: State.ag-hero;
-        image-fit: cover;
+        source: State.ag-hero-wide;
+        zoom: State.ag-frame-z;
+        fx: State.ag-frame-x;
+        fy: State.ag-frame-y;
     }
     Rectangle { background: @linear-gradient(0deg, #000000dd 0%, #00000000 60%); }
     Rectangle { background: @linear-gradient(90deg, #00000099 0%, #00000000 60%); }
@@ -2218,7 +2431,8 @@ component Radio inherits Rectangle {
 /// The game's page in small, as it will look once added: its background,
 /// cover, logo and tags, the Play bar, and what it's about.
 component GamePreview inherits Rectangle {
-    property <length> hero-h: 252px;
+    // The page's top as on a 1840 px wide page, made small.
+    property <length> hero-h: HeroShape.height(1840px, State.ag-hero-wide.height > 0 ? State.ag-hero-wide.width / State.ag-hero-wide.height : 0) * root.width / 1840px;
     property <float> ratio: State.ag-logo.width > 0 ? State.ag-logo.height / State.ag-logo.width : 0.3;
     background: #050506;
     clip: true;
@@ -2228,12 +2442,13 @@ component GamePreview inherits Rectangle {
         height: root.hero-h;
         background: #151821;
         clip: true;
-        if State.ag-has-hero: Image {
-            transform-scale-x: Theme.flip;
+        if State.ag-has-hero: Framed {
             width: parent.width;
             height: parent.height;
-            source: State.ag-hero;
-            image-fit: cover;
+            source: State.ag-hero-wide;
+            zoom: State.ag-frame-z;
+            fx: State.ag-frame-x;
+            fy: State.ag-frame-y;
         }
         Rectangle { background: @linear-gradient(0deg, #050506 0%, #05050600 55%); }
         Rectangle { background: @linear-gradient(90deg, #000000a0 0%, #00000000 55%); }
@@ -2537,7 +2752,7 @@ export component AddGameDialog inherits Rectangle {
     property <bool> short: State.ag-edit || State.ag-file != "";
     property <bool> shown;
     property <int> k: 0;
-    property <int> tab: 0;
+    property <int> tab <=> State.ag-tab;
     property <int> hits: State.ag-hits.length;
     property <int> step: State.ag-step;
     property <[string]> names: root.short ? [@tr("Find it"), @tr("Pictures"), @tr("Last look"), @tr("Preview")]
@@ -2979,7 +3194,7 @@ export component AddGameDialog inherits Rectangle {
                                     horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                                     horizontal-stretch: 1;
                                     text: root.tab == 0 ? @tr("Best: 600 × 900 or larger, tall (2:3), so it shows whole and sharp.")
-                                        : root.tab == 1 ? @tr("Best: 3840 × 1240 (at least 1920 × 620), wide like the page. Taller ones lose their top and bottom.")
+                                        : root.tab == 1 ? @tr("Best: 1920 × 620 or larger. The page's top takes its shape.")
                                         : @tr("Best: 600 px wide or more, a PNG with a clear background.");
                                     color: Theme.muted;
                                     font-size: 11.5px;
@@ -3128,7 +3343,8 @@ export component AddGameDialog inherits Rectangle {
                                 }
                             }
                         }
-                        VerticalLayout {
+                        if root.tab == 1 && State.ag-has-hero: HeroFrameEditor { width: 380px; }
+                        if root.tab != 1 || !State.ag-has-hero: VerticalLayout {
                             width: 300px;
                             spacing: 10px;
                             alignment: start;

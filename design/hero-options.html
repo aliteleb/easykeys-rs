@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>InputForge — حلول صورة الخلفية</title>
+<style>
+:root{--accent:#ff2a45;--ok:#3fd27a;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--field:#141519}
+*{box-sizing:border-box}
+body{margin:0;background:#07080a;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:14px;padding:24px 30px 90px}
+.cut{clip-path:polygon(var(--c,9px) 0,100% 0,100% calc(100% - var(--c,9px)),calc(100% - var(--c,9px)) 100%,0 100%,0 var(--c,9px))}
+h1{font-size:22px;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 18px;line-height:1.7;max-width:1000px}
+.bar{position:sticky;top:0;z-index:5;background:#07080af0;padding:10px 0 12px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ffffff12;margin-bottom:8px}
+.bar label{color:var(--text2);font-size:13px;display:flex;gap:10px;align-items:center}
+.bar input[type=range]{width:220px;accent-color:var(--accent)}
+.bar .v{font-variant-numeric:tabular-nums;color:var(--text);min-width:70px;direction:ltr;text-align:left}
+.pills{display:flex;gap:6px}
+.pill{--c:7px;padding:6px 14px;background:var(--field);color:var(--text2);font-weight:600;font-size:12.5px;cursor:pointer;border:0;font-family:inherit}
+.pill.on{background:var(--accent);color:#fff}
+
+section{margin:34px 0 0}
+.head{display:flex;gap:12px;align-items:baseline;margin-bottom:6px}
+.num{--c:6px;background:var(--accent);color:#fff;font-weight:800;padding:2px 10px;font-size:13px}
+.num.grey{background:#2a2c33}
+.head h2{font-size:17px;margin:0}
+.desc{color:var(--muted);font-size:13px;line-height:1.7;margin:0 0 12px;max-width:1050px}
+.desc b{color:var(--text2)}
+.pros{display:flex;gap:22px;font-size:12.5px;margin:0 0 12px;flex-wrap:wrap}
+.pros span{color:var(--text2)}
+.pros .p::before{content:"✓ ";color:var(--ok);font-weight:800}
+.pros .c::before{content:"✗ ";color:var(--accent);font-weight:800}
+
+/* the app window: the page is LTR like the app in English */
+.win{direction:ltr;background:#000;--c:14px;overflow:hidden;margin:0 auto 0 0}
+.hero{position:relative;overflow:hidden;background:#111}
+.hero .blur{position:absolute;inset:-40px;background:url(img/re7-hero.jpg) center/cover;filter:blur(30px) brightness(.5) saturate(1.2)}
+.hero .pic{position:absolute;inset:0;background:url(img/re7-hero.jpg) no-repeat}
+.hero .s1{position:absolute;inset:0;background:linear-gradient(90deg,#000000c8 0%,#0000 60%)}
+.hero .s2{position:absolute;inset:0;background:linear-gradient(0deg,#000000a8 0%,#0000 55%)}
+.hero .back{position:absolute;left:28px;top:18px;--c:7px;background:#000000a0;padding:7px 14px;font-size:13px;font-weight:600}
+.hero .cover{position:absolute;left:34px;bottom:26px;width:130px;aspect-ratio:2/3;background:url(img/re7-cover.jpg) center/cover;outline:2px solid #ffffff30}
+.hero .logo{position:absolute;left:190px;bottom:62px;width:min(360px,32%);height:120px;background:url(img/re7-logo.png) left bottom/contain no-repeat}
+.hero .chips{position:absolute;left:190px;bottom:26px;display:flex;gap:6px}
+.hero .chips span{--c:5px;background:#ffffff1a;font-size:11.5px;padding:4px 10px;font-weight:600}
+.hero .chips span.r{background:#ff2a4530;color:#ff8c9b}
+.hero .redline{position:absolute;left:0;bottom:0;width:260px;height:3px;background:linear-gradient(90deg,#ff2a45,#ff2a4500)}
+.under{height:70px;background:linear-gradient(180deg,#1a1410,#0b0a09);display:flex;align-items:center;gap:16px;padding:0 34px}
+.play{--c:8px;background:#26c35b;padding:10px 26px;font-weight:700;font-size:15px}
+.stat{color:var(--muted);font-size:11px;line-height:1.3}
+.stat b{display:block;color:var(--text);font-size:14px}
+
+/* option 3: the frame tool */
+.tool{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.panel{--c:14px;background:#101114;padding:16px 18px;width:330px;flex:0 0 auto}
+.panel .t{font-weight:700;font-size:15px;margin-bottom:4px}
+.panel .s{color:var(--muted);font-size:12px;margin-bottom:14px;line-height:1.6}
+.panel .row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.panel .row span{color:var(--text2);font-size:12.5px;width:54px}
+.panel input[type=range]{flex:1;accent-color:var(--accent)}
+.panel .z{direction:ltr;width:46px;text-align:left;font-variant-numeric:tabular-nums}
+.panel .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.panel .hint{margin-top:14px;font-size:12px;color:var(--muted);line-height:1.6}
+.panel .hint b{color:var(--ok)}
+.drag{cursor:grab}
+.drag:active{cursor:grabbing}
+.drag .pic{pointer-events:none}
+.tip{position:absolute;right:14px;top:14px;--c:6px;background:#000000b0;font-size:12px;padding:6px 10px;color:var(--text2);pointer-events:none}
+
+/* option 4: compare */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair>div{min-width:0}
+.pair .cap{font-size:12.5px;color:var(--text2);margin:0 0 6px}
+</style>
+</head>
+<body>
+
+<h1>صورة الخلفية في صفحة اللعبة: 4 حلول</h1>
+<p class="lead">كل مثال تحت هو أعلى صفحة اللعبة بنفس شكل البرنامج، على صورة Resident Evil 7 الحقيقية (1920 × 620). غيّر <b>عرض النافذة</b> من الشريط اللي فوق وشوف كل حل بيعمل إيه: كل ما النافذة تعرض، الجزء اللي بيتقص من فوق ومن تحت بيزيد.</p>
+
+<div class="bar">
+  <label>عرض النافذة <input id="w" type="range" min="900" max="1840" value="1500"><span class="v" id="wv"></span></label>
+</div>
+
+<section>
+  <div class="head"><span class="num grey cut">0</span><h2>الحالي: الصورة بتملى المكان وبتتقص من النص</h2></div>
+  <p class="desc">ارتفاع الخلفية ثابت 420، والصورة بتكبر لحد ما تملى العرض، فبيضيع جزء من فوق وجزء من تحت.</p>
+  <div class="win cut" data-opt="0"></div>
+</section>
+
+<section>
+  <div class="head"><span class="num cut">1</span><h2>الصورة كاملة، والفاضي حواليها مغبّش</h2></div>
+  <p class="desc">الصورة بتبان كلها من غير ما يتقص منها حاجة، والمساحة الفاضية بتتملى بنسخة مغبّشة من نفس الصورة (البرنامج بيعملها أصلاً). ممكن الصورة تبقى <b>في النص</b> أو <b>ناحية اليمين</b>، علشان الشمال عليه الغلاف والشعار.</p>
+  <div class="pros"><span class="p">مفيش أي جزء بيضيع</span><span class="p">من غير ما تعمل حاجة، لكل الألعاب</span><span class="c">على شاشة عريضة بيبان فاضي مغبّش على الجنبين</span></div>
+  <div class="pills" style="margin-bottom:10px" id="o1pos">
+    <button class="pill cut" data-v="center">في النص</button>
+    <button class="pill cut on" data-v="right">ناحية اليمين</button>
+  </div>
+  <div class="win cut" data-opt="1"></div>
+</section>
+
+<section>
+  <div class="head"><span class="num cut">2</span><h2>ارتفاع الخلفية بيتغير على حسب الصورة</h2></div>
+  <p class="desc">الجزء اللي فوق بيطول لحد ما الصورة تبان كاملة بعرض النافذة (لحد أقصى 640). الصورة بتفضل مالية المكان من غير تغبيش، لكن باقي الصفحة (زرار Play والتفاصيل) بينزل لتحت.</p>
+  <div class="pros"><span class="p">الصورة كاملة وبحجم كبير</span><span class="p">مفيش تغبيش</span><span class="c">الصفحة بتنزل لتحت والارتفاع بيختلف من لعبة للتانية</span><span class="c">على نافذة عريضة جداً بيرجع يتقص شوية</span></div>
+  <div class="win cut" data-opt="2"></div>
+</section>
+
+<section>
+  <div class="head"><span class="num cut">3</span><h2>أداة ضبط لكل لعبة (وانت بتختار الصور)</h2></div>
+  <p class="desc">في "تغيير الصور" تحت تبويب الخلفية: اسحب الصورة لأي ناحية، وكبّر أو صغّر. اللي بتشوفه هو بالظبط اللي هيظهر في صفحة اللعبة، وبيتحفظ للعبة دي بس. لو صغّرت لحد "الصورة كاملة" بيبقى زي الحل 1.</p>
+  <div class="pros"><span class="p">إنت اللي بتختار بالظبط إيه يبان</span><span class="p">بيجمع الحل 1 والحل 4</span><span class="c">محتاج تعمله بإيدك لكل لعبة تهمك</span></div>
+  <div class="tool">
+    <div class="panel cut">
+      <div class="t">ضبط الخلفية</div>
+      <div class="s">اسحب الصورة في المعاينة علشان تحركها.</div>
+      <div class="row"><span>الحجم</span><input id="zoom" type="range" min="0" max="100" value="40"><b class="z" id="zv"></b></div>
+      <div class="quick">
+        <button class="pill cut" data-q="fit">الصورة كاملة</button>
+        <button class="pill cut" data-q="fill">املى المكان</button>
+        <button class="pill cut" data-q="top">من فوق</button>
+        <button class="pill cut" data-q="reset">رجّع الأصلي</button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </div>
+    <div style="flex:1;min-width:300px"><div class="win cut" data-opt="3"></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="head"><span class="num cut">4</span><h2>تلقائي: الصورة تتحاذى من فوق بدل النص</h2></div>
+  <p class="desc">نفس الحالي بالظبط، بس القص كله بيبقى من تحت. في صور الألعاب غالباً الوشوش والشعار بيبقوا فوق، والجزء اللي تحت أصلاً بيغطيه الغلاف والتظليل. أبسط تغيير، بس مش هيظبط في كل الصور.</p>
+  <div class="pros"><span class="p">من غير أي حاجة جديدة</span><span class="c">لسه فيه جزء بيتقص</span></div>
+  <div class="pair">
+    <div><p class="cap">الحالي (من النص)</p><div class="win cut" data-opt="0" data-half></div></div>
+    <div><p class="cap">من فوق</p><div class="win cut" data-opt="4" data-half></div></div>
+  </div>
+</section>
+
+<script>
+const PICS={re7:{url:'img/re7-hero.jpg',w:1920,h:620}};
+let pic='re7', W=1500, o1='right';
+const HERO_H=420;
+const tool={z:40,ox:.5,oy:.5};          // zoom slider 0..100, focus 0..1
+
+function heroHtml(){return `<div class="hero"><div class="blur"></div><div class="pic"></div><div class="s1"></div><div class="s2"></div>
+<div class="back cut">‹&nbsp; Library</div><div class="cover"></div><div class="logo"></div>
+<div class="chips"><span class="cut">2017</span><span class="cut">CAPCOM Co.</span><span class="r cut">Action</span><span class="r cut">Adventure</span></div><div class="redline"></div></div>
+<div class="under"><div class="play cut">▶&nbsp; Play</div><div class="stat">Play time<b>12 h</b></div><div class="stat">Last played<b>2 days ago</b></div></div>`}
+
+// where the picture goes: size and position inside a w×h box
+function place(opt,w,h,p){
+  const cover=Math.max(w/p.w,h/p.h), fit=Math.min(w/p.w,h/p.h);
+  let s,x,y;
+  if(opt==0){s=cover;x=(w-p.w*s)/2;y=(h-p.h*s)/2}
+  else if(opt==4){s=cover;x=(w-p.w*s)/2;y=0}
+  else if(opt==1){s=fit;y=(h-p.h*s)/2;x=o1=='center'?(w-p.w*s)/2:w-p.w*s}
+  else if(opt==2){s=w/p.w;x=0;y=Math.min(0,(h-p.h*s)/2)}
+  else {const z=tool.z/50; s=z<=1?fit+(cover-fit)*z:cover*z;   // 0 = whole, 50 = fill, 100 = 2× fill
+        const sw=p.w*s, sh=p.h*s;
+        x=sw<=w?(w-sw)*tool.ox:-(sw-w)*tool.ox; y=sh<=h?(h-sh)*tool.oy:-(sh-h)*tool.oy}
+  return {s,x,y,shown:Math.min(1,w/(p.w*s))*Math.min(1,h/(p.h*s))};
+}
+
+function render(){
+  document.getElementById('wv').textContent=W+' px';
+  const p=PICS[pic];
+  document.querySelectorAll('.win').forEach(win=>{
+    if(!win.firstChild) win.innerHTML=heroHtml();
+    const opt=+win.dataset.opt, half=win.hasAttribute('data-half');
+    const w=half?Math.round((W-14)/2):(opt==3?Math.min(W,Math.max(500,W-350)):W);
+    const h=opt==2?Math.min(640,Math.round(w*p.h/p.w)):(half?Math.round(HERO_H*w/W):HERO_H);
+    win.style.width=w+'px';
+    // Shown smaller when the window is narrower than the width picked.
+    const room=(opt==3?win.parentElement:win.parentElement).clientWidth||w;
+    win.style.zoom=Math.min(1,room/w);
+    const hero=win.querySelector('.hero'); hero.style.height=h+'px';
+    hero.querySelector('.blur').style.display=(opt==1||opt==3)?'':'none';
+    const r=place(opt,w,h,p), el=hero.querySelector('.pic');
+    el.style.backgroundImage=`url(${p.url})`;
+    el.style.backgroundSize=`${p.w*r.s}px ${p.h*r.s}px`;
+    el.style.backgroundPosition=`${r.x}px ${r.y}px`;
+    if(half){hero.querySelector('.cover').style.width='70px';hero.querySelector('.logo').style.cssText+='left:115px;bottom:44px;height:70px';hero.querySelector('.chips').style.display='none'}
+    if(opt==3){
+      hero.classList.add('drag');
+      if(!hero.querySelector('.tip')) hero.insertAdjacentHTML('beforeend','<div class="tip cut">اسحب علشان تحرّك</div>');
+      const pct=Math.round(r.shown*100);
+      document.getElementById('zv').textContent=tool.z<=0?'كاملة':Math.round(r.s/Math.max(w/p.w,h/p.h)*100)+'%';
+      document.getElementById('hint').innerHTML=pct>=100?'<b>الصورة كلها ظاهرة.</b>':`ظاهر ${pct}% من الصورة.`;
+    }
+  });
+}
+
+// option 3: drag to move
+let drag=null;
+document.addEventListener('pointerdown',e=>{
+  const hero=e.target.closest('.win[data-opt="3"] .hero'); if(!hero) return;
+  drag={x:e.clientX,y:e.clientY,ox:tool.ox,oy:tool.oy,hero}; hero.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const p=PICS[pic], w=drag.hero.clientWidth, h=drag.hero.clientHeight, r=place(3,w,h,p);
+  const sw=p.w*r.s, sh=p.h*r.s;
+  const dx=(e.clientX-drag.x)/Math.max(1,Math.abs(sw-w)), dy=(e.clientY-drag.y)/Math.max(1,Math.abs(sh-h));
+  tool.ox=Math.min(1,Math.max(0,drag.ox+(sw>w?-dx:dx)));
+  tool.oy=Math.min(1,Math.max(0,drag.oy+(sh>h?-dy:dy)));
+  render();
+});
+document.addEventListener('pointerup',()=>drag=null);
+
+document.getElementById('w').oninput=e=>{W=+e.target.value;render()};
+document.getElementById('zoom').oninput=e=>{tool.z=+e.target.value;render()};
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+  const q=b.dataset.q;
+  if(q=='fit'){tool.z=0;tool.ox=1;tool.oy=.5}
+  if(q=='fill'){tool.z=50;tool.ox=.5;tool.oy=.5}
+  if(q=='top'){tool.z=50;tool.ox=.5;tool.oy=0}
+  if(q=='reset'){tool.z=50;tool.ox=.5;tool.oy=.5}
+  document.getElementById('zoom').value=tool.z; render();
+});
+document.querySelectorAll('#o1pos .pill').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#o1pos .pill').forEach(x=>x.classList.toggle('on',x==b)); o1=b.dataset.v; render();
+});
+tool.z=50; document.getElementById('zoom').value=50;
+render();
+window.addEventListener('resize',render);
+</script>
+</body>
+</html>

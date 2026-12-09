@@ -127,6 +127,9 @@ pub struct Lease {
     /// Controls diverted now: their presses come to InputForge instead of
     /// doing their normal job.
     pub diverted: Vec<u16>,
+    /// A spy button asked to keep its own job: the mouse stays on its own
+    /// profile (its DPI button changes DPI), and the spy still reports.
+    pub native: bool,
     pub dpi: Option<u8>,
     profiles: Option<u8>,
     original_mode: Option<u8>,
@@ -161,6 +164,7 @@ impl Lease {
                 reprog: reprog.filter(|_| !controls.is_empty()),
                 controls,
                 diverted: Vec::new(),
+                native: false,
                 dpi: None,
                 profiles: None,
                 original_mode: None,
@@ -247,6 +251,9 @@ impl Lease {
             self.divert(&want);
         }
         let Some(prof) = self.profiles else { return !divert_lost };
+        if self.native {
+            return !divert_lost;
+        }
         if self.host && self.link.request(self.dev, prof, 2, &[]).map(|r| r[4]) == Some(2) {
             return !divert_lost;
         }
@@ -332,6 +339,20 @@ impl Lease {
         self.restore();
         if let Some(spy) = self.spy {
             self.link.send(self.dev, spy, 2, &[]);
+        }
+    }
+
+    /// Leaves the mouse on its own profile (true) or takes it into host
+    /// mode, where InputForge handles its DPI buttons (false).
+    pub fn set_native(&mut self, on: bool) {
+        if on == self.native {
+            return;
+        }
+        self.native = on;
+        if on {
+            self.restore();
+        } else {
+            self.host_mode();
         }
     }
 
