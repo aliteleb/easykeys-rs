@@ -6,9 +6,9 @@ use rusqlite::{Connection, params};
 use std::path::Path;
 
 /// Bumped when the table changes; `open` brings older files up to date.
-const VERSION: i32 = 6;
+const VERSION: i32 = 7;
 
-const COLUMNS: &str = "id, source, game_id, name, dir, installed, launch_kind, launch_target, launch_args, launch_dir, exe, added, last_played, playtime, plays, favorite, hidden, steam_id, description, genres, developer, year, art, meta, meta_at, description_ar, collections, rom, store";
+const COLUMNS: &str = "id, source, game_id, name, dir, installed, launch_kind, launch_target, launch_args, launch_dir, exe, added, last_played, playtime, plays, favorite, hidden, steam_id, description, genres, developer, year, art, meta, meta_at, description_ar, collections, rom, store, extra";
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
@@ -72,6 +72,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         // A game added by the user as owned on a store (its id there unknown).
         conn.execute_batch("ALTER TABLE games ADD COLUMN store TEXT NOT NULL DEFAULT '';")?;
     }
+    if v < 7 {
+        // More about each game (its publisher, date, features, links), as JSON.
+        conn.execute_batch("ALTER TABLE games ADD COLUMN extra TEXT NOT NULL DEFAULT '';")?;
+    }
     if v != VERSION {
         conn.execute_batch(&format!("PRAGMA user_version={VERSION}"))?;
     }
@@ -116,6 +120,7 @@ pub fn load(conn: &Connection) -> rusqlite::Result<Vec<Game>> {
             collections: r.get(26).unwrap_or_default(),
             rom: r.get(27).unwrap_or_default(),
             store: r.get(28).unwrap_or_default(),
+            extra: r.get(29).unwrap_or_default(),
             sort: String::new(),
         }))
     })?;
@@ -133,7 +138,7 @@ pub fn load(conn: &Connection) -> rusqlite::Result<Vec<Game>> {
 pub fn save(conn: &mut Connection, games: &[&Game], gone: &[String]) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     {
-        let mut put = tx.prepare_cached(&format!("INSERT OR REPLACE INTO games ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)"))?;
+        let mut put = tx.prepare_cached(&format!("INSERT OR REPLACE INTO games ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)"))?;
         for g in games {
             put.execute(params![
                 g.id,
@@ -165,6 +170,7 @@ pub fn save(conn: &mut Connection, games: &[&Game], gone: &[String]) -> rusqlite
                 g.collections,
                 g.rom,
                 g.store,
+                g.extra,
             ])?;
         }
         let mut del = tx.prepare_cached("DELETE FROM games WHERE id = ?1")?;

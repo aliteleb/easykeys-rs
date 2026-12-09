@@ -53,6 +53,8 @@ export struct GameCard {
     loading: bool,
     // Its name is written right to left (Arabic).
     name-rtl: bool,
+    // Ticked, while choosing several games.
+    picked: bool,
 }
 
 /// A collection in the collections window: is the game in it.
@@ -64,6 +66,8 @@ export struct ShelfCard {
     id: string, name: string, sub: string, tint: color, hero: image, has-hero: bool, cover: image, has-cover: bool, running: bool,
     thumb: image, has-thumb: bool, logo: image, has-logo: bool, installed: bool, last: string, time: string, store: string,
 }
+// A link on a game's page: its name and where it goes.
+export struct LinkRow { name: string, url: string }
 export struct OwnedOn { id: string, name: string, on: bool, letter: string, tint: color, logo: image, time: string }
 /// A copy of a game to play, in the window asking which store: its store,
 /// how it stands ("Installed · 12 h"), and whether it's the one suggested.
@@ -78,9 +82,13 @@ export struct EmFolder { title: string, sub: string }
 /// A game found online. pre, mid, post: its name around what was typed (lit).
 export struct FindHit { name: string, year: string, cover: image, has-cover: bool, owned: bool, owned-id: string, meta: string, pre: string, mid: string, post: string }
 export struct StoreRow { name: string, note: string, exe: bool, letter: string, tint: color }
-export struct PicChoice { img: image, on: bool }
+// A picture to choose: its size ("1920 × 1080"), how sharp it will look (2 sharp,
+// 1 fair, 0 blurry) and how much of it shows ("" all of it).
+export struct PicChoice { img: image, on: bool, size: string, grade: int, note: string }
 
 export global State {
+    // Development: a tick every frame (Api.dbg-frame), with any renderer.
+    in property <bool> dbg-probe;
     // status
     in property <string> page: "home";
     // False for a moment when a page opens, so it fades in (set from Rust:
@@ -395,6 +403,30 @@ export global State {
     in property <string> gm-all-title;
     in property <[SideRow]> gm-shelves;
     in property <[SideRow]> gm-sources;
+    // Choosing several games: on, how many are ticked, whether all those
+    // shown are, and the stores the ticked ones come from (games from each).
+    in property <bool> gm-selecting;
+    // The game page changes its background by itself (off unless turned on).
+    in property <bool> gd-auto;
+    // A game's full details (as Playnite shows them).
+    in property <string> gd-publisher;
+    in property <string> gd-release;
+    in property <[string]> gd-features;
+    in property <string> gd-size;
+    in property <[LinkRow]> gd-links;
+    in property <bool> gd-fetching;
+    // The edit window for a game's details.
+    in-out property <string> ge-name;
+    in-out property <string> ge-developer;
+    in-out property <string> ge-publisher;
+    in-out property <string> ge-release;
+    in-out property <string> ge-year;
+    in-out property <string> ge-genres;
+    in-out property <string> ge-website;
+    in-out property <string> ge-desc;
+    in property <int> gm-picked;
+    in property <bool> gm-all-picked;
+    in property <[SideRow]> gm-pick-stores;
     in property <[SideRow]> gm-coll-rows;
     in property <[ShelfCard]> gm-continue;
     // The store or launcher shown ("" for all).
@@ -451,6 +483,12 @@ export global State {
     in property <string> ag-exe-name;
     // The game picked: "2018 · Rockstar Games".
     in property <string> ag-meta;
+    // The logo's size and how sharp it looks; the game's genres and publisher
+    // (for how its page will look).
+    in property <string> ag-logo-size;
+    in property <int> ag-logo-grade;
+    in property <[string]> ag-genres;
+    in property <string> ag-publisher;
     // one game
     in property <GameCard> gd;
     in property <image> gd-hero;
@@ -506,6 +544,7 @@ export global State {
 }
 
 export global Api {
+    callback dbg-frame();
     callback go(string, string);
     callback back();
     callback set-paused(bool);
@@ -647,6 +686,21 @@ export global Api {
     callback game-scan();
     callback game-fav(string);
     callback game-hide(string);
+    // Choosing several games: on or off, tick one, all (or none), and act on
+    // the ticked ones.
+    callback game-select(bool);
+    callback game-slides-auto(bool);
+    // A game's details: edit them, fetch them all again, open a link, change
+    // its pictures straight away.
+    callback game-edit-open();
+    callback game-edit-save();
+    callback game-full();
+    callback game-link(string);
+    callback game-pictures-open();
+    callback game-tick(string);
+    callback game-pick-all();
+    callback game-hide-picked();
+    callback game-hide-store(string);
     callback clear-library();
     callback set-igdb(string, string);
     callback game-link-exe(string);

@@ -339,6 +339,53 @@ export component AppIcon inherits Rectangle {
 /// A box on a page. It shows at once: the whole page fades in as one
 /// (Page, like the Games page), nothing comes in one after another.
 /// `order` is kept for the pages that still set it.
+// The mouse wheel, gliding: each notch moves the page the same distance
+// (the system gives 60 px a notch; ×1.8), and the page follows where it's
+// going frame by frame like a spring, so its speed never jumps or restarts
+// between notches. view-y is two-way bound to the scroller's content-y;
+// dragging the scroll bar isn't animated.
+export component SmoothWheel inherits TouchArea {
+    in-out property <length> view-y;
+    // The lowest content-y (visible height - content height).
+    in property <length> min-y;
+    property <length> goal;
+    // Pixels a second.
+    property <float> speed;
+    property <bool> gliding;
+    property <duration> last;
+    property <duration> tick: self.gliding ? animation-tick() : 0ms;
+    changed tick => {
+        if !self.gliding { return; }
+        // A critically damped spring, solved exactly for each frame's time.
+        let w = 20;
+        let dt = Math.min(50, Math.max(0, (self.tick - self.last) / 1ms)) / 1000;
+        self.last = self.tick;
+        let x = (self.view-y - self.goal) / 1px;
+        let c = self.speed + w * x;
+        let e = Math.exp(-w * dt);
+        let nx = (x + c * dt) * e;
+        self.speed = (self.speed - w * c * dt) * e;
+        if abs(nx) < 0.5 && abs(self.speed) < 20 {
+            self.view-y = self.goal;
+            self.speed = 0;
+            self.gliding = false;
+        } else {
+            self.view-y = self.goal + nx * 1px;
+        }
+    }
+    scroll-event(e) => {
+        if e.delta-y == 0 { return reject; }
+        if !self.gliding {
+            self.goal = self.view-y;
+            self.speed = 0;
+            self.last = animation-tick();
+        }
+        self.goal = Math.max(Math.min(0px, self.goal + e.delta-y * 1.8), Math.min(0px, self.min-y));
+        self.gliding = true;
+        accept
+    }
+}
+
 export component Rise inherits Rectangle {
     in property <int> order;
 }

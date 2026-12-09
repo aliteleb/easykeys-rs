@@ -26,8 +26,12 @@ fn stats(f: &[(Instant, Duration)]) -> String {
     let avg = d.iter().sum::<f64>() / d.len() as f64;
     let gaps: Vec<f64> = f.windows(2).map(|w| (w[1].0 - w[0].0).as_secs_f64() * 1000.0).collect();
     let span = (f.last().unwrap().0 - f[0].0).as_secs_f64();
+    let mut gs = gaps.clone();
+    gs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let pc = |p: usize| gs.get((gs.len() * p / 100).min(gs.len().saturating_sub(1))).copied().unwrap_or(0.0);
+    let spread = format!(" | gaps p10 {:.1} p50 {:.1} p90 {:.1} ms", pc(10), pc(50), pc(90));
     format!(
-        "{} frames, draw avg {:.1} ms, p50 {:.1}, p95 {:.1}, max {:.1}; {:.0} fps; longest gap {:.1} ms; missed frames (gaps of 20-200 ms) {}",
+        "{} frames, draw avg {:.1} ms, p50 {:.1}, p95 {:.1}, max {:.1}; {:.0} fps; longest gap {:.1} ms (after frame {}, drawn in {:.1} ms); missed frames (gaps of 20-200 ms) {}; at 144 Hz: {:.0}% of frames on the next refresh (gap under 8.5 ms), {:.0}% one late (8.5-15.5 ms)",
         d.len(),
         avg,
         d[d.len() / 2],
@@ -35,13 +39,40 @@ fn stats(f: &[(Instant, Duration)]) -> String {
         d[d.len() - 1],
         if span > 0.0 { (f.len() - 1) as f64 / span } else { 0.0 },
         gaps.iter().cloned().fold(0.0, f64::max),
+        gaps.iter().enumerate().fold((0, 0.0), |b, (i, g)| if *g > b.1 { (i, *g) } else { b }).0,
+        gaps.iter().enumerate().fold((0, 0.0), |b, (i, g)| if *g > b.1 { (i, *g) } else { b }).0.checked_add(1).and_then(|i| f.get(i)).map_or(0.0, |x| x.1.as_secs_f64() * 1000.0),
         gaps.iter().filter(|g| **g > 20.0 && **g < 200.0).count(),
-    )
+        gaps.iter().filter(|g| **g < 8.5).count() as f64 * 100.0 / gaps.len().max(1) as f64,
+        gaps.iter().filter(|g| **g >= 8.5 && **g < 15.5).count() as f64 * 100.0 / gaps.len().max(1) as f64,
+    ) + &spread
+}
+
+/// Frame starts from the tick in the window itself (any renderer).
+fn probe_stats(t: &[Instant]) -> String {
+    if t.len() < 2 {
+        return "no frames".into();
+    }
+    let mut g: Vec<f64> = t.windows(2).map(|w| (w[1] - w[0]).as_secs_f64() * 1000.0).collect();
+    let n = g.len();
+    let fps = n as f64 / (*t.last().unwrap() - t[0]).as_secs_f64();
+    let on = g.iter().filter(|x| **x < 8.5).count() as f64 * 100.0 / n as f64;
+    let late = g.iter().filter(|x| **x >= 8.5 && **x < 15.5).count() as f64 * 100.0 / n as f64;
+    g.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let pc = |p: usize| g[(n * p / 100).min(n - 1)];
+    format!("{} frames, {:.0} fps; at 144 Hz {:.0}% on time, {:.0}% one late; gaps p10 {:.1} p50 {:.1} p90 {:.1} p99 {:.1} max {:.1} ms", n + 1, fps, on, late, pc(10), pc(50), pc(90), pc(99), g[n - 1])
 }
 
 pub fn run(page: String, out: String) {
     let frames = Rc::new(RefCell::new(Frames::default()));
     let report = Rc::new(RefCell::new(String::new()));
+    let probe: Rc<RefCell<Vec<Instant>>> = Rc::new(RefCell::new(Vec::new()));
+    {
+        let pr = probe.clone();
+        with(move |u| {
+            u.win.global::<super::State>().set_dbg_probe(true);
+            u.win.global::<super::Api>().on_dbg_frame(move || pr.borrow_mut().push(Instant::now()));
+        });
+    }
     let f = frames.clone();
     with(move |u| {
         let _ = u.win.window().set_rendering_notifier(move |state, _| match state {
@@ -149,6 +180,8 @@ pub fn run(page: String, out: String) {
                             }
                             // 3. Scroll: a wheel notch every 16 ms, down then up.
                             fr3.borrow_mut().done.clear();
+                            probe.borrow_mut().clear();
+                            let probe = probe.clone();
                             let n = Rc::new(std::cell::Cell::new(0));
                             let spent = Rc::new(std::cell::Cell::new(Duration::ZERO));
                             let began = Instant::now();
@@ -191,6 +224,7 @@ pub fn run(page: String, out: String) {
                                     tm.stop();
                                     let mut r = rp4.borrow_mut();
                                     let _ = writeln!(r, "scroll: {}", stats(&fr4.borrow().done));
+                                    let _ = writeln!(r, "probe: {}", probe_stats(&probe.borrow()));
                                     let _ = writeln!(r, "scroll: 140 ticks took {:.0} ms (16 ms each asked), handling the wheel events {:.0} ms", began.elapsed().as_secs_f64() * 1000.0, spent.get().as_secs_f64() * 1000.0);
                                     let _ = std::fs::write(&out, r.as_bytes());
                                     std::process::exit(0);

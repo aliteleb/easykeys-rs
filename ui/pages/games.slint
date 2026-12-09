@@ -1,11 +1,92 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Icon, Btn, Seg, Tag, PageHead, Dialog, Toggle, TextBox } from "../widgets.slint";
-import { State, Api, GameCard, CollRow, EmFolder, FindHit, StoreRow, PicChoice, SideRow, ShelfCard, OwnedOn } from "../state.slint";
-import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Icon, Btn, Seg, Tag, PageHead, Dialog, Toggle, TextBox, SmoothWheel } from "../widgets.slint";
+import { State, Api, GameCard, CollRow, EmFolder, FindHit, StoreRow, PicChoice, SideRow, ShelfCard, OwnedOn, LinkRow } from "../state.slint";
+import { ScrollView, ComboBox, TextEdit } from "std-widgets.slint";
 import { Cy, Cut, CutCorners, Hex, StoreMark, CBtn, PlayBtn, CTag, Pill, MenuRow, MenuPanel, MenuLine, CField, FactRow, Spinner } from "cyber.slint";
 
 // ================================================================ the library
+
+/// A section's title on the game page.
+component SectionTitle inherits Rectangle {
+    in property <string> text;
+    height: st.preferred-height;
+    st := Text {
+        width: parent.width;
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        text: root.text;
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 700;
+    }
+}
+
+/// A fact in a tile: its label over its value (or what's put inside).
+component InfoTile inherits Cut {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> value;
+    horizontal-stretch: 1;
+    cut: 12px;
+    fill: Cy.glass-box;
+    height: tl.preferred-height;
+    tl := VerticalLayout {
+        padding: 14px;
+        spacing: 7px;
+        HorizontalLayout {
+            spacing: 6px;
+            Icon { d: root.icon; size: 13px; color: #6c6e75; }
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                text: root.label;
+                color: Theme.muted;
+                font-size: 11.5px;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
+        if root.value != "": Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.value;
+            color: Theme.text;
+            font-size: 13.5px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        @children
+    }
+}
+
+/// A picture's size on it, with a dot for how sharp it will look (green
+/// sharp, amber fair, red blurry) and how much of it shows.
+component SizeChip inherits Rectangle {
+    in property <string> size;
+    in property <int> grade;
+    in property <string> note;
+    width: sl.preferred-width;
+    height: 20px;
+    border-radius: 3px;
+    background: #000000c8;
+    sl := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: root.grade >= 2 ? Cy.ok : root.grade == 1 ? Cy.warn : Cy.accent;
+            }
+        }
+        Text { transform-scale-x: Theme.flip; text: root.size; color: #ffffff; font-size: 10.5px; font-family: Cy.mono; font-weight: 600; vertical-alignment: center; }
+    }
+}
 
 /// A card in the grid: the cover in a frame with cut corners that lights up
 /// on hover, a hexagon Play (or Install) in its middle, its name under it.
@@ -13,14 +94,24 @@ component GameTile inherits Rectangle {
     in property <GameCard> g;
     // The framed cover's height.
     in property <length> cover-h;
-    property <bool> hot: ta.has-hover || pa.has-hover;
+    // While choosing several games the card doesn't grow or offer Play: a
+    // click ticks it.
+    property <bool> choosing: State.gm-selecting;
+    property <bool> ticked: root.choosing && g.picked;
+    property <bool> hot: (ta.has-hover || pa.has-hover) && !root.choosing;
     // The frame's colour, faded as one: its straight edges and the bands
     // along its cut corners change together.
-    property <color> frame: g.running ? Cy.ok : hot ? Cy.accent : #161616;
+    property <color> frame: g.running ? Cy.ok : hot || root.ticked ? Cy.accent : #161616;
     animate frame { duration: 200ms; easing: ease-out; }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Api.go("game", g.id); }
+        clicked => {
+            if root.choosing {
+                Api.game-tick(g.id);
+            } else {
+                Api.go("game", g.id);
+            }
+        }
     }
     // Hover: grows a little from its bottom edge (a transform, so it moves
     // smoothly and not a pixel at a time).
@@ -100,7 +191,11 @@ component GameTile inherits Rectangle {
                 visible: self.opacity > 0.01;
                 animate opacity { duration: 240ms; easing: ease-out; }
             }
-            if g.favorite: Cut {
+            // Not ticked while choosing: darker, so the ticked ones stand out.
+            if root.choosing && !g.picked: Rectangle {
+                background: ta.has-hover ? #00000050 : #000000a0;
+            }
+            if g.favorite && !root.choosing: Cut {
                 x: parent.width - 34px;
                 y: 8px;
                 width: 26px;
@@ -145,6 +240,24 @@ component GameTile inherits Rectangle {
             band-color: root.frame;
             outside: #000000;
         }
+        // Its tick box while choosing.
+        if root.choosing: Cut {
+            x: parent.width - 36px;
+            y: 10px;
+            width: 26px;
+            height: 26px;
+            cut: 6px;
+            fill: g.picked ? Cy.accent : #ffffff80;
+            if !g.picked: Cut {
+                x: 1.5px;
+                y: 1.5px;
+                width: parent.width - 3px;
+                height: parent.height - 3px;
+                cut: 5.4px;
+                fill: #000000c0;
+            }
+            if g.picked: Icon { d: Icons.check; size: 17px; color: #ffffff; }
+        }
     }
     // The name and the line under it, as pictures drawn once (cheap to
     // scroll), fading out at the end when too wide; live text until drawn.
@@ -163,7 +276,7 @@ component GameTile inherits Rectangle {
             width: g.name-pic.width * 1phx;
             height: parent.height;
             source: g.name-pic;
-            colorize: root.hot ? #ff8496 : Theme.text;
+            colorize: root.hot || root.ticked ? #ff8496 : Theme.text;
         }
         if root.name-wide: Rectangle {
             x: root.name-turned ? 0px : parent.width - 34px;
@@ -177,7 +290,7 @@ component GameTile inherits Rectangle {
         y: root.cover-h + 13px;
         width: parent.width;
         text: g.name;
-        color: root.hot ? #ff8496 : Theme.text;
+        color: root.hot || root.ticked ? #ff8496 : Theme.text;
         font-size: 13px;
         font-weight: 600;
         overflow: elide;
@@ -502,7 +615,18 @@ export component GamesPage inherits Rectangle {
         property <length> ch: Math.round(((cw - 4px) * 1.5 + 4px) / 1px) * 1px;
         property <length> row-h: ch + 53px + gy;
         property <int> rows: Math.ceil(State.games.length / cols);
-        property <int> first: max(0, Math.floor(max(0px, -self.content-y - grid-y) / row-h));
+        // The first row on screen, set only when it changes: as a binding on
+        // content-y it would be marked changed every frame of scrolling, and
+        // with it every card's game and pictures (Slint then uploads each
+        // card's pictures again every frame: 4 ms a frame for the grid).
+        property <int> first;
+        function sync-first() {
+            let f = max(0, Math.floor(max(0px, -self.content-y - self.grid-y) / self.row-h));
+            if f != self.first { self.first = f; }
+        }
+        changed content-y => { self.sync-first(); }
+        changed grid-y => { self.sync-first(); }
+        changed row-h => { self.sync-first(); }
         property <int> shown-rows: Math.ceil(self.visible-height / row-h) + 1;
         property <int> from: first * cols;
         property <int> to: min(State.games.length, (first + shown-rows) * cols);
@@ -511,36 +635,17 @@ export component GamesPage inherits Rectangle {
         content-height: max(self.visible-height, grid-y + max(1, rows) * row-h + 40px);
         changed from => { Api.games-view(self.from, self.to); }
         changed to => { Api.games-view(self.from, self.to); }
-        init => { Api.games-view(self.from, self.to); }
-        // Smooth wheel: each notch sets where to go and the page animates there
-        // (a longer step than the plain wheel, without its jumps). Dragging the
-        // scroll bar isn't animated.
-        property <length> goal;
-        property <bool> gliding;
-        animate content-y { duration: sv.gliding ? 300ms : 0ms; easing: cubic-bezier(0.25, 1, 0.5, 1); }
-        sv-glide := Timer {
-            interval: 320ms;
-            running: false;
-            triggered => {
-                sv.gliding = false;
-                self.running = false;
-            }
+        init => {
+            self.sync-first();
+            Api.games-view(self.from, self.to);
         }
-        TouchArea {
+        SmoothWheel {
             x: 0;
             y: 0;
             width: sv.content-width;
             height: sv.content-height;
-            scroll-event(e) => {
-                if e.delta-y == 0 { return reject; }
-                if !sv.gliding { sv.goal = sv.content-y; }
-                sv.goal = max(min(0px, sv.goal + e.delta-y * 1.6), min(0px, sv.visible-height - sv.content-height));
-                sv.gliding = true;
-                sv.content-y = sv.goal;
-                sv-glide.running = true;
-                sv-glide.restart();
-                accept
-            }
+            view-y <=> sv.content-y;
+            min-y: sv.visible-height - sv.content-height;
         }
 
         // ---- the header
@@ -720,6 +825,14 @@ export component GamesPage inherits Rectangle {
                     set: State.gm-coll != "";
                     clicked => { collm.show(); }
                 }
+                // Choosing several games, to hide them at once.
+                Pill {
+                    icon: Icons.check-box;
+                    text: @tr("Select");
+                    toggle: true;
+                    set: State.gm-selecting;
+                    clicked => { Api.game-select(!State.gm-selecting); }
+                }
                 Rectangle { horizontal-stretch: 1; }
                 CField {
                     width: 250px;
@@ -796,6 +909,133 @@ export component GamesPage inherits Rectangle {
                     MenuRow { text: @tr("Recent"); on: State.gm-sort == 0; check: State.gm-sort == 0; clicked => { Api.game-sort(0); } }
                     MenuRow { text: @tr("Name"); on: State.gm-sort == 1; check: State.gm-sort == 1; clicked => { Api.game-sort(1); } }
                     MenuRow { text: @tr("Most played"); on: State.gm-sort == 2; check: State.gm-sort == 2; clicked => { Api.game-sort(2); } }
+                }
+            }
+        }
+    }
+    // Choosing several games: what to do with the ticked ones.
+    if State.gm-selecting: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 26px;
+        width: act.preferred-width;
+        height: 56px;
+        // Esc ends choosing.
+        FocusScope {
+            width: 0;
+            height: 0;
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    Api.game-select(false);
+                    return accept;
+                }
+                reject
+            }
+        }
+        Rectangle {
+            x: 6px;
+            y: 10px;
+            width: parent.width - 12px;
+            height: parent.height - 4px;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #000000;
+            background: #000000;
+        }
+        Cut { width: parent.width; height: parent.height; cut: 12px; fill: #ff2a4555; }
+        Cut { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; cut: 11.6px; fill: #101114; }
+        act := HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 10px;
+            spacing: 8px;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                padding-right: 6px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: State.gm-picked;
+                    color: Cy.accent;
+                    font-size: 16px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    text: @tr("selected");
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                CBtn {
+                    kind: 3;
+                    icon: Icons.select-all;
+                    icon-size: 16px;
+                    text: State.gm-all-picked ? @tr("Select none") : @tr("Select all");
+                    clicked => { Api.game-pick-all(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: 1px; height: 22px; background: #2a2b30; }
+            }
+            VerticalLayout {
+                alignment: center;
+                CBtn {
+                    kind: 1;
+                    icon: State.gm-filter == 3 ? Icons.eye : Icons.eye-off;
+                    icon-size: 16px;
+                    text: State.gm-filter == 3 ? @tr("Show again") : @tr("Hide from library");
+                    enabled: State.gm-picked > 0;
+                    clicked => { Api.game-hide-picked(); }
+                }
+            }
+            if State.gm-filter != 3: VerticalLayout {
+                alignment: center;
+                CBtn {
+                    icon: Icons.gamepad;
+                    icon-size: 16px;
+                    text: @tr("Hide from store");
+                    after: Icons.chevron-up;
+                    enabled: State.gm-picked > 0 && State.gm-pick-stores.length > 0;
+                    clicked => { storem.show(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                CBtn {
+                    kind: 3;
+                    text: @tr("Cancel");
+                    clicked => { Api.game-select(false); }
+                }
+            }
+        }
+        // Above the bar, at its end: the stores the ticked games come from.
+        storem := PopupWindow {
+            x: parent.width - 260px - 90px + (Theme.rtl ? self.width : 0px);
+            y: -(State.gm-pick-stores.length * 36px + 50px) - 8px;
+            width: 260px;
+            MenuPanel {
+                transform-scale-x: Theme.flip;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    height: 26px;
+                    vertical-alignment: center;
+                    text: @tr("Hide only these stores' copies");
+                    color: Theme.muted;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+                for r in State.gm-pick-stores: MenuRow {
+                    text: r.name;
+                    letter: r.letter;
+                    tint: r.tint;
+                    note: r.count;
+                    clicked => { Api.game-hide-store(r.key); }
                 }
             }
         }
@@ -916,7 +1156,7 @@ export component GamePage inherits ScrollView {
     }
     slides-timer := Timer {
         interval: 6s;
-        running: root.n > 1;
+        running: root.n > 1 && State.gd-auto;
         triggered => {
             root.by-hand = false;
             root.at = Math.mod(root.at + 1, root.n);
@@ -924,35 +1164,13 @@ export component GamePage inherits ScrollView {
     }
     content-width: self.visible-width;
     content-height: max(self.visible-height, page.preferred-height);
-    // Smooth wheel: each notch sets where to go and the page animates there
-    // (a longer step than the plain wheel, without its jumps). Dragging the
-    // scroll bar isn't animated.
-    property <length> goal;
-    property <bool> gliding;
-    animate content-y { duration: root.gliding ? 300ms : 0ms; easing: cubic-bezier(0.25, 1, 0.5, 1); }
-    page-glide := Timer {
-        interval: 320ms;
-        running: false;
-        triggered => {
-            root.gliding = false;
-            self.running = false;
-        }
-    }
-    TouchArea {
+    SmoothWheel {
         x: 0;
         y: 0;
         width: root.content-width;
         height: root.content-height;
-        scroll-event(e) => {
-            if e.delta-y == 0 { return reject; }
-            if !root.gliding { root.goal = root.content-y; }
-            root.goal = max(min(0px, root.goal + e.delta-y * 1.6), min(0px, root.visible-height - root.content-height));
-            root.gliding = true;
-            root.content-y = root.goal;
-            page-glide.running = true;
-            page-glide.restart();
-            accept
-        }
+        view-y <=> root.content-y;
+        min-y: root.visible-height - root.content-height;
     }
     Rectangle {
         width: root.visible-width;
@@ -1066,6 +1284,17 @@ export component GamePage inherits ScrollView {
                     text: @tr("Library");
                     clicked => { Api.go("games", ""); }
                 }
+                // The backgrounds change by themselves only when turned on here.
+                if root.n > 1: CBtn {
+                    x: parent.width - self.width - 30px;
+                    y: 18px;
+                    kind: 2;
+                    square: true;
+                    icon: State.gd-auto ? Icons.pause : Icons.play;
+                    icon-size: 16px;
+                    tip: State.gd-auto ? @tr("Stop changing the background") : @tr("Change the background by itself");
+                    clicked => { Api.game-slides-auto(!State.gd-auto); }
+                }
                 // Its cover, then its logo (or name) and a few tags.
                 HorizontalLayout {
                     x: 34px;
@@ -1176,6 +1405,16 @@ export component GamePage inherits ScrollView {
                         clicked => { Api.game-fav(State.gd.id); }
                     }
                 }
+                VerticalLayout {
+                    alignment: center;
+                    CBtn {
+                        square: true;
+                        kind: 3;
+                        icon: Icons.pencil;
+                        tip: @tr("Edit its details");
+                        clicked => { Api.game-edit-open(); }
+                    }
+                }
                 if State.gd-dir != "": VerticalLayout {
                     alignment: center;
                     CBtn {
@@ -1194,11 +1433,14 @@ export component GamePage inherits ScrollView {
                         icon: Icons.dots;
                         clicked => { morem.show(); }
                         morem := PopupWindow {
-                            x: parent.width - 210px + (Theme.rtl ? 210px : 0px);
+                            x: parent.width - 230px + (Theme.rtl ? 230px : 0px);
                             y: parent.height + 6px;
-                            width: 210px;
+                            width: 230px;
                             MenuPanel {
                                 transform-scale-x: Theme.flip;
+                                MenuRow { icon: Icons.pencil; text: @tr("Edit its details…"); clicked => { Api.game-edit-open(); } }
+                                MenuRow { icon: Icons.image; text: @tr("Change its pictures…"); clicked => { Api.game-pictures-open(); } }
+                                MenuRow { icon: Icons.download; text: @tr("Get its full details"); clicked => { Api.game-full(); } }
                                 if State.gd-findable: MenuRow { icon: Icons.search; text: @tr("Find it online"); clicked => { Api.game-find-open(); } }
                                 MenuRow { icon: Icons.folder-plus; text: @tr("Collections…"); clicked => { Api.game-colls-open(); } }
                                 if State.gd-can-link: MenuRow { icon: Icons.link; text: @tr("Link a copy on this PC…"); clicked => { Api.game-link-exe(State.gd.id); } }
@@ -1319,6 +1561,100 @@ export component GamePage inherits ScrollView {
                                 }
                             }
                         }
+                    }
+                    // ---- the rest of its details, in order
+                    if State.gd-publisher != "" || State.gd-release != "" || State.gd-genres.length > 0 || State.gd-dir != "": VerticalLayout {
+                        padding-top: 26px;
+                        spacing: 12px;
+                        SectionTitle { text: @tr("Details"); }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            if State.gd-publisher != "": InfoTile { icon: Icons.studio; label: @tr("Publisher"); value: State.gd-publisher; }
+                            if State.gd-release != "": InfoTile { icon: Icons.calendar; label: @tr("Release date"); value: State.gd-release; }
+                            if State.gd-genres.length > 0: InfoTile {
+                                icon: Icons.tag;
+                                label: @tr("Genres");
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 5px;
+                                    for gn in State.gd-genres: CTag { kind: 2; text: gn; }
+                                }
+                            }
+                            if State.gd-dir != "": InfoTile {
+                                icon: Icons.folder;
+                                label: State.gd-size != "" ? @tr("Installed in · {}", State.gd-size) : @tr("Installed in");
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    text: State.gd-dir;
+                                    color: dra.has-hover ? Cy.soft : Cy.accent;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    dra := TouchArea { mouse-cursor: pointer; clicked => { Api.game-folder(State.gd.id); } }
+                                }
+                            }
+                        }
+                    }
+                    if State.gd-features.length > 0: VerticalLayout {
+                        padding-top: 26px;
+                        spacing: 12px;
+                        SectionTitle { text: @tr("Features"); }
+                        Rectangle {
+                            property <length> gap: 8px;
+                            property <int> cols: max(1, Math.floor((self.width + gap) / (220px + gap)));
+                            property <length> tw: (self.width - gap * (cols - 1)) / cols;
+                            property <int> rows: Math.ceil(State.gd-features.length / cols);
+                            height: rows * 36px + max(0, rows - 1) * gap;
+                            for f[i] in State.gd-features: Cut {
+                                x: Math.mod(i, parent.cols) * (parent.tw + parent.gap);
+                                y: Math.floor(i / parent.cols) * (36px + parent.gap);
+                                width: parent.tw;
+                                height: 36px;
+                                cut: 7px;
+                                fill: Cy.glass-box;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 8px;
+                                    VerticalLayout { alignment: center; Icon { d: Icons.check; size: 14px; color: Cy.accent; } }
+                                    Text {
+                                        transform-scale-x: Theme.flip;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        horizontal-stretch: 1;
+                                        text: f;
+                                        color: Theme.text2;
+                                        font-size: 12.5px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if State.gd-links.length > 0: VerticalLayout {
+                        padding-top: 26px;
+                        spacing: 12px;
+                        SectionTitle { text: @tr("Links"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for l in State.gd-links: CBtn {
+                                kind: 3;
+                                icon: Icons.link;
+                                icon-size: 15px;
+                                text: l.name;
+                                clicked => { Api.game-link(l.url); }
+                            }
+                        }
+                    }
+                    if State.gd-fetching: HorizontalLayout {
+                        padding-top: 20px;
+                        spacing: 8px;
+                        alignment: start;
+                        Spinner { }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Getting its details…"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                     }
                 }
                 Cut {
@@ -1691,6 +2027,9 @@ export component EmulatorsDialog inherits Dialog {
 component PicOpt inherits Rectangle {
     in property <image> img;
     in property <bool> on;
+    in property <string> size;
+    in property <int> grade: 2;
+    in property <string> note;
     callback clicked;
     property <color> frame: root.on ? Cy.accent : ta.has-hover ? #8b2131 : #2a2b2f;
     Rectangle { background: root.frame; }
@@ -1717,6 +2056,22 @@ component PicOpt inherits Rectangle {
         height: 24px;
         fill: Cy.accent;
         Icon { d: Icons.check; size: 16px; color: #ffffff; }
+    }
+    if root.size != "": SizeChip {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        size: root.size;
+        grade: root.grade;
+    }
+    // How much of it shows, above its size.
+    if root.note != "": Rectangle {
+        x: 8px;
+        y: parent.height - 20px - 8px - 4px - self.height;
+        width: nt.preferred-width + 14px;
+        height: 18px;
+        border-radius: 3px;
+        background: #000000c8;
+        nt := Text { transform-scale-x: Theme.flip; text: root.note; color: #e6c27a; font-size: 10.5px; font-weight: 600; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -1860,6 +2215,320 @@ component Radio inherits Rectangle {
     if root.on: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Cy.accent; }
 }
 
+/// The game's page in small, as it will look once added: its background,
+/// cover, logo and tags, the Play bar, and what it's about.
+component GamePreview inherits Rectangle {
+    property <length> hero-h: 252px;
+    property <float> ratio: State.ag-logo.width > 0 ? State.ag-logo.height / State.ag-logo.width : 0.3;
+    background: #050506;
+    clip: true;
+    // ---- the background
+    Rectangle {
+        y: 0;
+        height: root.hero-h;
+        background: #151821;
+        clip: true;
+        if State.ag-has-hero: Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            source: State.ag-hero;
+            image-fit: cover;
+        }
+        Rectangle { background: @linear-gradient(0deg, #050506 0%, #05050600 55%); }
+        Rectangle { background: @linear-gradient(90deg, #000000a0 0%, #00000000 55%); }
+        // "Library", and the dashes for more backgrounds.
+        Cut {
+            x: 16px;
+            y: 12px;
+            width: lb.preferred-width;
+            height: 24px;
+            cut: 5px;
+            fill: #00000080;
+            lb := HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 10px;
+                spacing: 4px;
+                Icon { d: Icons.chevron-left; size: 12px; color: #ffffff; }
+                Text { transform-scale-x: Theme.flip; text: @tr("Library"); color: #ffffff; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+            }
+        }
+        HorizontalLayout {
+            x: parent.width - 16px - self.preferred-width;
+            y: parent.height - 14px;
+            width: self.preferred-width;
+            height: 3px;
+            spacing: 4px;
+            Rectangle { width: 20px; background: #ffffff; }
+            Rectangle { width: 13px; background: #ffffff40; }
+            Rectangle { width: 13px; background: #ffffff40; }
+        }
+        // Its cover, then its logo (or name) and tags.
+        HorizontalLayout {
+            x: 18px;
+            y: parent.height - 18px - self.height;
+            width: parent.width - 36px;
+            height: 132px;
+            spacing: 16px;
+            Rectangle {
+                width: 88px;
+                background: #000000;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: #000000b0;
+                if State.ag-has-cover: Image {
+                    transform-scale-x: Theme.flip;
+                    width: parent.width;
+                    height: parent.height;
+                    source: State.ag-cover;
+                    image-fit: cover;
+                }
+                CutCorners { cut: 9px; outside: #00000000; band: 2px; band-color: #ffffff30; }
+            }
+            VerticalLayout {
+                alignment: end;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                if State.ag-has-logo && State.ag-logo-on: HorizontalLayout {
+                    alignment: start;
+                    Image {
+                        transform-scale-x: Theme.flip;
+                        width: min(240px, 66px / root.ratio);
+                        height: self.width * root.ratio;
+                        source: State.ag-logo;
+                        image-fit: contain;
+                    }
+                }
+                if !(State.ag-has-logo && State.ag-logo-on): Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.ag-name;
+                    color: #ffffff;
+                    font-size: 24px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 5px;
+                    if State.ag-year != "": CTag { icon: Icons.calendar; text: State.ag-year; }
+                    if State.ag-developer != "": CTag { icon: Icons.studio; text: State.ag-developer; }
+                    for gn in State.ag-genres: CTag { kind: 2; icon: Icons.tag; text: gn; }
+                }
+            }
+        }
+    }
+    // ---- the Play bar
+    Rectangle {
+        y: root.hero-h;
+        height: 56px;
+        background: #0d0e11;
+        Rectangle { x: 0; y: 0; width: 160px; height: 2px; background: @linear-gradient(90deg, #ff2a45 0%, #ff2a4500 100%); }
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            spacing: 18px;
+            VerticalLayout {
+                alignment: center;
+                Cut {
+                    width: 110px;
+                    height: 36px;
+                    cut: 7px;
+                    fill: @linear-gradient(180deg, #4fe08a 0%, #22b45c 100%);
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Icon { d: Icons.play; size: 15px; color: #ffffff; }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Play"); color: #ffffff; font-size: 13px; font-weight: 800; vertical-alignment: center; }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text { transform-scale-x: Theme.flip; text: @tr("Play time"); color: Theme.muted; font-size: 10px; }
+                Text { transform-scale-x: Theme.flip; text: @tr("Not yet"); color: Theme.text; font-size: 12px; font-weight: 700; }
+            }
+            if State.ag-from != "": VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text { transform-scale-x: Theme.flip; text: @tr("You own it on"); color: Theme.muted; font-size: 10px; }
+                Text { transform-scale-x: Theme.flip; text: State.ag-from; color: Theme.text; font-size: 12px; font-weight: 700; overflow: elide; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for ic in [Icons.star-outline, Icons.pencil, Icons.dots]: VerticalLayout {
+                alignment: center;
+                Cut { width: 30px; height: 30px; cut: 6px; fill: #ffffff12; Icon { d: ic; size: 14px; color: Theme.text2; } }
+            }
+        }
+    }
+    // ---- about it, and the facts
+    HorizontalLayout {
+        y: root.hero-h + 56px;
+        height: root.height - root.hero-h - 56px;
+        padding: 16px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: start;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("About the game"); color: Theme.text; font-size: 12px; font-weight: 700; }
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: State.ag-desc != "" ? State.ag-desc : @tr("No description yet. It shows here once InputForge finds the game on Steam.");
+                color: Theme.text2;
+                font-size: 11px;
+                wrap: word-wrap;
+                overflow: elide;
+                height: min(self.preferred-height, 80px);
+            }
+        }
+        Cut {
+            width: 240px;
+            cut: 12px;
+            fill: #ffffff0a;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 7px;
+                alignment: start;
+                if State.ag-developer != "": FactRow { label: @tr("Developer"); value: State.ag-developer; }
+                if State.ag-publisher != "": FactRow { label: @tr("Publisher"); value: State.ag-publisher; }
+                if State.ag-year != "": FactRow { label: @tr("Released"); value: State.ag-year; mono: true; }
+            }
+        }
+    }
+    CutCorners { cut: 16px; outside: Cy.dialog; }
+}
+
+/// A field in the edit window: its label over it.
+component EditField inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    spacing: 6px;
+    Text {
+        transform-scale-x: Theme.flip;
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        text: root.label;
+        color: Theme.muted;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    CField {
+        height: 40px;
+        cut: 8px;
+        pad: 12px;
+        font: 14px;
+        placeholder: root.placeholder;
+        fill: self.focused ? Cy.field-focus : #0a0a0b;
+        text <=> root.text;
+    }
+}
+
+/// Editing a game's details by hand: its name, studio, date, genres, website
+/// and description; and its pictures straight from here.
+export component GameEditDialog inherits Rectangle {
+    property <bool> shown;
+    Timer { interval: 30ms; running: !root.shown; triggered => { root.shown = true; } }
+    background: shown ? #000000b0 : #00000000;
+    animate background { duration: 200ms; easing: ease-out; }
+    TouchArea { clicked => { Api.close-modal(); } }
+    Cut {
+        width: min(760px, root.width - 60px);
+        height: min(eb.preferred-height, root.height - 40px);
+        cut: 18px;
+        fill: Cy.dialog;
+        opacity: root.shown ? 1 : 0;
+        transform-scale-x: root.shown ? 1 : 0.96;
+        transform-scale-y: root.shown ? 1 : 0.96;
+        animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+        TouchArea { }
+        Rectangle { x: 22px; y: 0; width: 80px; height: 3px; background: Cy.accent; }
+        eb := VerticalLayout {
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 18px;
+                padding-bottom: 6px;
+                spacing: 10px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    horizontal-stretch: 1;
+                    text: @tr("Edit its details");
+                    color: #ffffff;
+                    font-size: Theme.rtl ? 25px : 23px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
+                    vertical-alignment: center;
+                }
+                CBtn { square: true; icon: Icons.close; clicked => { Api.close-modal(); } }
+            }
+            VerticalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 12px;
+                padding-bottom: 20px;
+                spacing: 14px;
+                EditField { label: @tr("Name"); text <=> State.ge-name; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    EditField { label: @tr("Developer"); text <=> State.ge-developer; }
+                    EditField { label: @tr("Publisher"); text <=> State.ge-publisher; }
+                }
+                HorizontalLayout {
+                    spacing: 14px;
+                    EditField { label: @tr("Release date"); text <=> State.ge-release; placeholder: "8 Oct, 2020"; }
+                    EditField { width: 120px; label: @tr("Year"); text <=> State.ge-year; placeholder: "2020"; }
+                    EditField { label: @tr("Genres"); text <=> State.ge-genres; placeholder: "Adventure, Strategy"; }
+                }
+                EditField { label: @tr("Website"); text <=> State.ge-website; placeholder: "https://"; }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("Description");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    TextEdit {
+                        height: 120px;
+                        text <=> State.ge-desc;
+                        wrap: word-wrap;
+                        font-size: 13px;
+                    }
+                }
+            }
+            Rectangle {
+                height: 66px;
+                background: #17181b;
+                Rectangle { y: 0; height: 1px; background: Theme.line2; }
+                HorizontalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    CBtn { icon: Icons.image; icon-size: 16px; text: @tr("Change its pictures…"); clicked => { Api.game-pictures-open(); } }
+                    CBtn { icon: Icons.download; icon-size: 16px; text: @tr("Get its full details"); clicked => { Api.close-modal(); Api.game-full(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    CBtn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+                    CBtn {
+                        kind: 1;
+                        icon: Icons.check;
+                        text: @tr("Save");
+                        enabled: State.ge-name != "";
+                        clicked => { Api.game-edit-save(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Adding a game (as GOG Galaxy and Playnite do): find it online, say where
 /// you own it, choose its pictures, then a last look before it's added.
 /// For a game already there ("Find it online") or one started from its
@@ -1871,8 +2540,8 @@ export component AddGameDialog inherits Rectangle {
     property <int> tab: 0;
     property <int> hits: State.ag-hits.length;
     property <int> step: State.ag-step;
-    property <[string]> names: root.short ? [@tr("Find it"), @tr("Pictures"), @tr("Last look")]
-        : [@tr("Find it"), @tr("Where you own it"), @tr("Pictures"), @tr("Last look")];
+    property <[string]> names: root.short ? [@tr("Find it"), @tr("Pictures"), @tr("Last look"), @tr("Preview")]
+        : [@tr("Find it"), @tr("Where you own it"), @tr("Pictures"), @tr("Last look"), @tr("Preview")];
     property <int> at: root.short ? max(0, State.ag-step - 1) : State.ag-step;
     changed hits => { root.k = 0; }
     changed step => { root.tab = 0; }
@@ -2301,8 +2970,25 @@ export component AddGameDialog inherits Rectangle {
                                     }
                                 }
                             }
+                            HorizontalLayout {
+                                spacing: 7px;
+                                height: 16px;
+                                Icon { d: Icons.info; size: 14px; color: Theme.muted; }
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                    horizontal-stretch: 1;
+                                    text: root.tab == 0 ? @tr("Best: 600 × 900 or larger, tall (2:3), so it shows whole and sharp.")
+                                        : root.tab == 1 ? @tr("Best: 3840 × 1240 (at least 1920 × 620), wide like the page. Taller ones lose their top and bottom.")
+                                        : @tr("Best: 600 px wide or more, a PNG with a clear background.");
+                                    color: Theme.muted;
+                                    font-size: 11.5px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
                             Flickable {
-                                height: 290px;
+                                height: 262px;
                                 content-height: opts.preferred-height;
                                 opts := VerticalLayout {
                                     alignment: start;
@@ -2322,6 +3008,9 @@ export component AddGameDialog inherits Rectangle {
                                             height: parent.th;
                                             img: c.img;
                                             on: c.on;
+                                            size: c.size;
+                                            grade: c.grade;
+                                            note: c.note;
                                             clicked => { Api.ag-cover(i); }
                                         }
                                         OwnPicOpt {
@@ -2348,6 +3037,9 @@ export component AddGameDialog inherits Rectangle {
                                             height: parent.th;
                                             img: h.img;
                                             on: h.on;
+                                            size: h.size;
+                                            grade: h.grade;
+                                            note: h.note;
                                             clicked => { Api.ag-hero(i); }
                                         }
                                         OwnPicOpt {
@@ -2388,6 +3080,12 @@ export component AddGameDialog inherits Rectangle {
                                                 height: 24px;
                                                 fill: Cy.accent;
                                                 Icon { d: Icons.check; size: 16px; color: #ffffff; }
+                                            }
+                                            if State.ag-logo-size != "": SizeChip {
+                                                x: 8px;
+                                                y: parent.height - self.height - 8px;
+                                                size: State.ag-logo-size;
+                                                grade: State.ag-logo-grade;
                                             }
                                             lta := TouchArea { mouse-cursor: pointer; clicked => { Api.ag-logo(true); } }
                                         }
@@ -2498,10 +3196,20 @@ export component AddGameDialog inherits Rectangle {
                                 spacing: 12px;
                                 FactRow { label: @tr("From"); value: State.ag-from; }
                                 if State.ag-developer != "": FactRow { label: @tr("Developer"); value: State.ag-developer; }
+                                if State.ag-publisher != "": FactRow { label: @tr("Publisher"); value: State.ag-publisher; }
                                 if State.ag-year != "": FactRow { label: @tr("Released"); value: State.ag-year; mono: true; }
                             }
                         }
                     }
+                }
+
+                // 4: the game's page as it will look
+                if State.ag-step == 4: VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    GamePreview { }
                 }
             }
 
@@ -2534,6 +3242,13 @@ export component AddGameDialog inherits Rectangle {
                         clicked => { Api.ag-next(); }
                     }
                     if State.ag-step == 3: CBtn {
+                        kind: 1;
+                        text: @tr("Next");
+                        after: Icons.chevron-right;
+                        enabled: State.ag-name != "";
+                        clicked => { Api.ag-next(); }
+                    }
+                    if State.ag-step == 4: CBtn {
                         kind: 1;
                         icon: Icons.check;
                         text: State.ag-adding ? @tr("Adding…") : State.ag-edit ? @tr("Save") : @tr("Add to library");

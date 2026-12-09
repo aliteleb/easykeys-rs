@@ -12,7 +12,7 @@ import { LearnDialog, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/ot
 import { ToolsPage } from "pages/tools.slint";
 import { GamepadPage } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
-import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, AddGameDialog, PickStoreDialog } from "pages/games.slint";
+import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, AddGameDialog, PickStoreDialog, GameEditDialog } from "pages/games.slint";
 
 import { SetupWindow } from "setup.slint";
 
@@ -190,6 +190,9 @@ component FindList inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "InputForge";
+    // Development (perf harness): calls Api.dbg-frame once a frame.
+    property <duration> dbg-tick: State.dbg-probe ? animation-tick() : 0ms;
+    changed dbg-tick => { Api.dbg-frame(); }
     preferred-width: 1080px;
     preferred-height: 700px;
     min-width: 780px;
@@ -289,6 +292,7 @@ export component AppWindow inherits Window {
     if State.modal == "confirm": ConfirmDialog { }
     if State.modal == "update": UpdateDialog { }
     if State.modal == "collections": CollectionsDialog { }
+    if State.modal == "game-edit": GameEditDialog { }
     if State.modal == "pick-store": PickStoreDialog { }
     if State.modal == "emulators": EmulatorsDialog { }
     if State.modal == "add-game": AddGameDialog { }

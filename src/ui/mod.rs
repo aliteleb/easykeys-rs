@@ -278,7 +278,7 @@ fn take_shot() {
         clips::shot(out, arabic);
         return;
     }
-    let wait = if page == "emulators" || page == "find" || page == "add-game" { 9000 } else { 1500 };
+    let wait = if page == "emulators" || page == "find" || page == "add-game" { 12000 } else if page == "game" { 6000 } else { 2500 };
     with(move |u| {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         u.win.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -296,12 +296,26 @@ fn take_shot() {
         return;
     }
     with(move |u| {
+        // INPUTFORGE_SIZE=1600x1800: the window's size for the picture.
+        if let Some((w, h)) = std::env::var("INPUTFORGE_SIZE").ok().and_then(|v| v.split_once('x').map(|(w, h)| (w.parse::<f32>().ok(), h.parse::<f32>().ok()))) {
+            if let (Some(w), Some(h)) = (w, h) {
+                u.win.window().set_size(slint::LogicalSize::new(w, h));
+            }
+        }
         if page == "add-game" {
             u.go("games", "");
             addgame::shot(u, &arg);
         } else if page == "find" {
             u.go("game", &arg);
             addgame::open_edit(u, &arg);
+        } else if page == "select" {
+            // Choosing several games, three ticked.
+            u.go("games", "");
+            games::select_shot(u);
+        } else if page == "edit" {
+            u.go("game", &arg);
+            u.render();
+            games::edit_shot(u);
         } else if page == "pick" {
             // The window asking which store to play a game from.
             u.go("game", &arg);
@@ -807,6 +821,9 @@ impl Ui {
         }
         if page != "profile" || arg != self.arg {
             self.st().set_pe_query(SharedString::new());
+        }
+        if page != "games" {
+            games::select_mode(self, false);
         }
         self.page = page.to_string();
         self.arg = arg.to_string();

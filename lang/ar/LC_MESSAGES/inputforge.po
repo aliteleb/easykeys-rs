@@ -3654,3 +3654,162 @@ msgstr "‏لم يقبل IGDB المفتاح. تحقق من Client ID وClient S
 
 msgid "The server answered {}"
 msgstr "‏ردّ الخادم بالرمز {}"
+
+msgid "Select"
+msgstr "‏تحديد"
+
+msgid "Select none"
+msgstr "‏إلغاء التحديد"
+
+msgid "selected"
+msgstr "‏محدَّدة"
+
+msgid "Hide from store"
+msgstr "‏إخفاء من متجر"
+
+msgid "Hide only these stores' copies"
+msgstr "‏إخفاء نسخ هذا المتجر فقط"
+
+msgid "The game is back in your library."
+msgstr "‏عادت اللعبة إلى مكتبتك."
+
+msgid "{} games are back in your library."
+msgstr "‏عادت {} من الألعاب إلى مكتبتك."
+
+msgid "{} games hidden. You can find them under Hidden."
+msgstr "‏أُخفيت {} من الألعاب. تجدها في «المخفية»."
+
+msgid "Hid the {} copies of {} games."
+msgstr "‏أُخفيت نسخ {} لـ {} من الألعاب."
+
+msgid "Change the background by itself"
+msgstr "‏تبديل الخلفية تلقائيًا"
+
+msgid "Stop changing the background"
+msgstr "‏إيقاف تبديل الخلفية تلقائيًا"
+
+msgid "Best: 3840 × 1240 (at least 1920 × 620), wide like the page. Taller ones lose their top and bottom."
+msgstr "‏الأفضل: عرض 3840 وارتفاع 1240 (وعلى الأقل عرض 1920 وارتفاع 620)، عريضة مثل الصفحة. الأطول منها يُقص أعلاها وأسفلها."
+
+msgid "Best: 600 px wide or more, a PNG with a clear background."
+msgstr "‏الأفضل: عرض 600 بكسل أو أكثر، بصيغة PNG بخلفية شفافة."
+
+msgid "Best: 600 × 900 or larger, tall (2:3), so it shows whole and sharp."
+msgstr "‏الأفضل: عرض 600 وارتفاع 900 أو أكبر، طولية بنسبة 2 إلى 3، لتظهر كاملة وواضحة."
+
+msgid "Change its pictures…"
+msgstr "‏تغيير صورها…"
+
+msgid "Couldn't get its details: {}"
+msgstr "‏تعذر جلب تفاصيلها: {}"
+
+msgid "Counting…"
+msgstr "‏جارٍ الحساب…"
+
+msgid "Description"
+msgstr "‏الوصف"
+
+msgid "Edit its details"
+msgstr "‏تعديل تفاصيلها"
+
+msgid "Edit its details…"
+msgstr "‏تعديل تفاصيلها…"
+
+msgid "Features"
+msgstr "‏المزايا"
+
+msgid "Genres"
+msgstr "‏الأنواع"
+
+msgid "Get its full details"
+msgstr "‏جلب تفاصيلها كاملة"
+
+msgid "Getting its details…"
+msgstr "‏جارٍ جلب تفاصيلها…"
+
+msgid "Installed in"
+msgstr "‏مثبتة في"
+
+msgid "Its details are up to date."
+msgstr "‏تفاصيلها محدَّثة."
+
+msgid "Links"
+msgstr "‏روابط"
+
+msgid "Official website"
+msgstr "‏الموقع الرسمي"
+
+msgid "Publisher"
+msgstr "‏الناشر"
+
+msgid "Release date"
+msgstr "‏تاريخ الإصدار"
+
+msgid "Website"
+msgstr "‏الموقع"
+
+msgid "Year"
+msgstr "‏السنة"
+
+msgid "{}% shows"
+msgstr "‏يظهر {}%"
+
+msgid "Single-player"
+msgstr "‏لاعب واحد"
+
+msgid "Multi-player"
+msgstr "‏متعدد اللاعبين"
+
+msgid "Co-op"
+msgstr "‏تعاوني"
+
+msgid "Online Co-op"
+msgstr "‏تعاوني عبر الإنترنت"
+
+msgid "Shared/Split Screen"
+msgstr "‏شاشة مشتركة/مقسومة"
+
+msgid "PvP"
+msgstr "‏لاعب ضد لاعب"
+
+msgid "Online PvP"
+msgstr "‏لاعب ضد لاعب عبر الإنترنت"
+
+msgid "Steam Achievements"
+msgstr "‏إنجازات Steam"
+
+msgid "Full controller support"
+msgstr "‏دعم كامل لذراع التحكم"
+
+msgid "Partial Controller Support"
+msgstr "‏دعم جزئي لذراع التحكم"
+
+msgid "Steam Cloud"
+msgstr "‏Steam Cloud"
+
+msgid "Steam Trading Cards"
+msgstr "‏بطاقات Steam التجارية"
+
+msgid "Steam Workshop"
+msgstr "‏Steam Workshop"
+
+msgid "Steam Leaderboards"
+msgstr "‏لوحات صدارة Steam"
+
+msgid "Remote Play Together"
+msgstr "‏Remote Play Together"
+
+msgid "Family Sharing"
+msgstr "‏المشاركة العائلية"
+
+msgid "In-App Purchases"
+msgstr "‏مشتريات داخل اللعبة"
+
+msgid "Captions available"
+msgstr "‏ترجمة نصية متاحة"
+
+msgid "Includes level editor"
+msgstr "‏تتضمن محرر مراحل"
+
+msgid "Installed in · {}"
+msgstr "‏مثبتة في · {}"

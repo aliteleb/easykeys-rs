@@ -220,9 +220,14 @@ fn main() {
         return;
     }
 
-    let _guard = match single_instance::acquire() {
-        single_instance::Role::Primary(g) => g,
-        single_instance::Role::HandedOff => return,
+    // Development: INPUTFORGE_SECOND runs beside another copy (to compare two builds).
+    let _guard = if cfg!(debug_assertions) && std::env::var_os("INPUTFORGE_SECOND").is_some() {
+        None
+    } else {
+        match single_instance::acquire() {
+            single_instance::Role::Primary(g) => Some(g),
+            single_instance::Role::HandedOff => return,
+        }
     };
 
     log::catch_crashes();

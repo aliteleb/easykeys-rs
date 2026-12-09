@@ -154,6 +154,75 @@ pub fn pictures(appid: &str) -> Result<Pictures, String> {
     Ok(p)
 }
 
+/// A game's full details from its store page, as Playnite shows them.
+#[derive(Clone, Debug, Default)]
+pub struct Details {
+    pub appid: String,
+    pub developer: String,
+    pub publisher: String,
+    /// As the store writes it ("8 Oct, 2020").
+    pub release: String,
+    pub year: i32,
+    /// In English, joined with ", ".
+    pub genres: String,
+    /// Single-player, Steam Achievements…
+    pub features: Vec<String>,
+    pub website: String,
+    pub description: String,
+    pub description_ar: String,
+}
+
+/// Everything the store says about a game (in English, and its Arabic
+/// description when it has one).
+pub fn details(appid: &str) -> Result<Details, String> {
+    pace();
+    let v = get_json(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=english"))?;
+    let d = &v[appid]["data"];
+    if !v[appid]["success"].as_bool().unwrap_or(false) || d.is_null() {
+        return Err("not on Steam".into());
+    }
+    let names = |k: &str| d[k].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>().join(", ");
+    let descs = |k: &str| d[k].as_array().into_iter().flatten().filter_map(|x| x["description"].as_str().map(String::from)).collect::<Vec<_>>();
+    let release = d["release_date"]["date"].as_str().unwrap_or("").to_string();
+    let year = release.split(|c: char| !c.is_ascii_digit()).filter(|p| p.len() == 4).find_map(|p| p.parse().ok()).unwrap_or(0);
+    let text = |d: &Value| d["short_description"].as_str().map(clean_text).unwrap_or_default();
+    let mut out = Details {
+        appid: appid.to_string(),
+        developer: names("developers"),
+        publisher: names("publishers"),
+        release,
+        year,
+        genres: descs("genres").into_iter().take(5).collect::<Vec<_>>().join(", "),
+        features: descs("categories"),
+        website: d["website"].as_str().unwrap_or("").trim().to_string(),
+        description: text(d),
+        description_ar: String::new(),
+    };
+    pace();
+    if let Ok(ar) = get_json(&format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=arabic&filters=basic")) {
+        let t = text(&ar[appid]["data"]);
+        if t != out.description && !t.is_empty() {
+            out.description_ar = t;
+        }
+    }
+    Ok(out)
+}
+
+/// Store text without its HTML and entities.
+fn clean_text(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").trim().to_string()
+}
+
 /// A game's genres in English, joined with ", ".
 pub fn genres(appid: &str) -> Result<String, String> {
     pace();

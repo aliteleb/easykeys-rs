@@ -168,6 +168,10 @@ pub struct Game {
     pub meta: i32,
     /// When it was last looked up (unix seconds).
     pub meta_at: i64,
+    /// More about it, as JSON: publisher, release (its date), features,
+    /// website, full (its full details fetched), and edited (fields the user
+    /// changed, kept when details are fetched again).
+    pub extra: String,
 }
 
 impl Game {
@@ -484,6 +488,117 @@ pub fn set_details(id: &str, appid: &str, name: &str, item: &steamstore::Item, g
     });
 }
 
+/// A game's extra details (an empty object when none).
+pub fn extra(g: &Game) -> serde_json::Map<String, serde_json::Value> {
+    serde_json::from_str(&g.extra).unwrap_or_default()
+}
+
+/// Its full details from the store. Fields the user edited are kept.
+pub fn set_full(id: &str, d: &steamstore::Details) {
+    update(id, |x| {
+        let mut e = extra(x);
+        let edited: Vec<String> = e.get("edited").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+        let mine = |k: &str| edited.iter().any(|s| s == k);
+        if !mine("publisher") {
+            e.insert("publisher".into(), d.publisher.clone().into());
+        }
+        if !mine("release") {
+            e.insert("release".into(), d.release.clone().into());
+        }
+        if !mine("website") {
+            e.insert("website".into(), d.website.clone().into());
+        }
+        e.insert("features".into(), d.features.clone().into());
+        e.insert("full".into(), true.into());
+        x.extra = serde_json::Value::Object(e).to_string();
+        if !mine("developer") && !d.developer.is_empty() {
+            x.developer = d.developer.clone();
+        }
+        if !mine("genres") && !d.genres.is_empty() {
+            x.genres = d.genres.clone();
+        }
+        if !mine("year") && d.year > 0 {
+            x.year = d.year;
+        }
+        if !mine("description") {
+            if !d.description.is_empty() {
+                x.description = d.description.clone();
+            }
+            if !d.description_ar.is_empty() {
+                x.description_ar = d.description_ar.clone();
+            }
+        }
+        if x.steam_id.is_empty() {
+            x.steam_id = d.appid.clone();
+        }
+    });
+}
+
+/// Renames a game.
+pub fn set_name(id: &str, name: &str) {
+    if name.trim().is_empty() {
+        return;
+    }
+    update(id, |x| {
+        x.name = clean_name(name);
+        x.sort = sort_key(&x.name);
+    });
+}
+
+/// What the user typed for a game in its edit window.
+pub struct Edits {
+    pub name: String,
+    pub developer: String,
+    pub publisher: String,
+    pub release: String,
+    pub year: i32,
+    pub genres: String,
+    pub website: String,
+    pub description: String,
+}
+
+/// Saves the user's own details for a game; those changed are marked so a
+/// later fetch keeps them.
+pub fn set_edits(id: &str, ed: &Edits, arabic: bool) -> bool {
+    update(id, |x| {
+        let mut e = extra(x);
+        let mut edited: Vec<String> = e.get("edited").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+        let mut mark = |k: &str, changed: bool| {
+            if changed && !edited.iter().any(|s| s == k) {
+                edited.push(k.to_string());
+            }
+        };
+        let s = |k: &str, e: &serde_json::Map<String, serde_json::Value>| e.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        mark("publisher", s("publisher", &e) != ed.publisher);
+        mark("release", s("release", &e) != ed.release);
+        mark("website", s("website", &e) != ed.website);
+        mark("developer", x.developer != ed.developer);
+        mark("genres", x.genres != ed.genres);
+        mark("year", x.year != ed.year);
+        let desc = if arabic && !x.description_ar.is_empty() { &x.description_ar } else { &x.description };
+        mark("description", *desc != ed.description);
+        if *desc != ed.description {
+            if arabic && !x.description_ar.is_empty() {
+                x.description_ar = ed.description.clone();
+            } else {
+                x.description = ed.description.clone();
+            }
+        }
+        e.insert("publisher".into(), ed.publisher.clone().into());
+        e.insert("release".into(), ed.release.clone().into());
+        e.insert("website".into(), ed.website.clone().into());
+        e.insert("edited".into(), edited.into());
+        x.extra = serde_json::Value::Object(e).to_string();
+        if !ed.name.trim().is_empty() {
+            x.name = ed.name.trim().to_string();
+            x.sort = sort_key(&x.name);
+        }
+        x.developer = ed.developer.clone();
+        x.genres = ed.genres.clone();
+        x.year = ed.year;
+    })
+}
+
 /// Which pictures a game has now.
 pub fn set_art(id: &str, art: i32) {
     update(id, |x| x.art = art);
@@ -615,6 +730,25 @@ pub fn set_hidden(id: &str, on: bool) -> bool {
     update(id, |g| g.hidden = on)
 }
 
+/// Hides (or shows again) these games, saved at once. Returns how many there were.
+pub fn set_hidden_many(ids: &[String], on: bool) -> usize {
+    let mut l = lib();
+    let at: Vec<usize> = ids.iter().filter_map(|id| l.index.get(id).copied()).collect();
+    if at.is_empty() {
+        return 0;
+    }
+    let games = Arc::make_mut(&mut l.games);
+    for &i in &at {
+        games[i].hidden = on;
+    }
+    let changed: Vec<Game> = at.iter().map(|&i| games[i].clone()).collect();
+    let refs: Vec<&Game> = changed.iter().collect();
+    l.save(&refs, &[]);
+    drop(l);
+    emit(Event::Library);
+    at.len()
+}
+
 /// Takes a game out of the library. One a launcher has comes back on the
 /// next scan, so it is hidden instead.
 pub fn remove(id: &str) {
@@ -733,6 +867,7 @@ fn new_game(source: Source, f: Found) -> Game {
         collections: String::new(),
         rom: f.rom,
         store: String::new(),
+        extra: String::new(),
         genres: String::new(),
         developer: String::new(),
         year: 0,

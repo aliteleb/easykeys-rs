@@ -4,7 +4,7 @@
 //! covers (and a few rows around) are decoded, on one worker thread, newest
 //! request first. At most `KEEP_COVERS` stay in memory.
 
-use super::{Api, CollRow, GameCard, OwnedOn, PickRow, HeadStat, ShelfCard, SideRow, Ui, color_hex, spawn, with};
+use super::{Api, CollRow, GameCard, LinkRow, OwnedOn, PickRow, HeadStat, ShelfCard, SideRow, Ui, color_hex, spawn, with};
 use crate::i18n::tr;
 use crate::library::{self, Game, Source, art};
 use crate::trf;
@@ -43,6 +43,15 @@ pub struct State {
     labels: HashMap<String, (String, Image, Image, u64)>,
     /// Each store's mark drawn once (by store and scale).
     marks: HashMap<String, Image>,
+    /// Each card's copies shown (by the card's id, its best copy's).
+    groups: HashMap<String, Vec<String>>,
+    /// Each game folder's size, worked out once (None while counting).
+    sizes: HashMap<String, Option<u64>>,
+    /// Games whose full details were asked for this run (asked once).
+    full_tried: HashSet<String>,
+    /// Choosing several games, and the cards ticked.
+    selecting: bool,
+    picked: HashSet<String>,
     /// A game owned on several stores shows as one card: its best copy's id,
     /// the copies as one game (all their time played), and their stores.
     merged: HashMap<String, (Game, Vec<String>)>,
@@ -184,6 +193,58 @@ pub fn wire(api: &Api) {
         let id = id.to_string();
         with(move |u| hide(u, id))
     });
+    api.on_game_select(|on| with(move |u| select_mode(u, on)));
+    api.on_game_edit_open(|| with(edit_open));
+    api.on_game_edit_save(|| with(edit_save));
+    api.on_game_full(|| {
+        with(|u| {
+            let id = u.arg.clone();
+            match library::get(&id) {
+                Some(g) if !g.steam_id.is_empty() => fetch_full(u, &id, true),
+                Some(_) => super::addgame::open_edit(u, &id),
+                None => {}
+            }
+        })
+    });
+    api.on_game_link(|url| {
+        let url = url.to_string();
+        with(move |_| {
+            if url.starts_with("http") || std::path::Path::new(&url).exists() {
+                crate::sysinfo::open_path(std::path::Path::new(&url));
+            }
+        })
+    });
+    api.on_game_pictures_open(|| with(|u| super::addgame::open_pictures(u, &u.arg.clone())));
+    api.on_game_slides_auto(|on| {
+        with(move |u| {
+            super::settings::set(u, "GameSlidesAuto".into(), json!(on));
+            u.st().set_gd_auto(on);
+        })
+    });
+    api.on_game_tick(|id| {
+        let id = id.to_string();
+        with(move |u| {
+            if !u.g.picked.remove(&id) {
+                u.g.picked.insert(id);
+            }
+            sync_picks(u);
+        })
+    });
+    api.on_game_pick_all(|| {
+        with(|u| {
+            if !u.g.shown.is_empty() && u.g.shown.iter().all(|id| u.g.picked.contains(id)) {
+                u.g.picked.clear();
+            } else {
+                u.g.picked = u.g.shown.iter().cloned().collect();
+            }
+            sync_picks(u);
+        })
+    });
+    api.on_game_hide_picked(|| with(hide_picked));
+    api.on_game_hide_store(|store| {
+        let store = store.to_string();
+        with(move |u| hide_store(u, &store))
+    });
     api.on_game_folder(|id| {
         let id = id.to_string();
         with(move |_| {
@@ -261,6 +322,7 @@ pub fn render_list(u: &mut Ui) {
     // their time played and every store's logo.
     let groups = group(&v, &running);
     u.g.merged = groups.iter().map(|c| (c[0].id.clone(), (merged(c), stores_of(c)))).collect();
+    u.g.groups = groups.iter().map(|c| (c[0].id.clone(), c.iter().map(|g| g.id.clone()).collect())).collect();
     let mut v: Vec<Game> = groups.iter().map(|c| merged(c)).collect();
     match u.g.sort {
         1 => v.sort_by(|a, b| b.installed.cmp(&a.installed).then_with(|| a.sort.cmp(&b.sort))),
@@ -282,6 +344,9 @@ pub fn render_list(u: &mut Ui) {
         })
         .collect();
     u.g.shown = v.iter().map(|g| g.id.clone()).collect();
+    // Ticked cards no longer shown (another filter, hidden) aren't ticked.
+    let shown: HashSet<&String> = u.g.shown.iter().collect();
+    u.g.picked.retain(|id| shown.contains(id));
 
     let library_games: Vec<&Game> = all.iter().filter(|g| !g.hidden && g.listed()).collect();
     // Counted as games, not copies.
@@ -374,6 +439,7 @@ pub fn render_list(u: &mut Ui) {
     s.set_gm_coll(coll.as_str().into());
     s.set_gm_source_name(source.as_str().into());
     u.lists.games.set(rows);
+    sync_picks(u);
     u.g.shelf_ids = shelf_ids.clone();
     want_covers(u);
     want_shelf(u, shelf_ids);
@@ -591,7 +657,101 @@ fn card_with(u: &mut Ui, g: &Game, running: bool, stores: &[String]) -> GameCard
         has_store: store.is_some(),
         store_pic: store.unwrap_or_default(),
         loading: g.meta == library::META_TODO && library::art::busy(),
+        picked: u.g.picked.contains(&g.id),
     }
+}
+
+// ---------------------------------------------------------------- choosing several
+
+/// Choosing several games on or off (off: nothing ticked).
+pub fn select_mode(u: &mut Ui, on: bool) {
+    if u.g.selecting == on {
+        return;
+    }
+    u.g.selecting = on;
+    if !on {
+        u.g.picked.clear();
+    }
+    sync_picks(u);
+}
+
+/// The cards' ticks, the count and the stores the ticked games come from.
+fn sync_picks(u: &mut Ui) {
+    let m = u.lists.games.model();
+    for i in 0..m.row_count() {
+        if let Some(mut r) = m.row_data(i) {
+            let p = u.g.picked.contains(r.id.as_str());
+            if r.picked != p {
+                r.picked = p;
+                m.set_row_data(i, r);
+            }
+        }
+    }
+    // Games from each store, in the order first met.
+    let mut stores: Vec<(String, i32)> = Vec::new();
+    for id in u.g.shown.iter().filter(|id| u.g.picked.contains(*id)) {
+        let mut seen: HashSet<String> = HashSet::new();
+        for c in u.g.groups.get(id).into_iter().flatten() {
+            let Some(store) = library::get(c).and_then(|g| mark_store(&g)) else { continue };
+            if seen.insert(store.clone()) {
+                match stores.iter_mut().find(|s| s.0 == store) {
+                    Some(s) => s.1 += 1,
+                    None => stores.push((store, 1)),
+                }
+            }
+        }
+    }
+    let rows: Vec<SideRow> = stores
+        .into_iter()
+        .map(|(name, n)| {
+            let (letter, tint) = store_look(&name);
+            SideRow { key: name.as_str().into(), name: name.as_str().into(), count: n, on: false, letter: letter.into(), tint }
+        })
+        .collect();
+    let all = !u.g.shown.is_empty() && u.g.shown.iter().all(|id| u.g.picked.contains(id));
+    let s = u.st();
+    s.set_gm_selecting(u.g.selecting);
+    s.set_gm_picked(u.g.picked.len() as i32);
+    s.set_gm_all_picked(all);
+    s.set_gm_pick_stores(super::model(rows));
+}
+
+/// Hides every copy of the ticked games (shows them again under Hidden).
+fn hide_picked(u: &mut Ui) {
+    let back = u.g.filter == 3;
+    let n = u.g.picked.len();
+    let ids: Vec<String> = u.g.picked.iter().flat_map(|id| u.g.groups.get(id).cloned().unwrap_or_else(|| vec![id.clone()])).collect();
+    if ids.is_empty() {
+        return;
+    }
+    library::set_hidden_many(&ids, !back);
+    select_mode(u, false);
+    let text = match (back, n) {
+        (true, 1) => tr("The game is back in your library."),
+        (true, _) => trf!("{} games are back in your library.", n),
+        (false, 1) => tr("Hidden. You can find it under Hidden."),
+        (false, _) => trf!("{} games hidden. You can find them under Hidden.", n),
+    };
+    u.toast(&text, 0);
+}
+
+/// Hides the ticked games' copies from one store (their other copies stay).
+fn hide_store(u: &mut Ui, store: &str) {
+    let mut ids: Vec<String> = Vec::new();
+    let mut games = 0;
+    for id in u.g.shown.iter().filter(|id| u.g.picked.contains(*id)) {
+        let from: Vec<String> = u.g.groups.get(id).into_iter().flatten().filter(|c| library::get(c).and_then(|g| mark_store(&g)).is_some_and(|s| s == store)).cloned().collect();
+        if !from.is_empty() {
+            games += 1;
+            ids.extend(from);
+        }
+    }
+    if ids.is_empty() {
+        return;
+    }
+    library::set_hidden_many(&ids, true);
+    select_mode(u, false);
+    u.toast(&trf!("Hid the {} copies of {} games.", store, games), 0);
 }
 
 /// Its play time shows with a timer: installed, played, not running now.
@@ -1310,6 +1470,12 @@ pub fn open_detail(u: &mut Ui, id: &str) {
     u.g.cover_cut = None;
     u.g.error.clear();
     load_detail(id);
+    if let Some(g) = library::get(id) {
+        if !g.steam_id.is_empty() && library::extra(&g).get("full").is_none() {
+            fetch_full(u, id, false);
+        }
+        want_size(u, &g);
+    }
     // Not looked up yet: this game first, ahead of the others waiting.
     let want = id.to_string();
     spawn(
@@ -1389,6 +1555,7 @@ pub fn render_detail(u: &mut Ui) {
         u.go("games", "");
         return;
     };
+    u.st().set_gd_auto(super::truthy(&u.doc["settings"]["GameSlidesAuto"]));
     // The same game from other stores or launchers: the page shows all their
     // time played together, and each one's on its store.
     let copies = copies_of(&g.id);
@@ -1454,8 +1621,165 @@ pub fn render_detail(u: &mut Ui) {
     s.set_gd_findable(super::addgame::findable(&g));
     s.set_gd_error(u.g.error.as_str().into());
     s.set_gd_colls(super::model(g.collections().map(SharedString::from).collect()));
+    let e = library::extra(&g);
+    let es = |k: &str| e.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let features: Vec<SharedString> = e.get("features").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).map(|f| SharedString::from(tr(f))).fold(Vec::new(), |mut v: Vec<SharedString>, f| {
+        if !v.contains(&f) {
+            v.push(f);
+        }
+        v
+    });
+    s.set_gd_publisher(es("publisher").into());
+    s.set_gd_release(es("release").into());
+    s.set_gd_features(super::model(features));
+    s.set_gd_links(super::model(links(&g, &es("website"))));
+    let size = match u.g.sizes.get(&g.id) {
+        Some(Some(b)) if *b > 0 => size_text(*b),
+        Some(None) => tr("Counting…"),
+        _ => String::new(),
+    };
+    s.set_gd_size(size.into());
     if s.get_modal() == "collections" {
         render_colls(u);
+    }
+}
+
+// ---------------------------------------------------------------- full details
+
+/// Fetches a game's full details from its store page (once a run unless asked).
+fn fetch_full(u: &mut Ui, id: &str, asked: bool) {
+    let Some(g) = library::get(id) else { return };
+    if g.steam_id.is_empty() || (!asked && !u.g.full_tried.insert(id.to_string())) {
+        return;
+    }
+    u.st().set_gd_fetching(true);
+    let (id, appid) = (id.to_string(), g.steam_id.clone());
+    spawn(
+        move || library::steamstore::details(&appid).map(|d| library::set_full(&id, &d)).map(|_| id),
+        move |u, r| {
+            u.st().set_gd_fetching(false);
+            match r {
+                Ok(id) => {
+                    if asked {
+                        u.toast(&tr("Its details are up to date."), 1);
+                    }
+                    if u.page == "game" && u.arg == id {
+                        render_detail(u);
+                    }
+                }
+                Err(e) if asked => u.toast(&trf!("Couldn't get its details: {}", e), 2),
+                Err(_) => {}
+            }
+        },
+    );
+}
+
+/// Where to read more about a game.
+fn links(g: &Game, website: &str) -> Vec<LinkRow> {
+    let mut v = Vec::new();
+    let mut add = |name: String, url: String| v.push(LinkRow { name: name.into(), url: url.into() });
+    if !g.steam_id.is_empty() {
+        add("Steam".into(), format!("https://store.steampowered.com/app/{}", g.steam_id));
+    }
+    if !website.is_empty() {
+        add(tr("Official website"), website.to_string());
+    }
+    if !g.steam_id.is_empty() {
+        add("PCGamingWiki".into(), format!("https://pcgamingwiki.com/api/appid.php?appid={}", g.steam_id));
+        add("SteamDB".into(), format!("https://steamdb.info/app/{}/", g.steam_id));
+    }
+    let q: String = g.name.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    add("YouTube".into(), format!("https://www.youtube.com/results?search_query={q}+gameplay"));
+    v
+}
+
+/// "3.6 GB".
+fn size_text(b: u64) -> String {
+    let gb = b as f64 / 1_073_741_824.0;
+    if gb >= 1.0 { format!("{gb:.1} GB") } else { format!("{:.0} MB", b as f64 / 1_048_576.0) }
+}
+
+/// Counts the game folder's size, away from the window (once a run).
+fn want_size(u: &mut Ui, g: &Game) {
+    if g.dir.is_empty() || !g.installed || u.g.sizes.contains_key(&g.id) {
+        return;
+    }
+    u.g.sizes.insert(g.id.clone(), None);
+    let (id, dir) = (g.id.clone(), g.dir.clone());
+    spawn(
+        move || {
+            fn walk(p: &std::path::Path) -> u64 {
+                let Ok(rd) = std::fs::read_dir(p) else { return 0 };
+                rd.flatten()
+                    .map(|e| match e.file_type() {
+                        Ok(t) if t.is_dir() => walk(&e.path()),
+                        Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+                        _ => 0,
+                    })
+                    .sum()
+            }
+            (id.clone(), walk(std::path::Path::new(&dir)))
+        },
+        |u, (id, n)| {
+            u.g.sizes.insert(id.clone(), Some(n));
+            if u.page == "game" && u.arg == id {
+                render_detail(u);
+            }
+        },
+    );
+}
+
+/// For screenshots: choosing several games, the first three ticked.
+pub fn select_shot(u: &mut Ui) {
+    render_list(u);
+    select_mode(u, true);
+    u.g.picked = u.g.shown.iter().take(3).cloned().collect();
+    sync_picks(u);
+}
+
+/// For screenshots: the edit window.
+pub fn edit_shot(u: &mut Ui) {
+    edit_open(u);
+}
+
+/// The edit window, filled with the game's details.
+fn edit_open(u: &mut Ui) {
+    let Some(g) = library::get(&u.arg) else { return };
+    let e = library::extra(&g);
+    let es = |k: &str| e.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let s = u.st();
+    s.set_ge_name(g.name.as_str().into());
+    s.set_ge_developer(g.developer.as_str().into());
+    s.set_ge_publisher(es("publisher").into());
+    s.set_ge_release(es("release").into());
+    s.set_ge_year(if g.year > 0 { g.year.to_string() } else { String::new() }.into());
+    s.set_ge_genres(g.genres.as_str().into());
+    s.set_ge_website(es("website").into());
+    s.set_ge_desc(description(&g).into());
+    u.set_modal("game-edit");
+}
+
+fn edit_save(u: &mut Ui) {
+    let s = u.st();
+    let year = s.get_ge_year().trim().parse().unwrap_or(0);
+    let ed = library::Edits {
+        name: s.get_ge_name().trim().to_string(),
+        developer: s.get_ge_developer().trim().to_string(),
+        publisher: s.get_ge_publisher().trim().to_string(),
+        release: s.get_ge_release().trim().to_string(),
+        year,
+        genres: s.get_ge_genres().trim().to_string(),
+        website: s.get_ge_website().trim().to_string(),
+        description: s.get_ge_desc().trim().to_string(),
+    };
+    if ed.name.is_empty() {
+        return;
+    }
+    let id = u.arg.clone();
+    if library::set_edits(&id, &ed, crate::i18n::is_arabic()) {
+        u.close_modal();
+        u.toast(&tr("Saved"), 1);
+        render_detail(u);
     }
 }
 

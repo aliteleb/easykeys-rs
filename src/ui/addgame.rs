@@ -31,6 +31,12 @@ pub struct State {
     covers: Vec<(String, Image)>,
     heroes: Vec<(String, Image)>,
     logo: Option<(String, Image)>,
+    /// Each picture's full size (width, height), in the same order.
+    cover_sizes: Vec<(u32, u32)>,
+    hero_sizes: Vec<(u32, u32)>,
+    logo_size: (u32, u32),
+    /// Its full details from the store (for the preview, and saved with it).
+    details: Option<steamstore::Details>,
     cover: usize,
     hero: usize,
     logo_on: bool,
@@ -134,6 +140,54 @@ pub fn open_edit(u: &mut Ui, id: &str) {
     search(u);
 }
 
+/// A game's pictures straight away: the store game it was found as already
+/// (its Steam id), else a search for it.
+pub fn open_pictures(u: &mut Ui, id: &str) {
+    let Some(g) = library::get(id) else { return };
+    if g.steam_id.is_empty() {
+        open_edit(u, id);
+        return;
+    }
+    open_edit_quiet(u, id);
+    step(u, 2);
+    u.st().set_ag_pics_busy(true);
+    u.ag.job += 1;
+    let job = u.ag.job;
+    let appid = g.steam_id.clone();
+    spawn(
+        move || steamstore::items(std::slice::from_ref(&appid)).ok().and_then(|v| v.into_iter().next()),
+        move |u, it| {
+            if u.ag.job != job {
+                return;
+            }
+            match it {
+                Some(it) => {
+                    u.ag.hits = vec![it];
+                    u.ag.hit_covers = vec![None];
+                    pick(u, 0);
+                }
+                None => {
+                    u.st().set_ag_pics_busy(false);
+                    step(u, 0);
+                    search(u);
+                }
+            }
+        },
+    );
+}
+
+/// "Find it online" without searching yet.
+fn open_edit_quiet(u: &mut Ui, id: &str) {
+    let Some(g) = library::get(id) else { return };
+    u.ag = State { edit: Some(id.to_string()), ..Default::default() };
+    let s = u.st();
+    s.set_ag_edit(true);
+    s.set_ag_file("".into());
+    s.set_ag_query(g.name.as_str().into());
+    clear_results(u);
+    u.set_modal("add-game");
+}
+
 fn clear_results(u: &mut Ui) {
     let s = u.st();
     s.set_ag_store_on(-1);
@@ -205,7 +259,7 @@ fn search(u: &mut Ui) {
             s.set_ag_busy(false);
             match r {
                 Ok((items, covers)) => {
-                    let images: Vec<Option<Image>> = covers.into_iter().map(|c| c.map(Image::from_rgb8)).collect();
+                    let images: Vec<Option<Image>> = covers.into_iter().map(|c| c.map(|c| Image::from_rgb8(c.0))).collect();
                     // Games already in the library are marked, as GOG Galaxy does.
                     let games = library::games();
                     let owned = |it: &steamstore::Item| {
@@ -417,6 +471,7 @@ fn next(u: &mut Ui) {
     match u.st().get_ag_step() {
         1 if u.ag.store.is_some() || !u.ag.exe.is_empty() => pictures(u),
         2 => review(u),
+        3 => step(u, 4),
         _ => {}
     }
 }
@@ -443,17 +498,20 @@ fn pictures(u: &mut Ui) {
             let covers = all(p.covers.iter().map(|c| c.1.clone()).collect(), |url| small_rgb(&url, 208, 312));
             let heroes = all(p.heroes.iter().map(|c| c.1.clone()).collect(), |url| small_rgb(&url, 384, 216));
             let logo = small_rgba(&p.logo, 440, 140);
-            let covers: Vec<(String, Rgb)> = p.covers.iter().zip(covers).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
-            let heroes: Vec<(String, Rgb)> = p.heroes.iter().zip(heroes).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
+            let covers: Vec<(String, Sized)> = p.covers.iter().zip(covers).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
+            let heroes: Vec<(String, Sized)> = p.heroes.iter().zip(heroes).filter_map(|(c, img)| Some((c.0.clone(), img?))).collect();
             (covers, heroes, logo.map(|l| (p.logo.clone(), l)))
         },
         move |u, (covers, heroes, logo)| {
             if u.ag.job != job {
                 return;
             }
-            u.ag.covers = covers.into_iter().map(|(s, b)| (s, Image::from_rgb8(b))).collect();
-            u.ag.heroes = heroes.into_iter().map(|(s, b)| (s, Image::from_rgb8(b))).collect();
-            u.ag.logo = logo.map(|(s, b)| (s, Image::from_rgba8(b)));
+            u.ag.cover_sizes = covers.iter().map(|c| (c.1.1, c.1.2)).collect();
+            u.ag.hero_sizes = heroes.iter().map(|c| (c.1.1, c.1.2)).collect();
+            u.ag.logo_size = logo.as_ref().map(|l| (l.1.1, l.1.2)).unwrap_or((0, 0));
+            u.ag.covers = covers.into_iter().map(|(s, b)| (s, Image::from_rgb8(b.0))).collect();
+            u.ag.heroes = heroes.into_iter().map(|(s, b)| (s, Image::from_rgb8(b.0))).collect();
+            u.ag.logo = logo.map(|(s, b)| (s, Image::from_rgba8(b.0)));
             u.ag.cover = 0;
             u.ag.hero = 0;
             u.ag.logo_on = u.ag.logo.is_some();
@@ -462,15 +520,32 @@ fn pictures(u: &mut Ui) {
             if u.ag.auto >= 3 {
                 review(u);
             }
+            if u.ag.auto >= 4 {
+                step(u, 4);
+            }
         },
     );
 }
 
 fn render_pictures(u: &mut Ui) {
     let s = u.st();
-    let list = |v: &[(String, Image)], on: usize| super::model(v.iter().enumerate().map(|(i, (_, img))| PicChoice { img: img.clone(), on: i == on }).collect());
-    s.set_ag_covers(list(&u.ag.covers, u.ag.cover));
-    s.set_ag_heroes(list(&u.ag.heroes, u.ag.hero));
+    let list = |v: &[(String, Image)], sizes: &[(u32, u32)], on: usize, kind: Kind| {
+        super::model(
+            v.iter()
+                .enumerate()
+                .map(|(i, (_, img))| {
+                    let (w, h) = sizes.get(i).copied().unwrap_or((0, 0));
+                    let (size, grade, note) = judge(kind, w, h);
+                    PicChoice { img: img.clone(), on: i == on, size: size.into(), grade, note: note.into() }
+                })
+                .collect(),
+        )
+    };
+    s.set_ag_covers(list(&u.ag.covers, &u.ag.cover_sizes, u.ag.cover, Kind::Cover));
+    s.set_ag_heroes(list(&u.ag.heroes, &u.ag.hero_sizes, u.ag.hero, Kind::Hero));
+    let (lsize, lgrade, _) = judge(Kind::Logo, u.ag.logo_size.0, u.ag.logo_size.1);
+    s.set_ag_logo_size(lsize.into());
+    s.set_ag_logo_grade(lgrade);
     s.set_ag_has_logo(u.ag.logo.is_some());
     s.set_ag_logo(u.ag.logo.as_ref().map(|l| l.1.clone()).unwrap_or_default());
     s.set_ag_logo_on(u.ag.logo_on);
@@ -497,8 +572,9 @@ fn own_picture(u: &mut Ui, kind: i32) {
         },
         move |u, r| {
             let Some((path, small)) = r else { return };
+            if kind == 0 { &mut u.ag.cover_sizes } else { &mut u.ag.hero_sizes }.push((small.1, small.2));
             let list = if kind == 0 { &mut u.ag.covers } else { &mut u.ag.heroes };
-            list.push((path, Image::from_rgb8(small)));
+            list.push((path, Image::from_rgb8(small.0)));
             let last = list.len() - 1;
             if kind == 0 {
                 u.ag.cover = last;
@@ -513,7 +589,8 @@ fn own_picture(u: &mut Ui, kind: i32) {
 // ---------------------------------------------------------------- 3: a last look
 
 fn review(u: &mut Ui) {
-    let Some(it) = &u.ag.item else { return };
+    let Some(it) = u.ag.item.clone() else { return };
+    let it = &it;
     let from = if !u.ag.exe.is_empty() {
         Path::new(&u.ag.exe).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
     } else if let Some(s) = u.ag.store {
@@ -528,12 +605,79 @@ fn review(u: &mut Ui) {
     s.set_ag_from(from.into());
     s.set_ag_desc(desc.into());
     s.set_ag_developer(it.developer.as_str().into());
+    s.set_ag_publisher("".into());
+    s.set_ag_genres(super::model(Vec::new()));
     step(u, 3);
+    // Its full details, for how its page will look and saved with it.
+    if on_steam(it) && u.ag.details.as_ref().is_none_or(|d| d.appid != it.appid) {
+        let appid = it.appid.clone();
+        let job = u.ag.job;
+        spawn(
+            move || steamstore::details(&appid).ok(),
+            move |u, d| {
+                if u.ag.job == job {
+                    u.ag.details = d;
+                    show_details(u);
+                }
+            },
+        );
+    } else {
+        show_details(u);
+    }
+}
+
+/// The full details, once in: genres, publisher (and a better description).
+fn show_details(u: &mut Ui) {
+    let Some(d) = u.ag.details.clone() else { return };
+    let genres: Vec<slint::SharedString> = d.genres.split(", ").filter(|g| !g.is_empty()).take(4).map(|g| tr(g).into()).collect();
+    let s = u.st();
+    s.set_ag_genres(super::model(genres));
+    s.set_ag_publisher(d.publisher.as_str().into());
+    if !d.developer.is_empty() {
+        s.set_ag_developer(d.developer.as_str().into());
+    }
+    if s.get_ag_desc().is_empty() {
+        let desc = if crate::i18n::is_arabic() && !d.description_ar.is_empty() { d.description_ar } else { d.description };
+        s.set_ag_desc(desc.into());
+    }
+}
+
+/// What a picture is for.
+#[derive(Clone, Copy)]
+enum Kind {
+    Cover,
+    Hero,
+    Logo,
+}
+
+/// A picture's size, how sharp it will look, and how much of it the page
+/// shows (covers are 2:3; the page's background is about 3.8 times as wide
+/// as it is tall on a 1920-wide screen).
+fn judge(kind: Kind, w: u32, h: u32) -> (String, i32, String) {
+    if w == 0 || h == 0 {
+        return (String::new(), 2, String::new());
+    }
+    let size = format!("{w} × {h}");
+    let (good, fair) = match kind {
+        Kind::Cover => (600, 400),
+        Kind::Hero => (1920, 1280),
+        Kind::Logo => (600, 300),
+    };
+    let grade = if w >= good { 2 } else if w >= fair { 1 } else { 0 };
+    let ratio = w as f32 / h as f32;
+    let shown = match kind {
+        Kind::Cover => (ratio / (2.0 / 3.0)).min((2.0 / 3.0) / ratio),
+        Kind::Hero => (ratio / 3.8).min(1.0),
+        Kind::Logo => 1.0,
+    };
+    let note = if shown < 0.9 { trf!("{}% shows", (shown * 100.0).round() as i32) } else { String::new() };
+    (size, grade, note)
 }
 
 fn back(u: &mut Ui) {
     let now = u.st().get_ag_step();
     let to = match now {
+        4 => 3,
         3 => 2,
         2 if u.ag.edit.is_some() || u.st().get_ag_file() != "" => 0,
         2 => 1,
@@ -560,6 +704,7 @@ fn add(u: &mut Ui) {
     let cover = u.ag.covers.get(u.ag.cover).map(|c| c.0.clone()).unwrap_or_default();
     let hero = u.ag.heroes.get(u.ag.hero).map(|c| c.0.clone()).unwrap_or_default();
     let logo = if u.ag.logo_on { u.ag.logo.as_ref().map(|l| l.0.clone()).unwrap_or_default() } else { String::new() };
+    let details = u.ag.details.clone().filter(|d| d.appid == appid);
     spawn(
         move || {
             let id = match edit {
@@ -570,6 +715,11 @@ fn add(u: &mut Ui) {
             // Its Arabic description too.
             let item = if steam { steamstore::items(std::slice::from_ref(&appid)).ok().and_then(|v| v.into_iter().next()).unwrap_or(it.clone()) } else { it.clone() };
             library::set_details(&id, &appid, &name, &item, &genres, true);
+            if let Some(d) = &details {
+                library::set_full(&id, d);
+                // The name the user chose stays.
+                library::set_name(&id, &name);
+            }
             let got = art::put(&id, &cover, &hero, &logo);
             library::set_art(&id, got);
             Ok::<_, String>(id)
@@ -611,13 +761,18 @@ fn load(src: &str) -> Option<image::DynamicImage> {
     image::load_from_memory(&bytes).ok()
 }
 
-fn small_rgb(src: &str, w: u32, h: u32) -> Option<Rgb> {
+/// A small copy, with the picture's full width and height.
+type Sized = (Rgb, u32, u32);
+
+fn small_rgb(src: &str, w: u32, h: u32) -> Option<Sized> {
     let img = load(src)?;
     let rgb = art::boxed(&img, w, h);
-    Some(SharedPixelBuffer::clone_from_slice(rgb.as_raw(), rgb.width(), rgb.height()))
+    Some((SharedPixelBuffer::clone_from_slice(rgb.as_raw(), rgb.width(), rgb.height()), img.width(), img.height()))
 }
 
-fn small_rgba(src: &str, w: u32, h: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let img = load(src)?.resize(w, h, image::imageops::FilterType::Triangle).to_rgba8();
-    Some(SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height()))
+fn small_rgba(src: &str, w: u32, h: u32) -> Option<(SharedPixelBuffer<Rgba8Pixel>, u32, u32)> {
+    let full = load(src)?;
+    let (fw, fh) = (full.width(), full.height());
+    let img = full.resize(w, h, image::imageops::FilterType::Triangle).to_rgba8();
+    Some((SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height()), fw, fh))
 }
