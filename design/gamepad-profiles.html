@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>InputForge — gamepad profiles</title>
+<style>
+:root{--accent:#1aa3ff;--ok:#3fd27a;--amber:#ffb43a;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--panel:#1b1c21;--panel2:#22242a;--panel3:#2a2c33;--line:#ffffff10;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:14px}
+.note{direction:rtl;background:#0d1a26;border-bottom:1px solid #1aa3ff40;color:#cfe3f5;padding:12px 30px;font-size:13.5px;line-height:1.8}
+.note b{color:#fff}
+.app{display:flex;min-height:100vh}
+.side{width:76px;background:#0a0a0c;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:14px;gap:6px;flex:0 0 auto}
+.side .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3a3d48,#1c1d22);margin-bottom:14px}
+.side div.i{width:100%;text-align:center;font-size:11px;color:var(--text2);padding:10px 0}
+.side div.i.on{background:#1aa3ff18;color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+.side div.i span{display:block;font-size:17px;margin-bottom:3px}
+main{flex:1;padding:30px 34px 80px;min-width:0}
+h1{font-size:25px;margin:0}
+.sub{color:var(--muted);margin:4px 0 20px;font-size:13px}
+.row3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px}
+.dev{background:var(--panel);border-radius:var(--r);padding:16px;display:flex;gap:12px;align-items:center}
+.dev .ic{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;font-size:18px}
+.dev b{display:block;font-size:14px}
+.dev small{color:var(--muted);font-size:12px}
+.dev .grow{flex:1}
+.globaltag{font-size:11px;color:var(--muted);margin:6px 2px 0}
+
+/* the profiles strip */
+.ptitle{display:flex;align-items:baseline;gap:10px;margin:26px 0 10px}
+.ptitle h2{font-size:12px;letter-spacing:.09em;color:var(--muted);margin:0}
+.ptitle small{color:var(--muted);font-size:12px}
+.strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.pc{flex:0 0 auto;width:210px;height:70px;background:var(--panel);border-radius:var(--r);display:flex;gap:10px;align-items:center;padding:0 12px 0 8px;cursor:pointer;border:1.5px solid transparent;position:relative;transition:background .12s}
+.pc:hover{background:var(--panel2)}
+.pc.on{border-color:var(--accent);background:#1aa3ff14}
+.pc .cv{width:34px;height:50px;border-radius:4px;background:#333 center/cover;flex:0 0 auto}
+.pc .gl{width:42px;height:42px;border-radius:9px;background:#1aa3ff22;color:var(--accent);display:grid;place-items:center;font-size:20px;flex:0 0 auto;margin-left:2px}
+.pc b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.pc small{color:var(--muted);font-size:11.5px}
+.pc small.ch{color:var(--accent)}
+.pc .live{font-size:11px;color:var(--ok);display:flex;align-items:center;gap:5px;font-weight:600;margin-top:1px}
+.pc .live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.pc.add{justify-content:center;color:var(--text2);border:1.5px dashed #ffffff22;background:transparent;font-weight:600;font-size:13px}
+.pc.add:hover{border-color:var(--accent);color:#fff}
+
+/* the editor */
+.ed{background:var(--panel);border-radius:var(--r);margin-top:14px;overflow:hidden}
+.edhead{display:flex;align-items:center;gap:14px;padding:16px 20px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#1aa3ff10,transparent 60%)}
+.edhead .cv{width:40px;height:60px;border-radius:5px;background:#333 center/cover}
+.edhead .gl{width:46px;height:46px;border-radius:10px;background:#1aa3ff22;color:var(--accent);display:grid;place-items:center;font-size:22px}
+.edhead b{font-size:16px;display:block}
+.edhead small{color:var(--muted);font-size:12.5px}
+.edhead .grow{flex:1}
+.btn{border:0;background:var(--panel3);color:var(--text);padding:8px 14px;border-radius:6px;font-family:inherit;font-weight:600;font-size:12.5px;cursor:pointer}
+.btn:hover{background:#34363e}
+.btn.red{color:#ff7b8a}
+.btn.blue{background:var(--accent);color:#fff}
+.sec{padding:16px 20px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0;font-size:11.5px;letter-spacing:.09em;color:var(--muted)}
+.sec p{margin:4px 0 14px;color:var(--muted);font-size:12.5px}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
+.m{background:var(--panel2);border-radius:6px;padding:8px 10px;display:flex;align-items:center;gap:8px;cursor:pointer;border:1px solid transparent;position:relative}
+.m:hover{border-color:#ffffff20}
+.m .k{background:#0006;border:1px solid #ffffff2a;border-radius:4px;padding:2px 7px;font-weight:700;font-size:12px;min-width:30px;text-align:center}
+.m .to{color:var(--text2);font-size:12px}
+.m.ch{border-color:#1aa3ff70;background:#1aa3ff12}
+.m.ch .to{color:#fff;font-weight:600}
+.m.ch::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.k.A{color:#5fe08a}.k.B{color:#ff6b6b}.k.X{color:#4ea8ff}.k.Y{color:#ffd24a}
+.pad-note{font-size:12px;color:var(--muted);margin-top:10px}
+.set{display:flex;align-items:center;gap:14px;padding:13px 20px;border-bottom:1px solid var(--line)}
+.set .t{flex:1}
+.set b{font-size:14px;display:block;font-weight:600}
+.set small{color:var(--muted);font-size:12px}
+.from{font-size:11px;color:var(--muted);background:#ffffff0a;padding:3px 8px;border-radius:5px;white-space:nowrap}
+.reset{font-size:11.5px;color:var(--accent);background:transparent;border:0;cursor:pointer;font-family:inherit;font-weight:600;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+.tg{width:40px;height:22px;border-radius:11px;background:#3a3c44;position:relative;cursor:pointer;flex:0 0 auto;transition:background .15s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#e9eaee;transition:left .15s}
+.tg.on{background:var(--accent)}
+.tg.on::after{left:21px}
+.seg{display:flex;background:#0006;border-radius:6px;padding:3px}
+.seg span{padding:5px 12px;font-size:12.5px;border-radius:4px;cursor:pointer;color:var(--text2)}
+.seg span.on{background:var(--panel3);color:#fff;font-weight:600}
+.dim .tg,.dim .seg{opacity:.85}
+
+/* add dialog */
+.scrim{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+.scrim.on{display:flex}
+.dlg{width:720px;max-width:94vw;background:#16171b;border-radius:12px;padding:20px 22px;box-shadow:0 20px 60px #000}
+.dlg h4{margin:0 0 4px;font-size:17px}
+.dlg .s{color:var(--muted);font-size:12.5px;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs span{padding:7px 14px;border-radius:6px;background:var(--panel2);font-size:12.5px;font-weight:600;color:var(--text2);cursor:pointer}
+.tabs span.on{background:var(--accent);color:#fff}
+.search{width:100%;background:#0d0e11;border:1px solid #ffffff18;border-radius:6px;padding:9px 12px;color:var(--text);font-family:inherit;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));overflow-x:hidden;gap:10px;max-height:330px;overflow:auto}
+.g{cursor:pointer;border-radius:6px;padding:4px;border:1.5px solid transparent}
+.g:hover{border-color:var(--accent)}
+.g .cv{aspect-ratio:2/3;border-radius:4px;background:#333 center/cover}
+.g b{display:block;font-size:11.5px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.g.taken{opacity:.35;pointer-events:none}
+.prog{display:flex;gap:10px;align-items:center;background:var(--panel2);border-radius:8px;padding:16px}
+.prog input{flex:1;background:#0d0e11;border:1px solid #ffffff18;border-radius:6px;padding:9px 12px;color:var(--text);font-family:inherit}
+.dlgfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* game page bit */
+.gp{margin-top:30px}
+.gpbox{background:linear-gradient(90deg,#2a1013,#14090a);border-radius:10px;padding:18px 20px;display:flex;gap:14px;align-items:center;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.gpbox .grow{flex:1}
+.gpbox b{display:block}
+.gpbox small{color:var(--muted);font-size:12px}
+.cutbtn{background:#ff2a45;color:#fff;font-weight:700;padding:10px 18px;font-size:13px;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);cursor:pointer}
+.cutbtn.dark{background:#ffffff14}
+</style>
+</head>
+<body>
+<div class="note">
+<b>نموذج: بروفايلات الدراع.</b> الإعدادات الحالية بقت بروفايل <b>Global</b> لكل الألعاب. اضغط <b>+ Add a game or app</b> وضيف لعبة من مكتبتك أو أي برنامج. بروفايل اللعبة بيحفظ بس اللي بتغيّره، وأي حاجة ما غيّرتهاش بتفضل ماشية على Global (مكتوب جنبها <i>From Global</i>). جرّب: اختار PES 2020، غيّر أي زر أو إعداد، وهتلاقي "Reset to Global". البروفايل بيشتغل لوحده لما اللعبة تبقى قدام (النقطة الخضرا "Playing").
+<br>الجهاز نفسه (الدراع الافتراضي وإخفاء الدراع الحقيقي) بيفضل واحد لكل الألعاب.
+</div>
+<div class="app">
+<div class="side"><div class="logo"></div>
+  <div class="i"><span>⌂</span>Home</div><div class="i"><span>🎮</span>Games</div><div class="i"><span>◈</span>Profiles</div><div class="i"><span>ϟ</span>Macros</div><div class="i on"><span>🕹</span>Gamepad</div><div class="i"><span>✕</span>Tools</div>
+</div>
+<main>
+  <h1>Gamepad</h1>
+  <div class="sub">Swap the controller's buttons, tune its sticks, and set it up differently for each game.</div>
+  <div class="row3">
+    <div class="dev"><div class="ic" style="background:#3fd27a22;color:#3fd27a">🎮</div><div class="grow"><b>Xbox Wireless Controller</b><small><span style="color:#3fd27a">●</span> Connected · 84%</small></div></div>
+    <div class="dev"><div class="ic" style="background:#1aa3ff22;color:#1aa3ff">▦</div><div class="grow"><b>Virtual controller</b><small><span style="color:#3fd27a">●</span> On</small></div><div class="tg on"></div></div>
+    <div class="dev"><div class="ic" style="background:#9a7bff22;color:#9a7bff">◌</div><div class="grow"><b>Hide the real controller</b><small><span style="color:#3fd27a">●</span> Hidden from games</small></div><div class="tg on"></div></div>
+  </div>
+  <div class="globaltag">These three are the same for every game.</div>
+
+  <div class="ptitle"><h2>PROFILES</h2><small>A game's profile turns on by itself while the game is in front.</small></div>
+  <div class="strip" id="strip"></div>
+
+  <div class="ed" id="ed"></div>
+
+  <div class="gp">
+    <div class="ptitle"><h2>ON A GAME'S PAGE</h2><small>(Games → a game): the same profile, one click away.</small></div>
+    <div class="gpbox">
+      <div style="width:42px;height:42px;border-radius:50%;background:#ff2a4522;display:grid;place-items:center;color:#ff5a6e">⌨</div>
+      <div class="grow"><b>Keys for this game</b><small>No profile for it yet. Make one and it turns on by itself whenever you play.</small></div>
+      <div class="cutbtn dark" onclick="openGame()">🎮&nbsp; Gamepad setup</div>
+      <div class="cutbtn">+&nbsp; Make its keys</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<div class="scrim" id="scrim">
+  <div class="dlg">
+    <h4>Add a gamepad profile</h4>
+    <div class="s">Pick a game from your library, or any program. It starts the same as Global; change only what you want.</div>
+    <div class="tabs"><span class="on" data-t="lib">Your games</span><span data-t="prog">Any program</span></div>
+    <div id="tlib"><input class="search" placeholder="Search your games" oninput="drawGrid(this.value)"><div class="grid" id="grid"></div></div>
+    <div id="tprog" style="display:none"><div class="prog"><input placeholder="C:\Games\MyGame\game.exe" id="exe"><button class="btn" onclick="document.getElementById('exe').value='C:\\Emulators\\RetroArch\\retroarch.exe'">Browse…</button><button class="btn blue" onclick="addProg()">Add</button></div><div class="pad-note">Or pick a running program: the one you used last is suggested.</div></div>
+    <div class="dlgfoot"><button class="btn" onclick="closeAdd()">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+const LIB=[["eFootball PES 2020","pad-0.jpg"],["The Witcher 3: Wild Hunt","pad-1.jpg"],["Rocket League","pad-2.jpg"],["PUBG: BATTLEGROUNDS","pad-3.jpg"],["eFootball PES 2021","pad-4.jpg"],["Fall Guys","pad-5.jpg"],["Detroit: Become Human","pad-6.jpg"],["Stronghold Crusader HD","pad-7.jpg"],["Resident Evil 7 Biohazard","re7-cover.jpg"]];
+const BTN=["A","B","X","Y","LB","RB","LT","RT","View","Menu","LS","RS","D-pad ↑","D-pad ↓","D-pad ←","D-pad →"];
+const SET=[["swap","Swap the sticks","The left stick moves like the right one, and the other way round."],["invL","Turn over the left stick","Up becomes down."],["invR","Turn over the right stick","Up becomes down: for games that look the other way."]];
+const DZ=[0,5,10,15,20,25];
+const global={map:{},swap:false,invL:false,invR:false,dz:5};
+let profiles=[
+  {id:"global",name:"Global",global:true},
+  {id:"pes",name:"eFootball PES 2020",cover:"pad-0.jpg",live:true,o:{map:{A:"B",B:"A",X:"Y",Y:"X"},dz:10}},
+  {id:"rl",name:"Rocket League",cover:"pad-2.jpg",o:{map:{},invR:true}},
+];
+let cur="pes";
+const P=()=>profiles.find(p=>p.id==cur);
+function val(p,k){ if(p.global) return global[k]; return k in p.o?p.o[k]:global[k]; }
+function mapOf(p,b){ if(p.global) return global.map[b]||b; return p.o.map[b]||global.map[b]||b; }
+function changes(p){ if(p.global) return 0; return Object.keys(p.o.map).length+Object.keys(p.o).filter(k=>k!="map").length; }
+function img(f){return `url(img/${f})`}
+
+function drawStrip(){
+  const s=document.getElementById('strip');
+  s.innerHTML=profiles.map(p=>{
+    const n=changes(p);
+    const pic=p.global?'<div class="gl">◎</div>':p.cover?`<div class="cv" style="background-image:${img(p.cover)}"></div>`:'<div class="gl" style="font-size:16px">▣</div>';
+    const sub=p.global?'<small>Every game and app</small>':n?`<small class="ch">${n} change${n>1?'s':''} from Global</small>`:'<small>Same as Global</small>';
+    return `<div class="pc ${p.id==cur?'on':''}" onclick="pick('${p.id}')">${pic}<div><b>${p.name}</b>${sub}${p.live?'<div class="live">Playing now</div>':''}</div></div>`;
+  }).join('')+`<div class="pc add" onclick="openAdd()">+&nbsp; Add a game or app</div>`;
+}
+
+function drawEd(){
+  const p=P(), n=changes(p), e=document.getElementById('ed');
+  const head=p.global
+    ?`<div class="edhead"><div class="gl">◎</div><div class="grow"><b>Global</b><small>Used everywhere, except in games with a profile of their own. A change here reaches every game that hasn't changed it.</small></div></div>`
+    :`<div class="edhead">${p.cover?`<div class="cv" style="background-image:${img(p.cover)}"></div>`:'<div class="gl">▣</div>'}<div class="grow"><b>${p.name}</b><small>${p.live?'<span style="color:var(--ok)">● In front now, so this profile is on.</span> ':'Turns on while it\'s in front. '}${n?n+' change'+(n>1?'s':'')+' from Global; the rest follows Global.':'Everything follows Global for now.'}</small></div>${n?'<button class="btn" onclick="resetAll()">Reset all to Global</button>':''}<button class="btn red" onclick="del()">Delete profile</button></div>`;
+  const maps=BTN.map(b=>{const to=mapOf(p,b);const ch=!p.global&&p.o.map[b]!==undefined;return `<div class="m ${ch?'ch':''}" onclick="cycle('${b}')" title="Click to change"><span class="k ${b}">${b}</span><span class="to">‹ ${to}</span></div>`}).join('');
+  const tag=(k)=>{ if(p.global) return ''; const own=k in p.o; return own?`<span class="dot"></span><button class="reset" onclick="resetKey('${k}')">↺ Reset to Global</button>`:'<span class="from">From Global</span>'; };
+  const sets=SET.map(([k,t,d])=>`<div class="set"><div class="t"><b>${t}</b><small>${d}</small></div>${tag(k)}<div class="tg ${val(p,k)?'on':''}" onclick="flip('${k}')"></div></div>`).join('');
+  const dz=`<div class="set"><div class="t"><b>Dead zone</b><small>How far a stick moves before games notice. More stops a worn stick from drifting.</small></div>${tag('dz')}<div class="seg">${DZ.map(v=>`<span class="${val(p,'dz')==v?'on':''}" onclick="setDz(${v})">${v}%</span>`).join('')}</div></div>`;
+  const mapNote=p.global?'':(Object.keys(p.o.map).length?`<button class="reset" onclick="resetKey('map')">↺ Reset the layout to Global</button>`:'<span class="from">Layout from Global</span>');
+  e.innerHTML=head+`<div class="sec"><div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1">BUTTON LAYOUT</h3>${mapNote}</div><p>Click a button, then press the controller button that should do its job. (In the app this stays the controller drawing as now; changed buttons get a blue dot.)</p><div class="map">${maps}</div></div>`+sets+dz;
+}
+function render(){drawStrip();drawEd()}
+function pick(id){cur=id;render()}
+function cycle(b){
+  const p=P(); const t=p.global?global.map:p.o.map;
+  const now=mapOf(p,b), i=(BTN.indexOf(now)+1)%BTN.length, next=BTN[i];
+  const base=p.global?b:(global.map[b]||b);
+  if(next==base) delete t[b]; else t[b]=next; render();
+}
+function flip(k){const p=P(); if(p.global){global[k]=!global[k]} else {const v=!val(p,k); if(v===global[k]) delete p.o[k]; else p.o[k]=v} render()}
+function setDz(v){const p=P(); if(p.global) global.dz=v; else { if(v===global.dz) delete p.o.dz; else p.o.dz=v } render()}
+function resetKey(k){const p=P(); if(k=='map') p.o.map={}; else delete p.o[k]; render()}
+function resetAll(){P().o={map:{}};render()}
+function del(){profiles=profiles.filter(p=>p.id!=cur);cur='global';render()}
+function openAdd(){document.getElementById('scrim').classList.add('on');drawGrid('')}
+function closeAdd(){document.getElementById('scrim').classList.remove('on')}
+function drawGrid(q){
+  const taken=profiles.map(p=>p.name);
+  document.getElementById('grid').innerHTML=LIB.filter(([n])=>n.toLowerCase().includes(q.toLowerCase())).map(([n,f])=>`<div class="g ${taken.includes(n)?'taken':''}" onclick="addGame('${n.replace(/'/g,"\\'")}','${f}')"><div class="cv" style="background-image:${img(f)}"></div><b>${n}</b></div>`).join('');
+}
+function addGame(n,f){const id='g'+Date.now();profiles.push({id,name:n,cover:f,o:{map:{}}});cur=id;closeAdd();render()}
+function addProg(){const v=document.getElementById('exe').value||'C:\\Emulators\\RetroArch\\retroarch.exe';const n=v.split('\\').pop();const id='g'+Date.now();profiles.push({id,name:n,o:{map:{}}});cur=id;closeAdd();render()}
+function openGame(){const g=profiles.find(p=>p.name=="Resident Evil 7 Biohazard"); if(g){cur=g.id} else addGame("Resident Evil 7 Biohazard","re7-cover.jpg"); render(); scrollTo({top:300,behavior:'smooth'})}
+document.querySelectorAll('.tabs span').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tabs span').forEach(x=>x.classList.toggle('on',x==t));document.getElementById('tlib').style.display=t.dataset.t=='lib'?'':'none';document.getElementById('tprog').style.display=t.dataset.t=='prog'?'':'none'});
+render();
+</script>
+</body>
+</html>

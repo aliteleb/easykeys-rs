@@ -85,33 +85,64 @@ pub fn wire(api: &Api) {
     api.on_open_log(|| {
         let _ = crate::api::handle("openLog", &Value::Null);
     });
+    // Back up: everything, in one .zip (see crate::backup).
     api.on_export_data(|| {
         with(|u| {
-            let _ = u;
+            let s = u.st();
+            let parts = crate::backup::Parts { profiles: s.get_backup_profiles(), library: s.get_backup_library(), clipboard: s.get_backup_clips() };
+            if !parts.profiles && !parts.library && !parts.clipboard {
+                u.toast(&crate::i18n::tr("Pick at least one part to back up."), 2);
+                return;
+            }
             spawn(
-                || {
-                    let path = crate::sysinfo::save_file(&crate::i18n::tr("InputForge backup (*.json)"), "*.json", "json", "InputForge backup.json")?;
-                    Some(crate::api::handle("exportData", &json!({ "path": path })))
+                move || {
+                    let name = format!("InputForge backup {}.zip", today());
+                    let path = crate::sysinfo::save_file(&crate::i18n::tr("InputForge backup (*.zip)"), "*.zip", "zip", &name)?;
+                    Some(crate::backup::export(std::path::Path::new(&path), parts))
                 },
                 |u, r| match r {
-                    Some(Ok(v)) => u.toast(&crate::trf!("Saved {} profiles and {} macros", v["profiles"], v["macros"]), 1),
+                    Some(Ok(v)) => {
+                        let mb = v["bytes"].as_u64().unwrap_or(0) as f64 / 1_048_576.0;
+                        u.toast(&crate::trf!("Backup saved: {} ({} MB)", what_inside(&v), format!("{mb:.0}")), 1);
+                    }
                     Some(Err(e)) => u.toast(&e, 2),
                     None => {}
                 },
             );
         })
     });
+    // Restore: a full backup replaces everything (and InputForge starts
+    // again); an older .json export only adds its profiles and macros.
     api.on_import_data(|| {
         with(|u| {
             let _ = u;
             spawn(
                 || {
-                    let path = crate::sysinfo::browse_file(&crate::i18n::tr("InputForge backup (*.json)"), "*.json")?;
-                    let r = crate::api::handle("importData", &json!({ "path": path }));
-                    Some((path, r))
+                    let path = crate::sysinfo::browse_file(&crate::i18n::tr("InputForge backup (*.zip;*.json)"), "*.zip;*.json")?;
+                    let full = path.to_ascii_lowercase().ends_with(".zip");
+                    let r = if full { crate::backup::inspect(std::path::Path::new(&path)) } else { crate::api::handle("importData", &json!({ "path": path })) };
+                    Some((path, full, r))
                 },
                 |u, r| match r {
-                    Some((path, Ok(v))) => {
+                    Some((path, true, Ok(v))) => {
+                        let when = v["Made"].as_i64().map(super::games::ago).unwrap_or_default();
+                        let text = crate::trf!(
+                            "Restore this backup ({})? It has: {}. These parts in InputForge now are replaced, and InputForge starts again. What's there now is kept in the data folder (before-restore).",
+                            when, what_inside(&v)
+                        );
+                        u.ask(&text, &crate::i18n::tr("Restore"), move |u| {
+                            u.toast(&crate::i18n::tr("Restoring…"), 0);
+                            spawn(
+                                move || crate::backup::stage(std::path::Path::new(&path)),
+                                |u, r: Result<(), String>| match r {
+                                    Ok(()) if crate::backup::restart_after_exit() => u.quit(),
+                                    Ok(()) => u.toast(&crate::i18n::tr("Restored. Close InputForge and open it again to finish."), 1),
+                                    Err(e) => u.toast(&e, 2),
+                                },
+                            );
+                        });
+                    }
+                    Some((path, false, Ok(v))) => {
                         let text = crate::trf!(
                             "Add {} profiles, {} macros and {} mouse buttons from this file? Ones with the same name are replaced. A copy of your current data is kept (data.db.before-import).",
                             v["profiles"], v["macros"], v["maps"]
@@ -122,7 +153,7 @@ pub fn wire(api: &Api) {
                             }
                         });
                     }
-                    Some((_, Err(e))) => u.toast(&e, 2),
+                    Some((_, _, Err(e))) => u.toast(&e, 2),
                     None => {}
                 },
             );
@@ -213,6 +244,9 @@ pub fn render(u: &mut Ui) {
     u.st().set_set_position(pos);
     u.st().set_set_language(crate::i18n::is_arabic() as i32);
     u.st().set_upd_auto(st["AutoCheckUpdates"].is_null() || truthy(&st["AutoCheckUpdates"]));
+    u.st().set_backup_profiles(st["BackupProfiles"].is_null() || truthy(&st["BackupProfiles"]));
+    u.st().set_backup_library(st["BackupLibrary"].is_null() || truthy(&st["BackupLibrary"]));
+    u.st().set_backup_clips(truthy(&st["BackupClipboard"]));
     let (id, secret) = (st["IgdbId"].as_str().unwrap_or("").to_string(), st["IgdbSecret"].as_str().unwrap_or("").to_string());
     u.st().set_set_igdb_id(id.into());
     u.st().set_set_igdb_secret(secret.into());
@@ -322,4 +356,27 @@ pub fn watch_updates() {
             std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
         }
     });
+}
+
+/// "2026-12-10", for a backup's file name.
+fn today() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay)
+}
+
+/// "11 profiles, 15 macros and 6 mouse buttons · 304 games · the clipboard
+/// history": the parts a backup has.
+fn what_inside(v: &Value) -> String {
+    let has = |k: &str| v["parts"][k].as_bool().unwrap_or(!v["parts"].is_object() && k != "clipboard");
+    let mut out = Vec::new();
+    if has("profiles") {
+        out.push(crate::trf!("{} profiles, {} macros and {} mouse buttons", v["profiles"], v["macros"], v["maps"]));
+    }
+    if has("library") {
+        out.push(crate::trf!("{} games with their pictures", v["games"]));
+    }
+    if has("clipboard") {
+        out.push(crate::i18n::tr("the clipboard history"));
+    }
+    out.join("  ·  ")
 }

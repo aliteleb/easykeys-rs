@@ -478,6 +478,7 @@ component PCard inherits Rise {
                 if p.active: Tag { text: @tr("Active"); kind: 1; }
                 if p.pinned: Tag { text: @tr("Locked"); icon: Icons.lock; kind: 2; }
                 if p.builtin: Tag { text: @tr("Built-in"); }
+                if p.pad: Tag { text: @tr("Gamepad"); icon: Icons.gamepad; }
             }
         }
         Rectangle { height: 10px; }

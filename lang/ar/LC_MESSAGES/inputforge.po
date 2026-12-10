@@ -3837,3 +3837,264 @@ msgstr "‏يظهر {}% من الصورة"
 
 msgid "Installed on this PC · {}"
 msgstr "‏مثبتة على هذا الجهاز · {}"
+
+msgid "{}h {}m"
+msgstr "‏{} س {} د"
+
+msgid "InputForge backup (*.zip)"
+msgstr "‏نسخة احتياطية من InputForge (*.zip)"
+
+msgid "InputForge backup (*.zip;*.json)"
+msgstr "‏نسخة احتياطية من InputForge (*.zip;*.json)"
+
+msgid "Backed up {} profiles, {} macros and {} games ({} MB)"
+msgstr "‏حُفظت {} ملفات تعريف و{} ماكرو و{} لعبة ({} ميجابايت)"
+
+msgid "Restore this backup ({})? It has {} profiles, {} macros, {} mouse buttons and {} games with their pictures. Everything in InputForge now is replaced, and InputForge starts again. Your current data is kept in the data folder (before-restore)."
+msgstr "‏استعادة هذه النسخة ({})؟ فيها {} ملفات تعريف و{} ماكرو و{} زر ماوس و{} لعبة بصورها. يُستبدل كل ما في InputForge الآن، ثم يُعاد تشغيل InputForge. تُحفظ بياناتك الحالية في مجلد البيانات (before-restore)."
+
+msgid "Restore"
+msgstr "‏استعادة"
+
+msgid "Restoring…"
+msgstr "‏جارٍ الاستعادة…"
+
+msgid "Restored. Close InputForge and open it again to finish."
+msgstr "‏تمت الاستعادة. أغلق InputForge وافتحه من جديد لإكمالها."
+
+msgid "This isn't an InputForge backup."
+msgstr "‏هذا الملف ليس نسخة احتياطية من InputForge."
+
+msgid "Restoring failed: {}"
+msgstr "‏فشلت الاستعادة: {}"
+
+msgid "Backup and restore"
+msgstr "‏النسخ الاحتياطي والاستعادة"
+
+msgid "Everything in one file: settings, profiles, macros, mouse buttons, and your games with their pictures and play time."
+msgstr "‏كل شيء في ملف واحد: الإعدادات وملفات التعريف والماكرو وأزرار الماوس وألعابك بصورها ووقت لعبها."
+
+msgid "Restore…"
+msgstr "‏استعادة…"
+
+msgid "Back up…"
+msgstr "‏نسخ احتياطي…"
+
+msgid "With clipboard history"
+msgstr "‏مع سجل الحافظة"
+
+msgid "Pick what goes in the file. Restoring replaces only the parts the file has."
+msgstr "‏اختر ما يُحفظ في الملف. الاستعادة تستبدل الأجزاء الموجودة في الملف فقط."
+
+msgid "Settings, profiles and macros"
+msgstr "‏الإعدادات وملفات التعريف والماكرو"
+
+msgid "Game library and pictures"
+msgstr "‏مكتبة الألعاب وصورها"
+
+msgid "Pick at least one part to back up."
+msgstr "‏اختر جزءًا واحدًا على الأقل لنسخه احتياطيًا."
+
+msgid "Backup saved: {} ({} MB)"
+msgstr "‏حُفظت النسخة الاحتياطية: {} ({} ميجابايت)"
+
+msgid "Restore this backup ({})? It has: {}. These parts in InputForge now are replaced, and InputForge starts again. What's there now is kept in the data folder (before-restore)."
+msgstr "‏استعادة هذه النسخة ({})؟ فيها: {}. تُستبدل هذه الأجزاء في InputForge الآن، ثم يُعاد تشغيل InputForge. ويُحفظ الموجود حاليًا في مجلد البيانات (before-restore)."
+
+msgid "{} profiles, {} macros and {} mouse buttons"
+msgstr "‏{} ملفات تعريف و{} ماكرو و{} زر ماوس"
+
+msgid "{} games with their pictures"
+msgstr "‏{} لعبة بصورها"
+
+msgid "the clipboard history"
+msgstr "‏سجل الحافظة"
+
+msgid "A game or app"
+msgstr "‏لعبة أو برنامج"
+
+msgid "A game or app with no profile yet? Make one, then come back here."
+msgstr "‏لعبة أو برنامج ليس له ملف تعريف بعد؟ أنشئ له واحدًا ثم عُد إلى هنا."
+
+msgid "A gamepad setup for a game or app"
+msgstr "‏إعداد ذراع تحكم للعبة أو برنامج"
+
+msgid "Copied Global's setup"
+msgstr "‏نُسخ الإعداد العام"
+
+msgid "Copy Global"
+msgstr "‏نسخ العام"
+
+msgid "Copy Global's setup"
+msgstr "‏نسخ الإعداد العام"
+
+msgid "Each label reads: the button you press → what the game gets. Click one to change it."
+msgstr "‏كل بطاقة تُقرأ: الزر الذي تضغطه ← ما تستقبله اللعبة. انقر واحدة لتغييرها."
+
+msgid "Editing: Global"
+msgstr "‏تعديل: العام"
+
+msgid "Editing: {}"
+msgstr "‏تعديل: {}"
+
+msgid "Every profile has a setup already."
+msgstr "‏كل ملفات التعريف لها إعداد بالفعل."
+
+msgid "For every app and game that has no gamepad setup of its own."
+msgstr "‏لكل برنامج ولعبة ليس لها إعداد ذراع خاص بها."
+
+msgid "For everything without its own"
+msgstr "‏لكل ما ليس له إعداد خاص"
+
+msgid "From scratch"
+msgstr "‏من الصفر"
+
+msgid "Give it a gamepad setup"
+msgstr "‏إعداد ذراع خاص به"
+
+msgid "Global"
+msgstr "‏العام"
+
+msgid "Global is for every app and game without a setup of its own. A profile's own setup turns on by itself while its app is in front."
+msgstr "‏الإعداد العام لكل برنامج ولعبة ليس لها إعداد خاص. ويعمل إعداد ملف التعريف الخاص تلقائيًا ما دام برنامجه في المقدمة."
+
+msgid "Its gamepad setup"
+msgstr "‏إعداد الذراع الخاص به"
+
+msgid "Its own setup"
+msgstr "‏إعداد خاص به"
+
+msgid "Make it do nothing"
+msgstr "‏اجعله لا يفعل شيئًا"
+
+msgid "On now. For every app and game that has no gamepad setup of its own."
+msgstr "‏يعمل الآن. لكل برنامج ولعبة ليس لها إعداد ذراع خاص بها."
+
+msgid "On now: its app is in front. Its own setup: changing Global doesn't touch it."
+msgstr "‏يعمل الآن: برنامجه في المقدمة. إعداد خاص به: تغيير الإعداد العام لا يؤثر فيه."
+
+msgid "Open the profile"
+msgstr "‏فتح ملف التعريف"
+
+msgid "Pick a profile. Its setup starts from scratch and is all its own: changing Global doesn't touch it."
+msgstr "‏اختر ملف تعريف. يبدأ إعداده من الصفر ويكون خاصًا به تمامًا: تغيير الإعداد العام لا يؤثر فيه."
+
+msgid "Pick what the game gets when you press {}:"
+msgstr "‏اختر ما تستقبله اللعبة عند ضغط {}:"
+
+msgid "Press the button whose job it should do"
+msgstr "‏اضغط الزر الذي يجب أن يؤدي عمله"
+
+msgid "Remove (use Global)"
+msgstr "‏إزالة (استخدام العام)"
+
+msgid "Remove the gamepad setup of {}? It will use Global again."
+msgstr "‏إزالة إعداد الذراع الخاص بـ {}؟ سيعود إلى استخدام الإعداد العام."
+
+msgid "SETUPS"
+msgstr "‏الإعدادات"
+
+msgid "Turns on while its app is in front. Its own setup: changing Global doesn't touch it."
+msgstr "‏يعمل ما دام برنامجه في المقدمة. إعداد خاص به: تغيير الإعداد العام لا يؤثر فيه."
+
+msgid "When you press {}, the game gets the button you press now. The button that did that takes {}'s old job."
+msgstr "‏عند ضغط {} ستستقبل اللعبة الزر الذي تضغطه الآن. والزر الذي كان يؤدي ذلك يأخذ عمل {} القديم."
+
+msgid "its own job"
+msgstr "‏عمله الأصلي"
+
+msgid "● On now"
+msgstr "‏● يعمل الآن"
+
+msgid "1 button changed"
+msgstr "‏زر واحد تغيّر"
+
+msgid "Dead zone {}"
+msgstr "‏المنطقة الميتة {}"
+
+msgid "Every button does its own job. Change only what this game needs."
+msgstr "‏كل زر يؤدي وظيفته. غيّر ما تحتاجه هذه اللعبة فقط."
+
+msgid "Games get this layout."
+msgstr "‏تصل الألعاب بهذا الترتيب."
+
+msgid "Games only get this layout through it."
+msgstr "‏لا تصل الألعاب بهذا الترتيب إلا من خلالها."
+
+msgid "Give it a setup of its own: it turns on by itself while {} is in front, and changing Global later won't touch it."
+msgstr "‏امنحه إعدادًا خاصًا به: يعمل تلقائيًا عندما يكون {} في المقدمة، ولن يتأثر بتغيير الإعداد العام لاحقًا."
+
+msgid "Hiding, the light bar and Global are on the Gamepad page."
+msgstr "‏الإخفاء وشريط الإضاءة والإعداد العام في صفحة يد التحكم."
+
+msgid "Its own gamepad setup"
+msgstr "‏إعداد يد تحكم خاص به"
+
+msgid "Keys and mouse"
+msgstr "‏المفاتيح والماوس"
+
+msgid "Left stick turned over"
+msgstr "‏العصا اليسرى معكوسة"
+
+msgid "No changes yet: every button does its own job"
+msgstr "‏لا تغييرات بعد: كل زر يؤدي وظيفته"
+
+msgid "Nothing changed"
+msgstr "‏لم يتغير شيء"
+
+msgid "Open Global"
+msgstr "‏فتح الإعداد العام"
+
+msgid "Own setup"
+msgstr "‏إعداد خاص"
+
+msgid "Right stick turned over"
+msgstr "‏العصا اليمنى معكوسة"
+
+msgid "Start from scratch"
+msgstr "‏البدء من الصفر"
+
+msgid "Starts the same as Global, then you change it here."
+msgstr "‏يبدأ مطابقًا للإعداد العام، ثم تغيّره هنا."
+
+msgid "Sticks swapped"
+msgstr "‏العصوان مبدّلتان"
+
+msgid "The controller"
+msgstr "‏يد التحكم"
+
+msgid "The controller works like this until you leave it."
+msgstr "‏تعمل يد التحكم هكذا حتى تغادره."
+
+msgid "The gamepad saves by itself"
+msgstr "‏يد التحكم تُحفظ تلقائيًا"
+
+msgid "The same for every profile."
+msgstr "‏واحدة لكل ملفات التعريف."
+
+msgid "Turns on by itself while {} is in front. Changing Global doesn't touch it."
+msgstr "‏يعمل تلقائيًا عندما يكون {} في المقدمة. تغيير الإعداد العام لا يؤثر فيه."
+
+msgid "Uses Global"
+msgstr "‏يستخدم العام"
+
+msgid "Uses Global now"
+msgstr "‏يستخدم العام الآن"
+
+msgid "What Global does now:"
+msgstr "‏ما يفعله الإعداد العام الآن:"
+
+msgid "{} buttons changed"
+msgstr "‏{} أزرار تغيّرت"
+
+msgid "{} uses Global's gamepad setup"
+msgstr "‏{} يستخدم إعداد يد التحكم العام"
+
+msgid "● On now: {} is in front"
+msgstr "‏● يعمل الآن: {} في المقدمة"
+
+msgid "● Virtual controller off"
+msgstr "‏● يد التحكم الافتراضية متوقفة"
+
+msgid "● Virtual controller on"
+msgstr "‏● يد التحكم الافتراضية تعمل"

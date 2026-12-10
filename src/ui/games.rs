@@ -359,7 +359,7 @@ pub fn render_list(u: &mut Ui) {
         stats.push(head_stat(1, &trf!("{} installed", installed)));
     }
     if played >= 60 {
-        stats.push(head_stat(2, &trf!("{} played", duration(played))));
+        stats.push(head_stat(2, &trf!("{} played", hours(played))));
     }
     let scanning = library::scanning();
     let empty = if total == 0 && filter != 3 {
@@ -1072,13 +1072,36 @@ fn head_stat(kind: i32, text: &str) -> HeadStat {
     HeadStat { kind, pre: text[..start].into(), num: grouped.into(), post: text[end..].into() }
 }
 
-/// "45 min", "12 h", "1.5 h".
+/// "45m", "3h 45m", "12h": hours and minutes, as Steam and Playnite show them.
 pub fn duration(secs: i64) -> String {
     if secs < 60 {
         return tr("Under a minute");
     }
+    let (h, m) = (secs / 3600, secs % 3600 / 60);
+    match (h, m) {
+        (0, m) => trf!("{}m", m),
+        (h, 0) => trf!("{}h", thousands(h)),
+        (h, m) => trf!("{}h {}m", thousands(h), m),
+    }
+}
+
+/// "1,234" (the header's totals can run to thousands of hours).
+fn thousands(n: i64) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The header's total: whole hours only, so its number stands out ("12 h").
+fn hours(secs: i64) -> String {
     if secs < 3600 {
-        return trf!("{} min", secs / 60);
+        return duration(secs);
     }
     let h = secs as f64 / 3600.0;
     let text = if h < 10.0 { format!("{:.1}", h).trim_end_matches(".0").to_string() } else { format!("{}", h.round() as i64) };

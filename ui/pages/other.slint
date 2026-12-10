@@ -489,22 +489,46 @@ export component SettingsPage inherits Page {
                 }
                 Rectangle { height: 10px; }
                 Card {
-                    height: 74px;
-                    HorizontalLayout {
+                    VerticalLayout {
+                        padding: 18px;
                         padding-left: 20px;
                         padding-right: 20px;
-                        spacing: 16px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.copy; color: Theme.text2; } }
+                        spacing: 14px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.copy; color: Theme.text2; } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Backup and restore"); color: Theme.text; font-weight: 600; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Pick what goes in the file. Restoring replaces only the parts the file has."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                            }
+                            VerticalLayout { alignment: center; HorizontalLayout { spacing: 8px; Btn { text: @tr("Restore…"); clicked => { Api.import-data(); } } Btn { kind: 1; text: @tr("Back up…"); clicked => { Api.export-data(); } } } }
                         }
-                        VerticalLayout {
-                            alignment: center;
-                            horizontal-stretch: 1;
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Backup and share"); color: Theme.text; font-weight: 600; }
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Save your profiles, macros and mouse buttons to a file, or add them from one."); color: Theme.muted; font-size: 12px; overflow: elide; }
+                        // The parts, each on its own (see crate::backup::Parts).
+                        HorizontalLayout {
+                            padding-left: 54px;
+                            spacing: 26px;
+                            alignment: start;
+                            Check {
+                                text: @tr("Settings, profiles and macros");
+                                checked: State.backup-profiles;
+                                toggled => { State.backup-profiles = !State.backup-profiles; Api.setting("BackupProfiles", State.backup-profiles); }
+                            }
+                            Check {
+                                text: @tr("Game library and pictures");
+                                checked: State.backup-library;
+                                toggled => { State.backup-library = !State.backup-library; Api.setting("BackupLibrary", State.backup-library); }
+                            }
+                            Check {
+                                text: @tr("Clipboard history");
+                                checked: State.backup-clips;
+                                toggled => { State.backup-clips = !State.backup-clips; Api.setting("BackupClipboard", State.backup-clips); }
+                            }
                         }
-                        VerticalLayout { alignment: center; HorizontalLayout { spacing: 8px; Btn { text: @tr("Import…"); clicked => { Api.import-data(); } } Btn { text: @tr("Export…"); clicked => { Api.export-data(); } } } }
                     }
                 }
                 Rectangle { height: 10px; }

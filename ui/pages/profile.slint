@@ -3,6 +3,7 @@ import { Icons } from "../icons.slint";
 import { Btn, DeleteBtn, Icon, Card, Rise, Page, SectionTitle, AppIcon, Tag, Keys, KeyCap, Swatches, Field, Dialog, Seg, Chip, Words, FlowArrow, TextBox } from "../widgets.slint";
 import { State, Api, BindingRow, ButtonRow, PickItem } from "../state.slint";
 import { ScrollView } from "std-widgets.slint";
+import { PadProfileTab } from "gamepad.slint";
 
 export component Target inherits HorizontalLayout {
     in property <BindingRow> b;
@@ -453,6 +454,27 @@ component CmdColumn inherits Card {
     }
 }
 
+/// One of the profile's tabs.
+component PeTab inherits Rectangle {
+    in property <bool> on;
+    in property <string> icon;
+    in property <string> text;
+    in property <string> badge;
+    in property <int> badge-kind;
+    callback clicked;
+    width: lay.preferred-width;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    lay := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { d: root.icon; size: 16px; color: root.on ? Theme.accent : Theme.muted; } }
+        Text { transform-scale-x: Theme.flip; text: root.text; color: root.on || ta.has-hover ? #ffffff : Theme.text2; font-size: 13.5px; font-weight: 650; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Tag { text: root.badge; kind: root.badge-kind; } }
+    }
+    Rectangle { y: parent.height - 2px; height: 2px; background: root.on ? Theme.accent : transparent; }
+}
+
 export component ProfilePage inherits Page {
     // Keys pressed here scroll their shortcut into view.
     property <int> ft: State.focus-tick;
@@ -470,6 +492,13 @@ export component ProfilePage inherits Page {
             alignment: center;
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(State.pe.name); font-size: 24px; font-weight: 700; color: #ffffff; overflow: elide; }
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.pe-path; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        // The gamepad tab's changes don't wait for Save.
+        if State.pe-tab == 1 && State.pe.pad && !State.pe-system: HorizontalLayout {
+            spacing: 5px;
+            VerticalLayout { alignment: center; Icon { d: Icons.check; size: 13px; color: Theme.muted; } }
+            Text { transform-scale-x: Theme.flip; text: @tr("The gamepad saves by itself"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+            Rectangle { width: 4px; }
         }
         if !State.pe-system: VerticalLayout {
             alignment: center;
@@ -501,7 +530,31 @@ export component ProfilePage inherits Page {
             Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.pe-where; color: Theme.text2; vertical-alignment: center; overflow: elide; }
         }
     }
-    if State.pe-exists: HorizontalLayout {
+    // Two tabs: its keys and mouse, and its gamepad setup (not for System).
+    if State.pe-exists && !State.pe-system: Rectangle {
+        height: 62px;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            y: 16px;
+            height: 46px;
+            alignment: start;
+            spacing: 2px;
+            PeTab { on: State.pe-tab == 0; icon: Icons.keyboard; text: @tr("Keys and mouse"); badge: State.pe-total; clicked => { Api.pe-tab(0); } }
+            PeTab {
+                on: State.pe-tab == 1;
+                icon: Icons.gamepad;
+                text: @tr("Gamepad");
+                badge: !State.pe.pad ? @tr("Uses Global") : State.gp-setup-live && State.pe-tab == 1 ? @tr("● On now") : @tr("Own setup");
+                badge-kind: !State.pe.pad ? 0 : State.gp-setup-live && State.pe-tab == 1 ? 1 : 2;
+                clicked => { Api.pe-tab(1); }
+            }
+        }
+    }
+    if State.pe-exists && State.pe-tab == 1 && !State.pe-system: VerticalLayout {
+        padding-top: 18px;
+        PadProfileTab { }
+    }
+    if State.pe-exists && (State.pe-tab == 0 || State.pe-system): HorizontalLayout {
         padding-top: 18px;
         spacing: 18px;
         CmdColumn { width: 260px; }

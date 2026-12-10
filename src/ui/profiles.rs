@@ -118,6 +118,12 @@ pub fn wire(api: &Api) {
     });
     api.on_np_create(|| with(create));
 
+    api.on_pe_tab(|i| {
+        with(move |u| {
+            u.st().set_pe_tab(i);
+            u.render();
+        })
+    });
     api.on_pe_pin(|| {
         with(|u| {
             let name = u.arg.clone();

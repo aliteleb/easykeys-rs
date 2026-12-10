@@ -324,6 +324,10 @@ fn take_shot() {
             // The emulators window; with a folder (arg), setting it up.
             u.go("games", "");
             emulation::shot(u, &arg);
+        } else if page == "profile" && arg.ends_with("#pad") {
+            // `--shot profile <png> [ar] <name>#pad`: on its Gamepad tab.
+            u.go("profile", arg.trim_end_matches("#pad"));
+            u.st().set_pe_tab(1);
         } else {
             u.go(&page, &arg);
         }
@@ -772,6 +776,7 @@ impl Ui {
             active: name == status_active,
             pinned: pinned.as_deref() == Some(&name),
             builtin,
+            pad: p["Gamepad"].is_object(),
             bindings: p["Configurations"].as_array().map(|a| a.len()).unwrap_or(0) as i32,
             sub: profile_sub(p).into(),
             name: name.into(),
@@ -821,6 +826,8 @@ impl Ui {
         }
         if page != "profile" || arg != self.arg {
             self.st().set_pe_query(SharedString::new());
+            // Opened from the Gamepad page: on its Gamepad tab.
+            self.st().set_pe_tab(if self.page == "gamepad" { 1 } else { 0 });
         }
         if page != "games" {
             games::select_mode(self, false);
@@ -938,6 +945,9 @@ impl Ui {
             "profile" => {
                 profiles::render_editor(self);
                 hardware::render(self);
+                if self.st().get_pe_tab() == 1 {
+                    gamepad::render_profile(self);
+                }
             }
             "macros" => macros::render_list(self),
             "macro" => macros::render_editor(self),
@@ -1116,7 +1126,8 @@ impl Ui {
                 self.render();
             }
             EngineEvent::Profile(_) | EngineEvent::Paused(_) => {
-                if self.page == "home" || self.page == "profiles" {
+                // The Gamepad tab says whether its setup is on now.
+                if self.page == "home" || self.page == "profiles" || (self.page == "profile" && self.st().get_pe_tab() == 1) {
                     self.render();
                 } else {
                     self.push_status();

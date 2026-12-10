@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>InputForge — Gamepad tab inside a profile</title>
+<style>
+:root{--accent:#1aa3ff;--ok:#3fd27a;--amber:#ffb43a;--danger:#ff5a6e;--text:#f2f3f5;--text2:#b9bbc1;--muted:#8b8d94;--panel:#17181c;--panel2:#1f2126;--panel3:#2a2c33;--line:#ffffff12;--r:6px}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:14px}
+.note{direction:rtl;background:#0d1a26;border-bottom:1px solid #1aa3ff40;color:#cfe3f5;padding:12px 30px;font-size:13.5px;line-height:1.9}
+.note b{color:#fff}
+.screens{display:flex;gap:6px;padding:10px 30px;background:#08090b;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;direction:rtl}
+.screens span{padding:7px 14px;border-radius:6px;background:var(--panel2);font-size:13px;font-weight:600;color:var(--text2);cursor:pointer}
+.screens span.on{background:var(--accent);color:#fff}
+.app{display:flex;min-height:calc(100vh - 130px)}
+.side{width:76px;background:#0a0a0c;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:14px;flex:0 0 auto}
+.side .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3a3d48,#1c1d22);margin-bottom:14px}
+.side div.i{width:100%;text-align:center;font-size:11px;color:var(--text2);padding:10px 0}
+.side div.i.on{background:#1aa3ff18;color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+.side div.i span{display:block;font-size:17px;margin-bottom:3px}
+main{flex:1;padding:22px 34px 80px;min-width:0}
+.crumb{color:var(--muted);font-size:13px;margin-bottom:22px}.crumb b{color:var(--text);font-weight:500}
+.btn{border:1px solid #ffffff14;background:var(--panel2);color:var(--text);padding:8px 14px;border-radius:5px;font-family:inherit;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;display:inline-flex;gap:7px;align-items:center}
+.btn:hover{background:var(--panel3)}
+.btn.red{color:#ff7b8a;background:#3a141b;border-color:#ff5a6e30}
+.btn.blue{background:var(--accent);color:#fff;border-color:transparent}
+.btn.ghost{opacity:.35}
+.ico{width:46px;height:46px;border-radius:6px;background:#1b2838 url(img/ic-steam.png) center/70% no-repeat;flex:0 0 auto}
+/* head */
+.phead{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.phead .back{color:var(--text2);font-size:18px;width:26px}
+.phead b{font-size:22px;display:block}
+.phead small{color:var(--muted);font-size:12px}
+.phead .grow{flex:1}
+.banner{background:#0e1426;border:1px solid #2a3a7a55;border-radius:var(--r);padding:12px 16px;color:#dfe6ff;font-size:13.5px;display:flex;gap:10px;align-items:center}
+.banner i{width:16px;height:16px;border-radius:50%;background:#2350ff;display:inline-block}
+/* tabs */
+.ptabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:16px 0 18px}
+.ptabs>span{padding:11px 18px;font-weight:600;font-size:13.5px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:9px}
+.ptabs>span:hover{color:#fff}
+.ptabs>span.on{color:#fff;border-bottom-color:var(--accent)}
+.cnt{background:#ffffff12;color:var(--text2);font-size:11px;border-radius:9px;padding:1px 8px;font-weight:600}
+.cnt.own{background:#1aa3ff26;color:var(--accent)}
+.cnt.live{background:#3fd27a22;color:var(--ok)}
+/* keys tab (schematic of today's page) */
+.keys{display:grid;grid-template-columns:260px 1fr 330px;gap:18px}
+.col{background:var(--panel);border-radius:var(--r);padding:16px;min-height:430px}
+.col h4{margin:0 0 12px;font-size:14px}
+.cmd{display:flex;gap:10px;align-items:center;padding:7px 0;color:var(--text);font-size:13px}
+.cmd i{width:26px;height:26px;border-radius:5px;background:#1aa3ff22}
+.bl{display:flex;justify-content:space-between;padding:11px 4px;font-size:13px;border-bottom:1px solid var(--line)}
+.bl span:last-child{color:var(--muted);font-size:12px}
+.lbl{font-size:11px;letter-spacing:.09em;color:var(--muted);font-weight:700}
+.empty{border:1px solid #ffffff20;border-radius:var(--r);padding:44px;text-align:center;color:var(--text2);margin-top:12px}
+/* gamepad tab */
+.gp{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start}
+.card{background:var(--panel);border-radius:var(--r)}
+.status{display:flex;align-items:center;gap:14px;padding:14px 18px;margin-bottom:18px;background:var(--panel);border-radius:var(--r);border:1px solid var(--line)}
+.status.live{border-color:#3fd27a40;background:linear-gradient(90deg,#3fd27a12,var(--panel) 55%)}
+.status .gi{width:38px;height:38px;border-radius:6px;background:#1aa3ff20;display:grid;place-items:center;color:var(--accent);font-size:18px;flex:0 0 auto}
+.status b{display:block;font-size:14.5px}
+.status small{color:var(--muted);font-size:12.5px}
+.status .grow{flex:1}
+.dotlive{color:var(--ok);font-weight:600}
+.sumrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.pill{font-size:11.5px;background:#ffffff0c;border:1px solid #ffffff14;border-radius:12px;padding:2px 9px;color:var(--text2);display:inline-flex;gap:5px;align-items:center}
+.pill b{display:inline;font-size:11.5px;color:#fff}
+.pill.off{color:#ff8a98;border-color:#ff5a6e40}
+.sec{padding:16px 20px}
+.sec+.sec{border-top:1px solid var(--line)}
+.sechead{display:flex;align-items:center;gap:10px}
+.sechead .t{flex:1}
+.sec p{margin:3px 0 0;color:var(--muted);font-size:12.5px}
+.reset{font-size:12.5px;color:var(--text2);background:transparent;border:0;cursor:pointer;font-family:inherit;font-weight:600}
+.padview svg{width:100%;height:auto;display:block}
+.co{cursor:pointer}.co:hover .box{stroke:#1aa3ff!important}
+.set{display:flex;align-items:center;gap:12px;padding:13px 18px;border-top:1px solid var(--line)}
+.set .t{flex:1}
+.set b{font-size:13.5px;display:block;font-weight:600}
+.set small{color:var(--muted);font-size:12px;line-height:1.35}
+.tg{width:40px;height:22px;border-radius:11px;background:#3a3c44;position:relative;cursor:pointer;flex:0 0 auto;transition:background .15s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#e9eaee;transition:left .15s}
+.tg.on{background:var(--accent)}.tg.on::after{left:21px}
+.seg{display:flex;background:#0007;border-radius:5px;padding:3px;margin-top:9px}
+.seg span{flex:1;text-align:center;padding:5px 0;font-size:12px;border-radius:4px;cursor:pointer;color:var(--text2)}
+.seg span.on{background:var(--panel3);color:#fff;font-weight:600}
+.ctl{padding:14px 18px;display:flex;gap:11px;align-items:center;border-top:1px solid var(--line)}
+.ctl .t{flex:1}.ctl b{display:block;font-size:13px}.ctl small{color:var(--muted);font-size:12px}
+.warn{color:var(--amber)}
+.hd{padding:14px 18px 2px}
+.hd h4{margin:0;font-size:14px}
+.hd small{color:var(--muted);font-size:12px}
+/* empty state */
+.start{display:grid;grid-template-columns:1.1fr 1fr;gap:0;background:var(--panel);border-radius:var(--r);overflow:hidden}
+.start .art{background:radial-gradient(ellipse at 50% 45%,#1aa3ff14,transparent 65%),#121317;padding:26px;display:grid;place-items:center;position:relative}
+.start .art svg{width:100%;max-width:520px;opacity:.55}
+.start .art .tagG{position:absolute;top:16px;left:16px}
+.start .txt{padding:30px 30px 26px}
+.start h2{margin:0 0 6px;font-size:19px}
+.start p{color:var(--text2);margin:0 0 18px;font-size:13.5px;line-height:1.55}
+.choice{display:flex;gap:14px;align-items:center;padding:15px 16px;background:var(--panel2);border:1.5px solid #ffffff12;border-radius:var(--r);margin-bottom:10px;cursor:pointer}
+.choice:hover{border-color:var(--accent);background:#1aa3ff10}
+.choice .ci{width:38px;height:38px;border-radius:6px;background:#1aa3ff20;display:grid;place-items:center;color:var(--accent);font-size:17px;flex:0 0 auto}
+.choice b{display:block;font-size:14px}
+.choice small{color:var(--muted);font-size:12.5px}
+.choice .arr{margin-left:auto;color:var(--muted);font-size:18px}
+.gsum{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.gsum .sumrow{margin-top:8px}
+.link{color:var(--accent);cursor:pointer;font-weight:600}
+/* listen popover */
+.pop{position:fixed;inset:0;background:#0009;display:none;place-items:center;z-index:9}
+.pop.on{display:grid}
+.pop .d{width:430px;background:var(--panel2);border:1px solid #ffffff1a;border-radius:8px;padding:20px}
+.pop h3{margin:0 0 4px;font-size:16px}
+.pop p{color:var(--muted);font-size:12.5px;margin:0 0 14px;line-height:1.5}
+.pulse{border:1.5px dashed var(--accent);border-radius:6px;padding:16px;text-align:center;color:#cfe8ff;margin-bottom:14px;animation:p 1.2s infinite}
+@keyframes p{50%{background:#1aa3ff12}}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}
+.grid span{background:#0006;border:1px solid #ffffff22;border-radius:4px;padding:6px 0;text-align:center;font-size:12px;font-weight:700;cursor:pointer}
+.grid span:hover{border-color:var(--accent)}
+.grid span.on{background:#1aa3ff30;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="note">
+<b>اقتراح: تبويب Gamepad جوه صفحة البروفايل.</b> تحت شريط «Used when steam.exe is in front» هيبقى فيه تبويبين: <b>Keys and mouse</b> (الصفحة زي ما هي النهارده) و<b>Gamepad</b>. على التبويب نفسه علامة بتقولك على طول هو شغال على إعداد خاص بيه ولا على Global. زر «Its gamepad setup» اللي فوق هيتشال، لأن التبويب بقى مكانه.<br>
+• <b>لو مالوش إعداد:</b> كارت فيه اختيارين واضحين، تبدأ من الصفر أو تنسخ Global، وتحتهم ملخص لاللي Global بيغيّره.<br>
+• <b>لو له إعداد:</b> شريط حالة (أخضر لو اللعبة قدام دلوقتي) فيه ملخص التغييرات، وتحته رسمة الدراع بنفس التسميات «اللي بتدوسه ← اللي اللعبة بتاخده»، وعلى الجنب كارت العصيّ. إعدادات الدراع نفسه (الدراع الافتراضي والإخفاء ولون الإضاءة) بتفضل في صفحة Gamepad لأنها عامة، وهنا بيظهر سطر واحد بس بيقولك لو الدراع الافتراضي مقفول.<br>
+• تغييرات الدراع بتتحفظ لوحدها على طول، مش بتستنى زر Save بتاع البروفايل. لو التبويب مفتوح، هيظهر جنب Save نص صغير «الدراع بيتحفظ لوحده».<br>
+• بروفايل System مالوش التبويب ده. دوس على أي تسمية في الرسمة عشان تجرب إزاي بتغيّر زر.
+</div>
+<div class="screens" id="screens">
+  <span data-s="keys">١. تبويب Keys and mouse</span>
+  <span data-s="none">٢. Gamepad: مالوش إعداد</span>
+  <span data-s="own" class="on">٣. Gamepad: له إعداد خاص</span>
+  <span data-s="live">٤. نفس اللي فات واللعبة قدام دلوقتي</span>
+</div>
+<div class="app">
+  <div class="side"><div class="logo"></div>
+    <div class="i"><span>⌂</span>Home</div><div class="i"><span>🎮</span>Games</div><div class="i on"><span>◈</span>Profiles</div><div class="i"><span>ϟ</span>Macros</div><div class="i"><span>♙</span>Gamepad</div><div class="i"><span>✕</span>Tools</div><div class="i"><span>⌨</span>Guide</div>
+  </div>
+  <main id="main"></main>
+</div>
+<div class="pop" id="pop" onclick="if(event.target==this)closePop()"><div class="d" id="popd"></div></div>
+
+<script>
+let screen="own";
+const FRESH=()=>({map:{},swap:false,invL:false,invR:false,dz:0});
+const GLOBAL={map:{},swap:false,invL:false,invR:false,dz:5};
+let pad={map:{A:"B",B:"A",X:"Y",Y:"X",LB:""},swap:false,invL:false,invR:true,dz:10};
+const BTN=["A","B","X","Y","LB","RB","LT","RT","LS","RS","View","Menu","Xbox","D-pad ↑","D-pad ↓","D-pad ←","D-pad →"];
+const COL={A:"#5fe08a",B:"#ff6b6b",X:"#4ea8ff",Y:"#ffd24a"};
+const to=b=>b in pad.map?pad.map[b]:b;
+
+function summary(p,g){
+  const out=[];
+  const sw=Object.entries(p.map).filter(([a,b])=>b!==""&&b!==a);
+  const off=Object.entries(p.map).filter(([a,b])=>b==="");
+  if(sw.length) out.push(`<span class="pill"><b>${sw.length}</b> buttons moved</span>`);
+  if(off.length) out.push(`<span class="pill off">${off.map(x=>x[0]).join(', ')} off</span>`);
+  if(p.swap) out.push(`<span class="pill">Sticks swapped</span>`);
+  if(p.invL) out.push(`<span class="pill">Left stick turned over</span>`);
+  if(p.invR) out.push(`<span class="pill">Right stick turned over</span>`);
+  if(p.dz) out.push(`<span class="pill">Dead zone <b>${p.dz}%</b></span>`);
+  return out.length?out.join(''):`<span class="pill">${g?'Nothing changed':'No changes yet: every button does its own job'}</span>`;
+}
+
+// ---- controller drawing with callouts: "you press → the game gets"
+const PT={LT:[390,92],LB:[362,116],View:[466,196],LS:[396,203],"D-pad ↑":[452,256],"D-pad ←":[432,277],"D-pad ↓":[452,298],"D-pad →":[472,277],
+  Xbox:[500,160],RT:[610,92],RB:[638,116],Menu:[534,196],Y:[622,170],B:[652,200],A:[622,230],X:[592,200],RS:[562,280]};
+const LEFT=[["LT",58],["LB",100],["View",142],["LS",190],["D-pad ↑",240],["D-pad ←",282],["D-pad ↓",324],["D-pad →",366]];
+const RIGHT=[["RT",58],["RB",100],["Menu",142],["Y",180],["B",218],["A",256],["X",294],["RS",340]];
+const cw=t=>Math.max(30,t.length*7.2+14);
+function chip(x,y,t,hi){const w=cw(t);return `<rect x="${x}" y="${y-11}" width="${w}" height="22" rx="4" fill="${hi?'#1aa3ff40':'#0008'}" stroke="${hi?'#1aa3ff':'#ffffff35'}"/><text x="${x+w/2}" y="${y+4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${COL[t]||'#e8e9ec'}">${t}</text>`}
+function label(b,x,y){
+  const t=to(b), off=t==="", ch=t!==b;
+  const W=off?cw(b)+88:ch?cw(b)+cw(t)+46:cw(b)+92;
+  let inner=chip(x+8,y,b,false);
+  if(off) inner+=`<text x="${x+8+cw(b)+10}" y="${y+4.5}" font-size="12" font-weight="700" fill="#ff5a6e">› Nothing</text>`;
+  else if(ch) inner+=`<text x="${x+8+cw(b)+15}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#1aa3ff">›</text>`+chip(x+8+cw(b)+30,y,t,true);
+  else inner+=`<text x="${x+8+cw(b)+10}" y="${y+4}" font-size="11.5" fill="#8b8d94">its own job</text>`;
+  return {W,inner,ch,off};
+}
+function callout(b,y,side){
+  const tmp=label(b,0,y), x=side=="L"?226-tmp.W:774, ex=side=="L"?226:774, knee=side=="L"?262:738, [px,py]=PT[b];
+  const L=label(b,x,y), c=L.off?'#ff5a6e':L.ch?'#1aa3ff':'#ffffff30';
+  return `<g class="co" onclick="listen('${b}')"><polyline points="${ex},${y} ${knee},${y} ${px},${py}" fill="none" stroke="${c}" stroke-width="${L.ch?1.5:1}"/><circle cx="${px}" cy="${py}" r="3" fill="${c}"/><rect class="box" x="${x}" y="${y-16}" width="${L.W}" height="32" rx="5" fill="${L.off?'#2a1218':L.ch?'#10283c':'#1d1f25'}" stroke="${L.off?'#ff5a6e70':L.ch?'#1aa3ff80':'#ffffff18'}"/>${L.inner}</g>`;
+}
+function body(){return `<path d="M330,150 C362,118 430,110 500,118 C570,110 638,118 670,150 C722,204 764,330 762,384 C760,428 716,436 688,408 C658,380 642,342 600,334 L400,334 C358,342 342,380 312,408 C284,436 240,428 238,384 C236,330 278,204 330,150 Z" fill="url(#bg)" stroke="#ffffff22" stroke-width="1.5"/>
+  <rect x="356" y="76" width="68" height="40" rx="18" fill="#30333b" stroke="#ffffff20"/><rect x="576" y="76" width="68" height="40" rx="18" fill="#30333b" stroke="#ffffff20"/>
+  <rect x="340" y="104" width="96" height="22" rx="11" fill="#383b44" stroke="#ffffff25"/><rect x="564" y="104" width="96" height="22" rx="11" fill="#383b44" stroke="#ffffff25"/>
+  <circle cx="396" cy="203" r="36" fill="#121317" stroke="#ffffff25"/><circle cx="396" cy="203" r="24" fill="#26282f"/><text x="396" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#aab">L</text>
+  <circle cx="562" cy="280" r="34" fill="#121317" stroke="#ffffff25"/><circle cx="562" cy="280" r="22" fill="#26282f"/><text x="562" y="284" text-anchor="middle" font-size="11" font-weight="700" fill="#aab">R</text>
+  <circle cx="452" cy="277" r="38" fill="#121317" stroke="#ffffff18"/><path d="M442,243 h20 v24 h24 v20 h-24 v24 h-20 v-24 h-24 v-20 h24 z" fill="#2c2f37" stroke="#ffffff22"/>
+  <circle cx="466" cy="196" r="10" fill="#2c2f37" stroke="#ffffff30"/><circle cx="534" cy="196" r="10" fill="#2c2f37" stroke="#ffffff30"/>
+  <circle cx="500" cy="160" r="15" fill="#2c2f37" stroke="#ffffff40"/>
+  ${[["Y",622,170],["B",652,200],["A",622,230],["X",592,200]].map(([t,x,y])=>`<circle cx="${x}" cy="${y}" r="15" fill="#1c1d22" stroke="${COL[t]}" stroke-width="1.6"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="13" font-weight="800" fill="${COL[t]}">${t}</text>`).join('')}`}
+const DEFS=`<defs><radialGradient id="bg" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#4a4e58"/><stop offset="1" stop-color="#23252b"/></radialGradient></defs>`;
+function controller(){
+  const xl=label("Xbox",0,26), x=500-xl.W/2, X=label("Xbox",x,26), c=X.ch?'#1aa3ff':'#ffffff30';
+  const xb=`<g class="co" onclick="listen('Xbox')"><line x1="500" y1="42" x2="500" y2="145" stroke="${c}"/><rect class="box" x="${x}" y="10" width="${X.W}" height="32" rx="5" fill="#1d1f25" stroke="#ffffff18"/>${X.inner}</g>`;
+  return `<div class="padview"><svg viewBox="0 0 1000 440">${DEFS}${body()}${xb}${LEFT.map(([b,y])=>callout(b,y,"L")).join('')}${RIGHT.map(([b,y])=>callout(b,y,"R")).join('')}</svg></div>`;
+}
+
+// ---- page pieces
+function head(){
+  return `<div class="crumb">Profiles &nbsp;›&nbsp; <b>steam</b></div>
+  <div class="phead"><span class="back">←</span><div class="ico"></div><div class="grow"><b>steam</b><small>C:\\Program Files (x86)\\Steam\\steam.exe</small></div>
+  ${screen!='keys'?'<small style="color:var(--muted);font-size:12px;margin-right:4px">✓ The gamepad saves by itself</small>':''}
+  <button class="btn">🔒 Lock</button><button class="btn">✎ Details</button><button class="btn red">🗑 Delete</button><button class="btn ghost">✓ Save</button></div>
+  <div class="banner"><i></i>Used when steam.exe is in front.</div>`;
+}
+function tabs(){
+  const own=screen!='none', live=screen=='live';
+  const tag=live?'<span class="cnt live">● On now</span>':own?'<span class="cnt own">Own setup</span>':'<span class="cnt">Uses Global</span>';
+  return `<div class="ptabs"><span class="${screen=='keys'?'on':''}" onclick="go('keys')">⌨&nbsp; Keys and mouse <span class="cnt">0</span></span><span class="${screen!='keys'?'on':''}" onclick="go(window._had||'own')">🎮&nbsp; Gamepad ${tag}</span></div>`;
+}
+function keysTab(){
+  return `<div class="keys"><div class="col"><h4>Ready commands</h4>${['Clipboard History','Screenshot','Mute Mic','Pick Color','Shortcut Guide','Always On Top','Keep Awake'].map(t=>`<div class="cmd"><i></i>${t}</div>`).join('')}</div>
+  <div><div style="display:flex;align-items:center"><span class="lbl" style="flex:1">BINDINGS &nbsp;0</span><button class="btn blue">+ Add binding</button></div><div class="empty">No bindings yet. Add one, or click a mouse button on the right.</div></div>
+  <div class="col"><h4>Mouse</h4>${['Left click','Right click','Middle click','Forward','Back'].map(b=>`<div class="bl"><span>${b}</span><span>Click to bind</span></div>`).join('')}</div></div>`;
+}
+function noneTab(){
+  return `<div class="start">
+    <div class="art"><span class="pill tagG">Uses Global now</span><svg viewBox="230 60 540 390">${DEFS}${body()}</svg></div>
+    <div class="txt"><h2>steam uses Global's gamepad setup</h2>
+      <p>Give it a setup of its own: it turns on by itself while steam is in front, and changing Global later won't touch it.</p>
+      <div class="choice" onclick="pad=FRESH();go('own')"><div class="ci">＋</div><div><b>Start from scratch</b><small>Every button does its own job. Change only what this game needs.</small></div><span class="arr">›</span></div>
+      <div class="choice" onclick="pad=JSON.parse(JSON.stringify(GLOBAL));go('own')"><div class="ci">⧉</div><div><b>Copy Global's setup</b><small>Starts the same as Global, then you change it here.</small></div><span class="arr">›</span></div>
+      <div class="gsum">What Global does now: <span class="link" style="margin-left:6px">Open Global ›</span><div class="sumrow">${summary(GLOBAL,true)}</div></div>
+    </div></div>`;
+}
+function ownTab(){
+  const live=screen=='live';
+  const status=`<div class="status ${live?'live':''}"><div class="gi">🎮</div><div class="grow">
+      <b>${live?'<span class="dotlive">● On now:</span> steam is in front':'Its own gamepad setup'}</b>
+      <small>${live?'The controller works like this until you leave steam.':'Turns on by itself while steam is in front. Changing Global doesn\'t touch it.'}</small>
+      <div class="sumrow">${summary(pad)}</div></div>
+    <button class="btn" onclick="pad=JSON.parse(JSON.stringify(GLOBAL));render()">⧉ Copy Global's setup</button>
+    <button class="btn red" onclick="if(confirm('Remove the gamepad setup of steam? It will use Global again.'))go('none')">🗑 Remove (use Global)</button></div>`;
+  const layout=`<div class="card"><div class="sec"><div class="sechead"><div class="t"><span class="lbl">BUTTON LAYOUT</span><p>Each label reads: the button you press › what the game gets. Click one to change it.</p></div>${Object.keys(pad.map).length?'<button class="reset" onclick="pad.map={};render()">↺ Reset all</button>':''}</div>${controller()}</div></div>`;
+  const sticks=`<div class="card"><div class="hd"><h4>Sticks</h4><small>Only for steam.</small></div>
+    ${[["swap","Swap the sticks","Left moves like right, and the other way round."],["invL","Turn over the left stick","Up becomes down."],["invR","Turn over the right stick","Up becomes down: for games that look the other way."]].map(([k,t,d])=>`<div class="set"><div class="t"><b>${t}</b><small>${d}</small></div><div class="tg ${pad[k]?'on':''}" onclick="pad.${k}=!pad.${k};render()"></div></div>`).join('')}
+    <div class="set" style="display:block"><b>Dead zone</b><small>How far a stick moves before the game notices.</small><div class="seg">${[0,5,10,15,20,25].map(v=>`<span class="${pad.dz==v?'on':''}" onclick="pad.dz=${v};render()">${v}%</span>`).join('')}</div></div></div>
+    <div class="card" style="margin-top:14px"><div class="hd"><h4>The controller</h4><small>The same for every profile.</small></div>
+    <div class="ctl"><div class="t"><b class="warn">● Virtual controller is off</b><small>Games only get this layout through it.</small></div><button class="btn blue">Turn on</button></div>
+    <div class="ctl"><div class="t"><b>Light bar, hiding, Global…</b><small>On the Gamepad page.</small></div><button class="btn">Open ›</button></div></div>`;
+  return status+`<div class="gp"><div>${layout}</div><div>${sticks}</div></div>`;
+}
+
+// ---- listen popover
+let wait=null;
+function listen(b){wait=b;const t=to(b);
+  document.getElementById('popd').innerHTML=`<h3>Press the button whose job ${b} should do</h3>
+  <p>When you press <b style="color:#fff">${b}</b>, the game gets the button you press now. The button that did that takes ${b}'s old job.</p>
+  <div class="pulse">Waiting for a controller button…</div>
+  <p style="margin-bottom:8px">Or pick what the game gets when you press ${b}:</p>
+  <div class="grid">${BTN.map(x=>`<span class="${t==x?'on':''}" onclick="assign('${x}')" style="color:${COL[x]||''}">${x.replace('D-pad ','')}</span>`).join('')}</div>
+  <div style="display:flex;gap:8px"><button class="btn red" onclick="assign('')">Make it do nothing</button><span style="flex:1"></span><button class="btn" onclick="closePop()">Cancel</button></div>`;
+  document.getElementById('pop').classList.add('on')}
+function closePop(){document.getElementById('pop').classList.remove('on')}
+function assign(job){const b=wait,old=to(b);
+  if(job!==""){const other=BTN.find(x=>x!==b&&to(x)===job); if(other){ if(old===other) delete pad.map[other]; else pad.map[other]=old; }}
+  if(job===b) delete pad.map[b]; else pad.map[b]=job;
+  closePop();render()}
+
+function go(s){screen=s;if(s!='keys')window._had=s;render()}
+function render(){
+  document.querySelectorAll('#screens span').forEach(e=>e.classList.toggle('on',e.dataset.s==screen));
+  document.getElementById('main').innerHTML=head()+tabs()+(screen=='keys'?keysTab():screen=='none'?noneTab():ownTab());
+}
+document.querySelectorAll('#screens span').forEach(s=>s.onclick=()=>go(s.dataset.s));
+render();
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 
 mod api;
 mod app;
+mod backup;
 mod data;
 mod engine;
 mod events;
@@ -67,6 +68,28 @@ fn main() {
     // `--games`: find the installed games and print them (diagnostics).
     if has("--games") {
         library::print_scan();
+        return;
+    }
+
+    // `--backup <file>` / `--restore <file>`: a full backup, or putting one in
+    // place, without the window (diagnostics; point LOCALAPPDATA at a copy).
+    if let Some(i) = args.iter().position(|a| a == "--backup") {
+        app::init(data::Store::load(&data::data_path()));
+        match backup::export(std::path::Path::new(args.get(i + 1).map_or("backup.zip", |s| s.as_str())), backup::Parts { profiles: true, library: true, clipboard: has("--clips") }) {
+            Ok(v) => println!("{v}"),
+            Err(e) => println!("failed: {e}"),
+        }
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--restore") {
+        let p = std::path::PathBuf::from(args.get(i + 1).map_or("backup.zip", |s| s.as_str()));
+        match backup::stage(&p) {
+            Ok(()) => {
+                backup::apply_pending();
+                println!("restored");
+            }
+            Err(e) => println!("failed: {e}"),
+        }
         return;
     }
 
@@ -185,7 +208,7 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--shot") {
         let get = |n: usize| args.get(i + n).cloned().unwrap_or_default();
         app::init(data::Store::load(&data::data_path()));
-        if get(1) == "gamepad" {
+        if get(1) == "gamepad" || get(1) == "profile" {
             gamepad::load_settings();
             gamepad::start();
         }
@@ -212,6 +235,13 @@ fn main() {
         ui::shot(&get(1), &get(4), &get(2), get(3) == "ar");
         return;
     }
+
+    // Started again after restoring a backup: once the old copy has closed,
+    // the backup goes in place before anything is read.
+    if let Some(pid) = args.iter().position(|a| a == "--wait-pid").and_then(|i| args.get(i + 1)).and_then(|s| s.parse().ok()) {
+        backup::wait_for(pid);
+    }
+    backup::apply_pending();
 
     // "Run as administrator": start again elevated (unless declined).
     let path = data::data_path();

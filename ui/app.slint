@@ -10,7 +10,7 @@ import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
 import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
 import { LearnDialog, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/other.slint";
 import { ToolsPage } from "pages/tools.slint";
-import { GamepadPage } from "pages/gamepad.slint";
+import { GamepadPage, GpAddDialog } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
 import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, AddGameDialog, PickStoreDialog, GameEditDialog } from "pages/games.slint";
 
@@ -296,6 +296,7 @@ export component AppWindow inherits Window {
     if State.modal == "pick-store": PickStoreDialog { }
     if State.modal == "emulators": EmulatorsDialog { }
     if State.modal == "add-game": AddGameDialog { }
+    if State.modal == "gp-add": GpAddDialog { }
 
     // Toasts, newest at the bottom.
     VerticalLayout {

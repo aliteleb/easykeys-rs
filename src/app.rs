@@ -62,6 +62,7 @@ impl App {
             w.path,
             profile.map(|p| p.name.as_str()).unwrap_or("(none)")
         ));
+        crate::gamepad::use_profile(profile.map(|p| p.name.as_str()).unwrap_or(""));
         engine().activate(&model, model.system(), profile.filter(|p| p.name != "System"), force);
     }
 
@@ -81,6 +82,7 @@ impl App {
     pub fn reload(&self) {
         let doc = self.store.lock().unwrap().doc.clone();
         *self.model.lock().unwrap() = Model::from_doc(&doc);
+        crate::gamepad::load_settings();
         self.apply();
     }
 

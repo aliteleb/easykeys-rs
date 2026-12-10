@@ -209,10 +209,92 @@ pub fn configure(c: Config) {
     }
 }
 
-/// The settings saved in data.db.
+/// The setups: Global (Settings › Gamepad, which also holds the controller's
+/// own settings: virtual, hiding, light bar) and each profile's own one
+/// (its "Gamepad"). A profile's setup is whole: nothing in it comes from
+/// Global, and a profile without one uses Global.
+#[derive(Default)]
+struct Setups {
+    global: serde_json::Value,
+    profiles: HashMap<String, serde_json::Value>,
+    /// The profile on now (its app is in front).
+    active: String,
+}
+
+fn setups() -> &'static Mutex<Setups> {
+    static S: OnceLock<Mutex<Setups>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(Setups::default()))
+}
+
+/// What the controller does now: the controller's own settings from Global,
+/// the layout from the profile on now if it has a setup, else from Global.
+fn effective(s: &Setups) -> Config {
+    let mut c = Config::from_settings(&s.global);
+    if let Some(v) = s.profiles.get(&s.active) {
+        let l = Config::from_settings(v);
+        c.map = l.map;
+        c.swap_sticks = l.swap_sticks;
+        c.invert_ly = l.invert_ly;
+        c.invert_ry = l.invert_ry;
+        c.deadzone = l.deadzone;
+    }
+    c
+}
+
+/// The settings saved in data.db (again after they change).
 pub fn load_settings() {
-    let v = crate::app::app().store.lock().unwrap().settings().get("Gamepad").cloned().unwrap_or_default();
-    configure(Config::from_settings(&v));
+    let doc = crate::app::app().store.lock().unwrap().doc.clone();
+    let c = {
+        let mut s = setups().lock().unwrap();
+        s.global = doc["Settings"]["Gamepad"].clone();
+        s.profiles = doc["Profiles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["Gamepad"].is_object())
+            .filter_map(|p| Some((p["Name"].as_str()?.to_string(), p["Gamepad"].clone())))
+            .collect();
+        effective(&s)
+    };
+    configure(c);
+}
+
+/// The profile on now changed: its setup (or Global) takes over.
+pub fn use_profile(name: &str) {
+    let c = {
+        let mut s = setups().lock().unwrap();
+        if s.active == name {
+            return;
+        }
+        let differs = s.profiles.contains_key(&s.active) || s.profiles.contains_key(name);
+        s.active = name.to_string();
+        if !differs {
+            return;
+        }
+        crate::log::info(&format!("gamepad: {} setup", if s.profiles.contains_key(name) { name } else { "Global" }));
+        effective(&s)
+    };
+    configure(c);
+}
+
+/// The profile whose own setup is on now, or "" when it's Global's.
+pub fn setup_on() -> String {
+    let s = setups().lock().unwrap();
+    if s.profiles.contains_key(&s.active) { s.active.clone() } else { String::new() }
+}
+
+/// A setup as saved: Global's ("") or a profile's (None: it has none).
+pub fn setup_of(profile: &str) -> Option<serde_json::Value> {
+    let s = setups().lock().unwrap();
+    if profile.is_empty() { Some(s.global.clone()) } else { s.profiles.get(profile).cloned() }
+}
+
+/// The profiles with a setup of their own.
+pub fn profiles_with_setups() -> Vec<String> {
+    let s = setups().lock().unwrap();
+    let mut v: Vec<String> = s.profiles.keys().cloned().collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    v
 }
 
 /// Hiding on or off to match the settings (only while the virtual

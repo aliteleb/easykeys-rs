@@ -4,8 +4,9 @@
 
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Btn, Icon, Card, Page, PageHead, Seg, Toggle, Tag } from "../widgets.slint";
-import { State, Api } from "../state.slint";
+import { Btn, Icon, Card, Page, PageHead, Seg, Toggle, Tag, AppIcon, Dialog, Words } from "../widgets.slint";
+import { State, Api, GpSetup, ProfileRow } from "../state.slint";
+import { ScrollView } from "std-widgets.slint";
 
 /// Where a button sits on the picture (400 × 310 units, as the eye sees it,
 /// left to right), its colour, and how its label's line gets to it.
@@ -807,7 +808,7 @@ component Callout inherits Rectangle {
     property <Spot> s: PadLook.spots[i];
     property <bool> asked: State.gp-listen == i;
     property <bool> hot: PadLook.hot == i;
-    property <bool> off: State.gp-sources[i] == "";
+    property <bool> off: State.gp-targets[i] == "";
     property <bool> moved: State.gp-moved[i];
     Rectangle {
         width: min(parent.width, lay.preferred-width);
@@ -824,7 +825,7 @@ component Callout inherits Rectangle {
             padding: 3px;
             padding-right: 10px;
             spacing: 7px;
-            // The job (what games get).
+            // The button you press.
             Rectangle {
                 min-width: max(30px, jt.preferred-width + 14px);
                 border-radius: 9px * Theme.round;
@@ -833,25 +834,33 @@ component Callout inherits Rectangle {
                 border-color: PadLook.tint(root.i).with-alpha(0.55);
                 jt := Text { transform-scale-x: Theme.flip; text: State.gp-labels[root.i]; color: PadLook.tint(root.i); font-size: 11px; font-weight: 800; }
             }
-            // Done by: the arrow points at the job, mirrored with the page.
-            VerticalLayout {
+            // What the game gets: the arrow points at it, mirrored with the page.
+            if root.moved: VerticalLayout {
                 alignment: center;
                 Path {
-                    width: 6px;
+                    width: 8px;
                     height: 10px;
-                    viewbox-width: 6;
+                    viewbox-width: 8;
                     viewbox-height: 10;
-                    commands: "M5,1 L1,5 L5,9";
-                    stroke: root.moved ? Theme.accent : Theme.muted;
-                    stroke-width: 1.5px;
+                    commands: "M1,1 L6,5 L1,9";
+                    stroke: root.off ? Theme.danger : Theme.accent;
+                    stroke-width: 2px;
                 }
             }
-            st := Text {
+            if root.moved && !root.off: Rectangle {
+                min-width: max(30px, tt.preferred-width + 14px);
+                border-radius: 9px * Theme.round;
+                background: Theme.accent.with-alpha(0.28);
+                border-width: 1px;
+                border-color: Theme.accent;
+                tt := Text { transform-scale-x: Theme.flip; text: State.gp-targets[root.i]; color: #ffffff; font-size: 11px; font-weight: 800; }
+            }
+            if root.off || !root.moved: Text {
                 transform-scale-x: Theme.flip;
-                text: root.off ? "—" : State.gp-sources[root.i];
-                color: root.off ? Theme.danger : root.moved ? Theme.accent : root.hot ? #ffffff : Theme.text2;
+                text: root.off ? @tr("Nothing") : @tr("its own job");
+                color: root.off ? Theme.danger : root.hot ? #ffffff : Theme.muted;
                 font-size: 11px;
-                font-weight: 700;
+                font-weight: root.off ? 700 : 400;
                 vertical-alignment: center;
             }
         }
@@ -952,7 +961,7 @@ component ListenCard inherits Rectangle {
         }
         Text {
             transform-scale-x: Theme.flip;
-            text: State.gp-connected ? @tr("Press the button on your controller") : @tr("No controller connected");
+            text: State.gp-connected ? @tr("Press the button whose job it should do") : @tr("No controller connected");
             color: #ffffff;
             font-size: 16px;
             font-weight: 700;
@@ -960,7 +969,7 @@ component ListenCard inherits Rectangle {
         }
         Text {
             transform-scale-x: Theme.flip;
-            text: State.gp-connected ? @tr("It will do the job of {}. The button that did it takes this one's old job.", State.gp-full[root.i]) : @tr("Pick the controller button that should do the job of {}:", State.gp-full[root.i]);
+            text: State.gp-connected ? @tr("When you press {}, the game gets the button you press now. The button that did that takes {}'s old job.", State.gp-full[root.i], State.gp-full[root.i]) : @tr("Pick what the game gets when you press {}:", State.gp-full[root.i]);
             color: Theme.muted;
             font-size: 12px;
             horizontal-alignment: center;
@@ -975,16 +984,395 @@ component ListenCard inherits Rectangle {
                 width: (parent.width - 30px) / 6;
                 height: 30px;
                 text: State.gp-labels[j];
-                on: State.gp-sources[root.i] == State.gp-labels[j];
+                on: State.gp-targets[root.i] == State.gp-labels[j];
                 clicked => { Api.gp-assign(root.i, n); }
             }
         }
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
-            Btn { small: true; kind: 2; text: @tr("Turn it off"); clicked => { Api.gp-assign(root.i, ""); } }
+            Btn { small: true; kind: 2; text: @tr("Make it do nothing"); clicked => { Api.gp-assign(root.i, ""); } }
             if State.gp-moved[root.i]: Btn { small: true; text: @tr("Back to itself"); clicked => { Api.gp-assign(root.i, State.gp-names[root.i]); } }
             Btn { small: true; text: @tr("Cancel"); clicked => { Api.gp-listen(-1); } }
+        }
+    }
+}
+
+/// The dead zone's six steps.
+component DeadzoneSeg inherits Seg {
+    items: [{ text: "0%", icon: "" }, { text: "5%", icon: "" }, { text: "10%", icon: "" }, { text: "15%", icon: "" }, { text: "20%", icon: "" }, { text: "25%", icon: "" }];
+    current: State.gp-dz;
+    picked(i) => { Api.gp-set("deadzone", i); }
+}
+
+/// What each button does: the controller with every button's label around it.
+/// `in-profile`: on a profile's Gamepad tab, without the notes for the page.
+export component PadLayoutCard inherits Card {
+    in property <bool> in-profile;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("BUTTON LAYOUT"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Each label reads: the button you press → what the game gets. Click one to change it."); color: Theme.text2; font-size: 12px; wrap: word-wrap; }
+            }
+            if State.gp-changes > 0: VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.repeat; text: @tr("Reset all"); clicked => { Api.gp-reset(); } } }
+        }
+        board := Rectangle {
+            min-height: State.gp-listen >= 0 ? max(pb.height, 390px) : pb.height;
+            pb := PadBoard { width: parent.width; }
+            // Waiting for a button: the rest dims, the question in the middle.
+            if State.gp-listen >= 0: Rectangle {
+                background: #00000099;
+                border-radius: 12px * Theme.round;
+                TouchArea { clicked => { Api.gp-listen(-1); } }
+                lc := ListenCard { height: lc.preferred-height; y: (parent.height - self.height) / 2; }
+            }
+        }
+        if !root.in-profile && !State.gp-virtual: HorizontalLayout {
+            spacing: 8px;
+            Icon { d: Icons.info; size: 15px; color: Theme.warn; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Games get this layout through the virtual controller: turn it on above."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+        // Steam reads the real controller on its own and sends games its layout.
+        if !root.in-profile && State.gp-virtual && !(State.gp-hidhide == 2 && State.gp-hide): HorizontalLayout {
+            spacing: 8px;
+            Icon { d: Icons.info; size: 15px; color: Theme.warn; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Steam games may still use Steam's layout, because Steam reads the real controller itself. Hide the real controller above, or turn off Steam Input for the game (in Steam: the game's Properties › Controller)."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+        if !root.in-profile: Rectangle { height: 1px; background: Theme.line; }
+        if !root.in-profile: HorizontalLayout {
+            spacing: 12px;
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: @tr("To make a button press keys or run a macro, add it to a profile like any key. With the virtual controller on, games don't get the buttons a profile uses.");
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            VerticalLayout { alignment: center; Btn { small: true; icon: Icons.profiles; text: @tr("Profiles"); clicked => { Api.go("profiles", ""); } } }
+        }
+    }
+}
+
+/// The sticks: swapped, turned over, the dead zone. `narrow`: in a side column.
+export component PadSticks inherits Card {
+    in property <bool> narrow;
+    VerticalLayout {
+        PadOption {
+            title: @tr("Swap the sticks");
+            desc: @tr("The left stick moves like the right one, and the other way round.");
+            Toggle { on: State.gp-swap; toggled(v) => { Api.gp-set("swap", v ? 1 : 0); } }
+        }
+        PadOption {
+            title: @tr("Turn over the left stick");
+            desc: @tr("Up becomes down.");
+            Toggle { on: State.gp-inv-ly; toggled(v) => { Api.gp-set("invert-ly", v ? 1 : 0); } }
+        }
+        PadOption {
+            title: @tr("Turn over the right stick");
+            desc: @tr("Up becomes down: for games that look the other way.");
+            Toggle { on: State.gp-inv-ry; toggled(v) => { Api.gp-set("invert-ry", v ? 1 : 0); } }
+        }
+        if !root.narrow: PadOption {
+            last: true;
+            title: @tr("Dead zone");
+            desc: @tr("How far a stick moves before games notice. More stops a worn stick from drifting.");
+            DeadzoneSeg { }
+        }
+        if root.narrow: VerticalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Dead zone"); color: Theme.text; font-weight: 600; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("How far a stick moves before games notice. More stops a worn stick from drifting."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            Rectangle { height: 8px; }
+            DeadzoneSeg { }
+        }
+    }
+}
+
+/// The controller picture alone, no labels.
+component PadArt inherits Rectangle {
+    height: self.width * 310 / 400;
+    PadBack { width: root.width; }
+    PadFront { width: root.width; }
+}
+
+/// A way to start a profile's setup.
+component StartChoice inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> desc;
+    callback clicked;
+    height: 66px;
+    border-radius: 12px * Theme.round;
+    background: ta.has-hover ? Theme.accent.with-alpha(0.08) : Theme.panel2;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent : Theme.line2;
+    animate background, border-color { duration: 120ms; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                border-radius: 10px * Theme.round;
+                background: Theme.accent.with-alpha(0.16);
+                Icon { d: root.icon; size: 18px; color: Theme.accent; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 13.5px; font-weight: 700; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Icon { d: Theme.rtl ? Icons.chevron-left : Icons.chevron-right; size: 16px; color: Theme.muted; } }
+    }
+}
+
+/// What a setup changes, in short (the one in State.gp-*).
+component PadSummary inherits HorizontalLayout {
+    in property <string> none;
+    spacing: 6px;
+    alignment: start;
+    if State.gp-changes > 0: Tag { kind: 2; text: State.gp-changes == 1 ? @tr("1 button changed") : @tr("{} buttons changed", State.gp-changes); }
+    if State.gp-swap: Tag { text: @tr("Sticks swapped"); }
+    if State.gp-inv-ly: Tag { text: @tr("Left stick turned over"); }
+    if State.gp-inv-ry: Tag { text: @tr("Right stick turned over"); }
+    if State.gp-dz > 0: Tag { text: @tr("Dead zone {}", ["0%", "5%", "10%", "15%", "20%", "25%"][State.gp-dz]); }
+    if State.gp-changes == 0 && !State.gp-swap && !State.gp-inv-ly && !State.gp-inv-ry && State.gp-dz == 0: Tag { text: root.none; }
+}
+
+/// A profile's Gamepad tab: its own setup, or a way to start one.
+export component PadProfileTab inherits VerticalLayout {
+    spacing: 16px;
+    // No setup of its own yet: it uses Global's.
+    if !State.pe.pad: Card {
+        HorizontalLayout {
+            Rectangle {
+                horizontal-stretch: 11;
+                min-height: 330px;
+                background: @radial-gradient(circle, Theme.accent.with-alpha(0.07) 0%, transparent 70%);
+                art := PadArt {
+                    width: min(parent.width - 64px, 470px);
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    opacity: 0.5;
+                }
+                Tag { x: 16px; y: 16px; text: @tr("Uses Global now"); }
+            }
+            VerticalLayout {
+                horizontal-stretch: 10;
+                padding: 28px;
+                spacing: 10px;
+                alignment: center;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("{} uses Global's gamepad setup", Words.profile(State.pe.name)); color: #ffffff; font-size: 18px; font-weight: 700; wrap: word-wrap; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Give it a setup of its own: it turns on by itself while {} is in front, and changing Global later won't touch it.", Words.profile(State.pe.name)); color: Theme.text2; font-size: 13px; wrap: word-wrap; }
+                Rectangle { height: 6px; }
+                StartChoice {
+                    icon: Icons.plus;
+                    title: @tr("Start from scratch");
+                    desc: @tr("Every button does its own job. Change only what this game needs.");
+                    clicked => { Api.gp-make(State.pe.name, false); }
+                }
+                StartChoice {
+                    icon: Icons.copy;
+                    title: @tr("Copy Global's setup");
+                    desc: @tr("Starts the same as Global, then you change it here.");
+                    clicked => { Api.gp-make(State.pe.name, true); }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("What Global does now:"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                    gl := Text { transform-scale-x: Theme.flip; text: @tr("Open Global"); color: Theme.accent; font-size: 12px; font-weight: 650; vertical-alignment: center;
+                        TouchArea { mouse-cursor: pointer; clicked => { Api.gp-pick(""); } }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                PadSummary { none: @tr("Nothing changed"); }
+            }
+        }
+    }
+
+    // Its own setup: how it stands, then the controller and the sticks.
+    if State.pe.pad: Rectangle {
+        border-radius: 12px * Theme.round;
+        background: State.gp-setup-live ? @linear-gradient(90deg, Theme.ok.with-alpha(0.10) 0%, Theme.panel 55%) : Theme.panel;
+        border-width: 1px;
+        border-color: State.gp-setup-live ? Theme.ok.with-alpha(0.35) : Theme.line;
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 11px * Theme.round;
+                    background: (State.gp-setup-live ? Theme.ok : Theme.accent).with-alpha(0.16);
+                    Icon { d: Icons.gamepad; size: 20px; color: State.gp-setup-live ? Theme.ok : Theme.accent; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.gp-setup-live ? @tr("● On now: {} is in front", Words.profile(State.pe.name)) : @tr("Its own gamepad setup"); color: State.gp-setup-live ? Theme.ok : #ffffff; font-size: 14px; font-weight: 700; overflow: elide; }
+                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.gp-setup-live ? @tr("The controller works like this until you leave it.") : @tr("Turns on by itself while {} is in front. Changing Global doesn't touch it.", Words.profile(State.pe.name)); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                Rectangle { height: 3px; }
+                PadSummary { none: @tr("No changes yet: every button does its own job"); }
+            }
+            VerticalLayout { alignment: center; Btn { small: true; icon: Icons.copy; text: @tr("Copy Global's setup"); clicked => { Api.gp-copy-global(); } } }
+            VerticalLayout { alignment: center; Btn { small: true; kind: 2; icon: Icons.trash; text: @tr("Remove (use Global)"); clicked => { Api.gp-drop(); } } }
+        }
+    }
+    if State.pe.pad: HorizontalLayout {
+        spacing: 18px;
+        alignment: stretch;
+        VerticalLayout { horizontal-stretch: 1; alignment: start; PadLayoutCard { in-profile: true; } }
+        VerticalLayout {
+            width: 330px;
+            spacing: 14px;
+            alignment: start;
+            PadSticks { narrow: true; }
+            // The controller's own settings are the same for every profile.
+            Card {
+                VerticalLayout {
+                    padding: 16px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("The controller"); color: #ffffff; font-weight: 700; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("The same for every profile."); color: Theme.muted; font-size: 12px; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.gp-virtual ? @tr("● Virtual controller on") : @tr("● Virtual controller off"); color: State.gp-virtual ? Theme.ok : Theme.warn; font-size: 13px; font-weight: 650; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.gp-virtual ? @tr("Games get this layout.") : @tr("Games only get this layout through it."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                        }
+                        if State.gp-bus != 0: VerticalLayout { alignment: center; Toggle { on: State.gp-virtual; toggled(v) => { Api.gp-set("virtual", v ? 1 : 0); } } }
+                        if State.gp-bus == 0: VerticalLayout { alignment: center; Btn { small: true; kind: 1; enabled: State.gp-busy == ""; text: State.gp-busy == "vigem" ? @tr("Installing…") : @tr("Set up"); clicked => { Api.gp-get("vigem"); } } }
+                    }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Hiding, the light bar and Global are on the Gamepad page."); color: Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Btn { small: true; icon: Icons.gamepad; text: @tr("Open"); clicked => { Api.gp-pick(""); } } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A setup to pick: Global, or a profile with its own.
+component SetupCard inherits Rectangle {
+    in property <GpSetup> s;
+    property <bool> on: State.gp-setup == s.name;
+    height: 62px;
+    border-radius: 12px * Theme.round;
+    background: on ? Theme.accent.with-alpha(0.12) : ta.has-hover ? Theme.panel2 : Theme.panel;
+    border-width: 1px;
+    border-color: on ? Theme.accent : ta.has-hover ? Theme.line2 : Theme.line;
+    animate background, border-color { duration: 120ms; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Api.gp-pick(root.s.name); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        if s.name == "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 10px * Theme.round;
+                background: Theme.accent.with-alpha(0.16);
+                Icon { d: Icons.gamepad; size: 19px; color: Theme.accent; }
+            }
+        }
+        if s.name != "": VerticalLayout {
+            alignment: center;
+            AppIcon { size: 36px; icon: s.row.icon; has-icon: s.row.has-icon; letter: s.row.letter; glyph: s.row.glyph; tint: s.row.color; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.name == "" ? @tr("Global") : Words.profile(s.name); color: #ffffff; font-size: 13px; font-weight: 700; overflow: elide; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: s.live ? @tr("● On now") : s.name == "" ? @tr("For everything without its own") : @tr("Its own setup"); color: s.live ? Theme.ok : Theme.muted; font-size: 11px; overflow: elide; }
+        }
+    }
+}
+
+/// Gives one of your profiles a gamepad setup of its own.
+export component GpAddDialog inherits Dialog {
+    title: @tr("A gamepad setup for a game or app");
+    panel-width: 600px;
+    close => { Api.gp-add-open(false); }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 4px;
+        spacing: 12px;
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Pick a profile. Its setup starts from scratch and is all its own: changing Global doesn't touch it."); color: Theme.text2; font-size: 12px; wrap: word-wrap; }
+        if State.gp-free.length == 0: Text { transform-scale-x: Theme.flip; text: @tr("Every profile has a setup already."); color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
+        ScrollView {
+            height: min(380px, State.gp-free.length * 54px);
+            content-width: self.visible-width;
+            content-height: fl.preferred-height;
+            fl := VerticalLayout {
+                width: parent.visible-width;
+                alignment: start;
+                spacing: 4px;
+                for p in State.gp-free: Rectangle {
+                    height: 50px;
+                    border-radius: 10px * Theme.round;
+                    background: pa.has-hover ? Theme.panel2 : transparent;
+                    pa := TouchArea { mouse-cursor: pointer; clicked => { Api.gp-make(p.name, false); } }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; AppIcon { size: 34px; icon: p.icon; has-icon: p.has-icon; letter: p.letter; glyph: p.glyph; tint: p.color; } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: Words.profile(p.name); color: #ffffff; font-size: 13px; font-weight: 650; overflow: elide; }
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: p.sub; color: Theme.muted; font-size: 11px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Btn { small: true; text: @tr("Copy Global"); clicked => { Api.gp-make(p.name, true); } } }
+                        VerticalLayout { alignment: center; Btn { small: true; kind: 1; text: @tr("From scratch"); clicked => { Api.gp-make(p.name, false); } } }
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; horizontal-stretch: 1; vertical-alignment: center; text: @tr("A game or app with no profile yet? Make one, then come back here."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            VerticalLayout { alignment: center; Btn { small: true; icon: Icons.plus; text: @tr("New profile"); clicked => { Api.new-profile(); } } }
         }
     }
 }
@@ -1066,118 +1454,99 @@ export component GamepadPage inherits Page {
     }
     Rectangle { height: 4px; }
 
-    // The controller and every button's job around it.
-    Card {
+    Rectangle { height: 6px; }
+    HorizontalLayout {
+        spacing: 18px;
+        // The setups: Global, and the profiles with their own.
         VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            HorizontalLayout {
-                spacing: 10px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 2px;
-                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("BUTTON LAYOUT"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Click a button, then press the controller button that should do its job."); color: Theme.text2; font-size: 12px; wrap: word-wrap; }
-                }
-                if State.gp-changes > 0: VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.repeat; text: @tr("Reset all"); clicked => { Api.gp-reset(); } } }
-            }
-            board := Rectangle {
-                min-height: State.gp-listen >= 0 ? max(pb.height, 390px) : pb.height;
-                pb := PadBoard { width: parent.width; }
-                // Waiting for a button: the rest dims, the question in the middle.
-                if State.gp-listen >= 0: Rectangle {
-                    background: #00000099;
-                    border-radius: 12px * Theme.round;
-                    TouchArea { clicked => { Api.gp-listen(-1); } }
-                    lc := ListenCard { height: lc.preferred-height; y: (parent.height - self.height) / 2; }
-                }
-            }
-            if !State.gp-virtual: HorizontalLayout {
-                spacing: 8px;
-                Icon { d: Icons.info; size: 15px; color: Theme.warn; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Games get this layout through the virtual controller: turn it on above."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-            // Steam reads the real controller on its own and sends games its layout.
-            if State.gp-virtual && !(State.gp-hidhide == 2 && State.gp-hide): HorizontalLayout {
-                spacing: 8px;
-                Icon { d: Icons.info; size: 15px; color: Theme.warn; }
-                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Steam games may still use Steam's layout, because Steam reads the real controller itself. Hide the real controller above, or turn off Steam Input for the game (in Steam: the game's Properties › Controller)."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-            Rectangle { height: 1px; background: Theme.line; }
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    transform-scale-x: Theme.flip;
-                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    text: @tr("To make a button press keys or run a macro, add it to a profile like any key. With the virtual controller on, games don't get the buttons a profile uses.");
-                    color: Theme.muted;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
-                VerticalLayout { alignment: center; Btn { small: true; icon: Icons.profiles; text: @tr("Profiles"); clicked => { Api.go("profiles", ""); } } }
-            }
-        }
-    }
-
-    // The sticks.
-    Rectangle { height: 4px; }
-    Card {
-        VerticalLayout {
-            PadOption {
-                title: @tr("Swap the sticks");
-                desc: @tr("The left stick moves like the right one, and the other way round.");
-                Toggle { on: State.gp-swap; toggled(v) => { Api.gp-set("swap", v ? 1 : 0); } }
-            }
-            PadOption {
-                title: @tr("Turn over the left stick");
-                desc: @tr("Up becomes down.");
-                Toggle { on: State.gp-inv-ly; toggled(v) => { Api.gp-set("invert-ly", v ? 1 : 0); } }
-            }
-            PadOption {
-                title: @tr("Turn over the right stick");
-                desc: @tr("Up becomes down: for games that look the other way.");
-                Toggle { on: State.gp-inv-ry; toggled(v) => { Api.gp-set("invert-ry", v ? 1 : 0); } }
-            }
-            PadOption {
-                last: true;
-                title: @tr("Dead zone");
-                desc: @tr("How far a stick moves before games notice. More stops a worn stick from drifting.");
-                Seg {
-                    items: [{ text: "0%", icon: "" }, { text: "5%", icon: "" }, { text: "10%", icon: "" }, { text: "15%", icon: "" }, { text: "20%", icon: "" }, { text: "25%", icon: "" }];
-                    current: State.gp-dz;
-                    picked(i) => { Api.gp-set("deadzone", i); }
-                }
-            }
-        }
-    }
-
-    // The light bar (DualShock 4 and DualSense).
-    if State.gp-ps: Rectangle { height: 4px; }
-    if State.gp-ps: Card {
-        VerticalLayout {
-            PadOption {
-                title: @tr("Light bar colour");
-                desc: State.gp-light < 0 ? @tr("The controller's own colour. Pick one to set it.") : @tr("Set by InputForge whenever the controller connects.");
+            width: 236px;
+            spacing: 8px;
+            alignment: start;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("SETUPS"); color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Global is for every app and game without a setup of its own. A profile's own setup turns on by itself while its app is in front."); color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+            Rectangle { height: 2px; }
+            for s in State.gp-setups: SetupCard { s: s; }
+            Rectangle {
+                height: 48px;
+                border-radius: 12px * Theme.round;
+                border-width: 1px;
+                border-color: aa.has-hover ? Theme.accent : Theme.line2;
+                background: aa.has-hover ? Theme.accent.with-alpha(0.08) : transparent;
+                aa := TouchArea { mouse-cursor: pointer; clicked => { Api.gp-add-open(true); } }
                 HorizontalLayout {
-                    spacing: 4px;
-                    Swatch { own: true; on: State.gp-light < 0; clicked => { Api.gp-set("light", -1); } }
-                    for c[i] in [#000000, #0050ff, #00d2ff, #00ff46, #ffc800, #ff5a00, #ff0019, #ff0096, #8c28ff, #ffffff]: Swatch {
-                        tint: c;
-                        on: State.gp-light == i;
-                        clicked => { Api.gp-set("light", i); }
-                    }
+                    alignment: center;
+                    spacing: 6px;
+                    VerticalLayout { alignment: center; Icon { d: Icons.plus; size: 15px; color: Theme.accent; } }
+                    Text { transform-scale-x: Theme.flip; text: @tr("A game or app"); color: Theme.accent; font-size: 13px; font-weight: 650; vertical-alignment: center; }
                 }
             }
-            PadOption {
-                last: true;
-                title: @tr("Light bar brightness");
-                desc: State.gp-light < 0 ? @tr("Pick a colour first.") : @tr("Less light saves the battery.");
-                Seg {
-                    items: [{ text: "10%", icon: "" }, { text: "25%", icon: "" }, { text: "50%", icon: "" }, { text: "75%", icon: "" }, { text: "100%", icon: "" }];
-                    current: State.gp-light-level;
-                    picked(i) => { Api.gp-set("light-level", i); }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 14px;
+            // The setup shown.
+            Rectangle {
+                border-radius: 12px * Theme.round;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: State.gp-setup == "" ? @tr("Editing: Global") : @tr("Editing: {}", Words.profile(State.gp-setup)); color: #ffffff; font-size: 14px; font-weight: 700; overflow: elide; }
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; wrap: word-wrap; font-size: 12px;
+                            color: State.gp-setup-live ? Theme.ok : Theme.muted;
+                            text: State.gp-setup == "" ? (State.gp-setup-live ? @tr("On now. For every app and game that has no gamepad setup of its own.") : @tr("For every app and game that has no gamepad setup of its own."))
+                                : State.gp-setup-live ? @tr("On now: its app is in front. Its own setup: changing Global doesn't touch it.") : @tr("Turns on while its app is in front. Its own setup: changing Global doesn't touch it.");
+                        }
+                    }
+                    if State.gp-setup != "": VerticalLayout { alignment: center; Btn { small: true; icon: Icons.profiles; text: @tr("Open the profile"); clicked => { Api.go("profile", State.gp-setup); } } }
+                    if State.gp-setup != "": VerticalLayout { alignment: center; Btn { small: true; icon: Icons.copy; text: @tr("Copy Global's setup"); clicked => { Api.gp-copy-global(); } } }
+                    if State.gp-setup != "": VerticalLayout { alignment: center; Btn { small: true; kind: 2; icon: Icons.trash; text: @tr("Remove (use Global)"); clicked => { Api.gp-drop(); } } }
+                }
+            }
+
+            // The controller and every button's job around it.
+            PadLayoutCard { }
+
+            // The sticks.
+            Rectangle { height: 4px; }
+            PadSticks { }
+
+            // The light bar (DualShock 4 and DualSense).
+            if State.gp-ps: Rectangle { height: 4px; }
+            if State.gp-ps: Card {
+                VerticalLayout {
+                    PadOption {
+                        title: @tr("Light bar colour");
+                        desc: State.gp-light < 0 ? @tr("The controller's own colour. Pick one to set it.") : @tr("Set by InputForge whenever the controller connects.");
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Swatch { own: true; on: State.gp-light < 0; clicked => { Api.gp-set("light", -1); } }
+                            for c[i] in [#000000, #0050ff, #00d2ff, #00ff46, #ffc800, #ff5a00, #ff0019, #ff0096, #8c28ff, #ffffff]: Swatch {
+                                tint: c;
+                                on: State.gp-light == i;
+                                clicked => { Api.gp-set("light", i); }
+                            }
+                        }
+                    }
+                    PadOption {
+                        last: true;
+                        title: @tr("Light bar brightness");
+                        desc: State.gp-light < 0 ? @tr("Pick a colour first.") : @tr("Less light saves the battery.");
+                        Seg {
+                            items: [{ text: "10%", icon: "" }, { text: "25%", icon: "" }, { text: "50%", icon: "" }, { text: "75%", icon: "" }, { text: "100%", icon: "" }];
+                            current: State.gp-light-level;
+                            picked(i) => { Api.gp-set("light-level", i); }
+                        }
+                    }
                 }
             }
         }

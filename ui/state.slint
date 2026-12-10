@@ -3,7 +3,11 @@ import { Chip } from "widgets.slint";
 export struct ProfileRow {
     name: string, sub: string, letter: string, glyph: string, color: color,
     icon: image, has-icon: bool, active: bool, pinned: bool, builtin: bool, bindings: int,
+    /// It has a gamepad setup of its own.
+    pad: bool,
 }
+/// A gamepad setup card: Global (name "") or a profile's own; live: on now.
+export struct GpSetup { name: string, live: bool, row: ProfileRow }
 /// kind: 0 key, 1 macro, 2 command, 3 tool
 // idx: its place in the profile (the list may be filtered by a search).
 /// held: which of `keys` are down now (bit per key); done: all of them (it would run); focus: scroll to it.
@@ -107,6 +111,10 @@ export global State {
     in property <string> upd-size;
     in property <string> upd-error;
     in property <bool> upd-auto: true;
+    // What a backup takes (the clipboard history's pictures can be large).
+    in-out property <bool> backup-profiles: true;
+    in-out property <bool> backup-library: true;
+    in-out property <bool> backup-clips;
     // 0 English, 1 Arabic.
     in property <int> set-language;
     in property <int> mic: -1;
@@ -156,6 +164,8 @@ export global State {
 
     // profile editor
     in property <bool> pe-exists;
+    /// The profile page's tab: 0 keys and mouse, 1 gamepad.
+    in property <int> pe-tab;
     in property <bool> pe-dirty;
     in property <ProfileRow> pe;
     in property <bool> pe-system;
@@ -285,7 +295,14 @@ export global State {
     in property <[string]> gp-names: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "Guide", "LS", "RS", "Up", "Down", "Left", "Right"];
     in property <[string]> gp-labels: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
     in property <[string]> gp-full: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
-    in property <[string]> gp-sources: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
+    /// What games get from each controller button ("" nothing).
+    in property <[string]> gp-targets: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "Xbox", "LS", "RS", "Up", "Down", "Left", "Right"];
+    /// The setups (Global first), the one shown ("" Global) and if it's on now;
+    /// the profiles that could get one, while picking.
+    in property <[GpSetup]> gp-setups;
+    in property <string> gp-setup;
+    in property <bool> gp-setup-live;
+    in property <[ProfileRow]> gp-free;
     in property <[bool]> gp-moved: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
     in property <int> gp-changes;
     in property <bool> gp-swap;
@@ -604,6 +621,12 @@ export global Api {
     callback gp-listen(int);
     callback gp-assign(int, string);
     callback gp-reset();
+    callback gp-pick(string);
+    callback gp-make(string, bool);
+    callback gp-copy-global();
+    callback gp-drop();
+    callback gp-add-open(bool);
+    callback pe-tab(int);
     callback gp-get(string);
     callback clip-skip(string);
     callback pk-copy(int);
