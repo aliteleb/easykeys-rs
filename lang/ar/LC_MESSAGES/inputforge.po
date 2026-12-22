@@ -18,11 +18,17 @@ msgstr "‏زر واحد مُعلَّم"
 msgid "A badge on screen while InputForge is paused."
 msgstr "‏شارة على الشاشة أثناء إيقاف InputForge مؤقتًا."
 
+msgid "A bit clearer than MP3 at the same size. Opens on phones and computers."
+msgstr "‏أوضح قليلًا من MP3 بالحجم نفسه. يعمل على الهواتف وأجهزة الكمبيوتر."
+
 msgid "A button named \"{}\" already exists."
 msgstr "‏يوجد زر باسم \"{}\" بالفعل."
 
 msgid "A button pressed while holding"
 msgstr "‏زر يُضغط أثناء الإمساك"
+
+msgid "A file for each"
+msgstr "‏ملف لكل صوت"
 
 msgid "A key can't be bound to itself."
 msgstr "‏لا يمكن ربط مفتاح بنفسه."
@@ -39,8 +45,20 @@ msgstr "‏تنبيه قصير عند كتم الميكروفون أو إلغا�
 msgid "A small badge on screen that shows when the microphone is muted, with a glow while you talk."
 msgstr "‏شارة صغيرة على الشاشة تظهر عند كتم الميكروفون، مع توهج أثناء حديثك."
 
+msgid "A smaller picture is a lighter file. It's never made larger than the screen."
+msgstr "‏الصورة الأصغر تعني ملفًا أخف. ولا تُكبَّر أبدًا عن مقاس الشاشة."
+
 msgid "A thin glow around the screen edges that follows your voice."
 msgstr "‏توهج خفيف حول حواف الشاشة يتبع صوتك."
+
+msgid "A video with the sound in it, and a sound file beside it for speech to text."
+msgstr "‏فيديو بداخله الصوت، وبجانبه ملف صوت للتفريغ النصي."
+
+msgid "A video without sound, and a sound file beside it."
+msgstr "‏فيديو بلا صوت، وبجانبه ملف صوت."
+
+msgid "About {} MB an hour."
+msgstr "‏نحو {} ميجابايت في الساعة."
 
 msgid "About"
 msgstr "‏حول"
@@ -63,6 +81,9 @@ msgstr "‏إضافة اختصار"
 msgid "Add step"
 msgstr "‏إضافة خطوة"
 
+msgid "Add them"
+msgstr "‏إضافتهما"
+
 msgid "Add {} profiles, {} macros and {} mouse buttons from this file? Ones with the same name are replaced. A copy of your current data is kept (data.db.before-import)."
 msgstr "‏إضافة {} ملف تعريف و{} ماكرو و{} زر ماوس من هذا الملف؟ العناصر التي تحمل الاسم نفسه ستُستبدل. ستُحفظ نسخة من بياناتك الحالية (data.db.before-import)."
 
@@ -72,8 +93,20 @@ msgstr "‏إضافته إلى قائمة ابدأ"
 msgid "Advanced"
 msgstr "‏متقدم"
 
+msgid "After 3 months"
+msgstr "‏بعد 3 أشهر"
+
+msgid "After a month"
+msgstr "‏بعد شهر"
+
+msgid "After a week"
+msgstr "‏بعد أسبوع"
+
 msgid "All files (*.*)"
 msgstr "‏كل الملفات (*.*)"
+
+msgid "All of them"
+msgstr "‏كلها"
 
 msgid "Already learned"
 msgstr "‏مُعلَّم من قبل"
@@ -86,6 +119,9 @@ msgstr "‏معطّلة دائمًا في هذا الماوس: الزر ينفّ
 
 msgid "Always on, under every profile"
 msgstr "‏يعمل دائمًا، تحت كل ملفات التعريف"
+
+msgid "Another program is using the clipboard. Try again."
+msgstr "‏برنامج آخر يستخدم الحافظة الآن. حاول مرة أخرى."
 
 msgid "App profiles"
 msgstr "‏ملفات تعريف التطبيقات"
@@ -105,6 +141,9 @@ msgstr "‏هل أنت متأكد؟"
 msgid "arguments"
 msgstr "‏الوسائط"
 
+msgid "As the screen"
+msgstr "‏مثل الشاشة"
+
 msgid "Audio"
 msgstr "‏الصوت"
 
@@ -120,6 +159,15 @@ msgstr "‏نسخ احتياطي ومشاركة"
 msgid "bad address {}"
 msgstr "‏عنوان غير صالح {}"
 
+msgid "Balanced"
+msgstr "‏متوازن"
+
+msgid "Best"
+msgstr "‏الأفضل"
+
+msgid "Between the handles: {}"
+msgstr "‏بين المقبضين: {}"
+
 msgid "Binding added"
 msgstr "‏أُضيف الاختصار"
 
@@ -134,6 +182,9 @@ msgstr "‏الاختصارات"
 
 msgid "Bindings"
 msgstr "‏الاختصارات"
+
+msgid "Both"
+msgstr "‏الاثنان"
 
 msgid "Bottom Center"
 msgstr "‏أسفل الوسط"
@@ -207,6 +258,9 @@ msgstr "‏حسب التطبيق"
 msgid "By window title"
 msgstr "‏حسب عنوان النافذة"
 
+msgid "Can't play it: {}"
+msgstr "‏تعذّر تشغيله: {}"
+
 msgid "Cancel"
 msgstr "‏إلغاء"
 
@@ -239,6 +293,18 @@ msgstr "‏اختر تطبيقًا أولًا."
 
 msgid "choose what it does"
 msgstr "‏اختر ما ينفّذه"
+
+msgid "Clean up"
+msgstr "‏تنظيف"
+
+msgid "Clear now"
+msgstr "‏المسح الآن"
+
+msgid "Clear old ones by itself"
+msgstr "‏مسح القديم تلقائيًا"
+
+msgid "Clearness"
+msgstr "‏الوضوح"
 
 msgid "Click again"
 msgstr "‏انقر مرة أخرى"
@@ -282,6 +348,12 @@ msgstr "‏أمر خاص بـ {}"
 msgid "Commands"
 msgstr "‏الأوامر"
 
+msgid "Computer and mic"
+msgstr "‏الكمبيوتر والميكروفون"
+
+msgid "Computer"
+msgstr "‏الكمبيوتر"
+
 msgid "Connecting"
 msgstr "‏الاتصال"
 
@@ -300,6 +372,12 @@ msgstr "‏تم نسخ سطر واحد"
 msgid "Copied {} lines"
 msgstr "‏تم نسخ {} أسطر"
 
+msgid "Copied: paste it anywhere."
+msgstr "‏تم النسخ: الصقه في أي مكان."
+
+msgid "Copy it right away"
+msgstr "‏النسخ تلقائيًا"
+
 msgid "Copying InputForge"
 msgstr "‏جارٍ نسخ InputForge"
 
@@ -312,14 +390,32 @@ msgstr "‏تعذّر البحث عن تحديثات: {}"
 msgid "Couldn't copy InputForge into place: {}"
 msgstr "‏تعذّر نسخ InputForge إلى مكانه: {}"
 
+msgid "Couldn't delete it: {}"
+msgstr "‏تعذّر حذفه: {}"
+
 msgid "Couldn't reach GitHub: {}"
 msgstr "‏تعذّر الوصول إلى GitHub: {}"
 
 msgid "Couldn't remove InputForge"
 msgstr "‏تعذّرت إزالة InputForge"
 
+msgid "Couldn't rename it: {}"
+msgstr "‏تعذّر تغيير اسمه: {}"
+
+msgid "Couldn't save the part: {}"
+msgstr "‏تعذّر حفظ الجزء: {}"
+
+msgid "Couldn't save the recording"
+msgstr "‏تعذّر حفظ التسجيل"
+
+msgid "Couldn't take the sound out: {}"
+msgstr "‏تعذّر استخراج الصوت: {}"
+
 msgid "Create"
 msgstr "‏إنشاء"
+
+msgid "Ctrl + Alt + R starts and stops a recording, and Ctrl + Alt + S saves the last minutes. You can change them any time."
+msgstr "‏‎Ctrl + Alt + R‎ يبدأ التسجيل ويوقفه، و ‎Ctrl + Alt + S‎ يحفظ آخر الدقائق. يمكنك تغييرهما في أي وقت."
 
 msgid "Cycle"
 msgstr "‏دوران"
@@ -393,11 +489,53 @@ msgstr "‏DPI والإضاءة والأزرار الإضافية في أجهز�
 msgid "Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them."
 msgstr "‏اسحب شارتي الميكروفون والإيقاف المؤقت إلى أي مكان على الشاشة. عند الإيقاف تمر النقرات عبرهما."
 
+msgid "Drag the two ends to keep only a part."
+msgstr "‏اسحب الطرفين لتحتفظ بجزء فقط."
+
+msgid "Drawing the sound…"
+msgstr "‏جارٍ رسم الصوت…"
+
 msgid "e.g. Copy and paste"
 msgstr "‏مثلًا: نسخ ولصق"
 
 msgid "Each app can have its own keys. The last matching profile wins."
 msgstr "‏لكل تطبيق مفاتيحه الخاصة. يُطبَّق آخر ملف تعريف مطابق."
+
+msgid "Enough for lessons, meetings and work."
+msgstr "‏تكفي للدروس والاجتماعات والعمل."
+
+msgid "Everything is saved here"
+msgstr "‏كل شيء يُحفظ هنا"
+
+msgid "Everything you hear from the computer, without your voice."
+msgstr "‏كل ما تسمعه من الكمبيوتر، دون صوتك."
+
+msgid "File type"
+msgstr "‏نوع الملف"
+
+msgid "For speech to text"
+msgstr "‏للتفريغ النصي"
+
+msgid "For turning speech into text at its most accurate: about 115 MB an hour."
+msgstr "‏للتفريغ النصي بأعلى دقة: نحو 115 ميجابايت في الساعة."
+
+msgid "Good"
+msgstr "‏جيدة"
+
+msgid "How light"
+msgstr "‏خفة الملف"
+
+msgid "How many minutes"
+msgstr "‏عدد الدقائق"
+
+msgid "How much detail is kept when the picture moves."
+msgstr "‏مقدار التفاصيل التي تبقى عند حركة الصورة."
+
+msgid "In memory now: {}"
+msgstr "‏في الذاكرة الآن: {}"
+
+msgid "In the video"
+msgstr "‏داخل الفيديو"
 
 msgid "InputForge - [{}] (paused)"
 msgstr "‏InputForge - [{}] (متوقف مؤقتًا)"
@@ -579,20 +717,35 @@ msgstr "‏يُثبَّت في {}"
 msgid "It keeps its own job, and your binding runs too"
 msgstr "‏يحتفظ بوظيفته الأصلية، ويعمل اختصارك أيضًا"
 
+msgid "It shows in InputForge's own clipboard history, to paste again later."
+msgstr "‏يظهر في سجل الحافظة الخاص بـ InputForge، لتلصقه مرة أخرى لاحقًا."
+
 msgid "It's in the Start menu, and it waits in the tray next to the clock."
 msgstr "‏تجده في قائمة ابدأ، ويعمل في شريط المهام بجوار الساعة."
+
+msgid "Its own file"
+msgstr "‏ملف منفصل"
 
 msgid "Its own job is off: it only does what you bind"
 msgstr "‏وظيفته الأصلية متوقفة: ينفّذ فقط ما تربطه به"
 
+msgid "Its sound"
+msgstr "‏صوت الفيديو"
+
 msgid "Keep InputForge"
 msgstr "‏الإبقاء على InputForge"
+
+msgid "Keep it in the clipboard history"
+msgstr "‏إضافته إلى سجل الحافظة"
 
 msgid "keeps own job"
 msgstr "‏يحتفظ بوظيفته"
 
 msgid "Keeps repeating the steps for as long as you hold the key."
 msgstr "‏يكرر الخطوات طالما تضغط على المفتاح."
+
+msgid "Keeps the last minutes in memory all the time. When something is worth keeping, press the shortcut and they're saved. Until then nothing is written to the disk."
+msgstr "‏يحتفظ بآخر الدقائق في الذاكرة طوال الوقت. عندما يحدث ما يستحق الحفظ، اضغط الاختصار فتُحفظ. وقبل ذلك لا يُكتب شيء على القرص."
 
 msgid "Keeps the microphone muted or unmuted the way you set it, even if another app changes it."
 msgstr "‏يُبقي الميكروفون مكتومًا أو مفتوحًا كما ضبطته، حتى لو غيّره تطبيق آخر."
@@ -672,6 +825,9 @@ msgstr "‏تم حفظ الماكرو"
 msgid "Macros"
 msgstr "‏الماكرو"
 
+msgid "Made for turning speech into text: about 15 MB an hour, small enough for most sites."
+msgstr "‏مناسب للتفريغ النصي: نحو 15 ميجابايت في الساعة، وهو حجم تقبله معظم المواقع."
+
 msgid "Manage"
 msgstr "‏إدارة"
 
@@ -683,6 +839,9 @@ msgstr "‏الوسائط والمتصفح"
 
 msgid "Mic light on the motherboard"
 msgstr "‏إضاءة الميكروفون على اللوحة الأم"
+
+msgid "Mic"
+msgstr "‏الميكروفون"
 
 msgid "Microphone"
 msgstr "‏الميكروفون"
@@ -744,6 +903,9 @@ msgstr "‏نقل لأعلى"
 msgid "Move window to the other screen"
 msgstr "‏نقل النافذة إلى الشاشة الأخرى"
 
+msgid "Moved to the Recycle Bin"
+msgstr "‏نُقل إلى سلة المحذوفات"
+
 msgid "ms"
 msgstr "‏مللي ث"
 
@@ -764,6 +926,9 @@ msgstr "‏مكتوم"
 
 msgid "Mutes the system microphone."
 msgstr "‏يكتم ميكروفون النظام."
+
+msgid "My recordings"
+msgstr "‏تسجيلاتي"
 
 msgid "Name"
 msgstr "‏الاسم"
@@ -852,11 +1017,23 @@ msgstr "‏هذا الماكرو غير موجود."
 msgid "No such profile."
 msgstr "‏ملف التعريف هذا غير موجود."
 
+msgid "None of this kind."
+msgstr "‏لا يوجد شيء من هذا النوع."
+
+msgid "Nothing lost, and the biggest: about 700 MB an hour."
+msgstr "‏دون أي فقد في الصوت، وهو الأكبر حجمًا: نحو 700 ميجابايت في الساعة."
+
+msgid "Nothing lost, in about half the size of WAV."
+msgstr "‏دون أي فقد في الصوت، بنحو نصف حجم WAV."
+
 msgid "Nothing matches"
 msgstr "‏لا توجد نتائج"
 
 msgid "Nothing recorded"
 msgstr "‏لم يُسجَّل شيء"
+
+msgid "Nothing to save"
+msgstr "‏لا يوجد ما يُحفظ"
 
 msgid "NUMBERS"
 msgstr "‏الأرقام"
@@ -866,6 +1043,15 @@ msgstr "‏لوحة الأرقام"
 
 msgid "Off"
 msgstr "‏إيقاف"
+
+msgid "Off: nothing is cleared unless you do it."
+msgstr "‏متوقف: لا يُمسح شيء إلا إذا مسحته أنت."
+
+msgid "Older than a month: {}"
+msgstr "‏الأقدم من شهر: {}"
+
+msgid "Older than a week: {}"
+msgstr "‏الأقدم من أسبوع: {}"
 
 msgid "On"
 msgstr "‏يعمل"
@@ -878,6 +1064,15 @@ msgstr "‏عند الإفلات"
 
 msgid "Once"
 msgstr "‏مرة واحدة"
+
+msgid "One click on it saves the last minutes."
+msgstr "‏نقرة واحدة عليها تحفظ آخر الدقائق."
+
+msgid "One click on it starts recording, and another stops and saves."
+msgstr "‏نقرة واحدة عليها تبدأ التسجيل، ونقرة أخرى توقفه وتحفظه."
+
+msgid "One MP4 file with the sound in it."
+msgstr "‏ملف MP4 واحد والصوت بداخله."
 
 msgid "One press starts repeating the steps, the next press stops them."
 msgstr "‏ضغطة تبدأ تكرار الخطوات، والضغطة التالية توقفها."
@@ -894,8 +1089,17 @@ msgstr "‏فقط في"
 msgid "Only in an app…"
 msgstr "‏فقط في تطبيق…"
 
+msgid "Only the microphone Windows is set to, for voice notes."
+msgstr "‏الميكروفون المحدد في ويندوز فقط، للملاحظات الصوتية."
+
+msgid "Only the sound is being recorded."
+msgstr "‏يُسجَّل الصوت فقط."
+
 msgid "Only the “On press” steps are kept for this type."
 msgstr "‏مع هذا النوع تُحفظ خطوات «عند الضغط» فقط."
+
+msgid "Open the folder"
+msgstr "‏فتح المجلد"
 
 msgid "Open"
 msgstr "‏فتح"
@@ -978,6 +1182,9 @@ msgstr "‏فتح Xbox Game Bar"
 msgid "Open {}"
 msgstr "‏فتح {}"
 
+msgid "Opens everywhere. The usual choice."
+msgstr "‏يعمل في كل مكان. الاختيار المعتاد."
+
 msgid "Outlines the app in front when it has its own profile."
 msgstr "‏يحيط التطبيق الظاهر بإطار عندما يكون له ملف تعريف خاص."
 
@@ -1022,6 +1229,9 @@ msgstr "‏مقفل"
 
 msgid "Locked to {}"
 msgstr "‏مقفل على {}"
+
+msgid "Pictures a second"
+msgstr "‏اللقطات في الثانية"
 
 msgid "Play or pause"
 msgstr "‏تشغيل أو إيقاف مؤقت"
@@ -1083,6 +1293,9 @@ msgstr "‏مسار البرنامج"
 msgid "Programs (*.exe)"
 msgstr "‏البرامج (*.exe)"
 
+msgid "Quality"
+msgstr "‏الجودة"
+
 msgid "Raise the volume"
 msgstr "‏رفع مستوى الصوت"
 
@@ -1098,8 +1311,20 @@ msgstr "‏تأخير عشوائي أو محدد"
 msgid "Reading failed: {}"
 msgstr "‏فشلت القراءة: {}"
 
+msgid "Ready-made shortcuts"
+msgstr "‏اختصارات جاهزة"
+
 msgid "Recommended"
 msgstr "‏موصى به"
+
+msgid "Record the screen"
+msgstr "‏تسجيل الشاشة"
+
+msgid "Record the sound"
+msgstr "‏تسجيل الصوت"
+
+msgid "Record the sound, or the screen with it; press again to stop"
+msgstr "‏تسجيل الصوت، أو الشاشة معه، واضغط مرة أخرى للإيقاف"
 
 msgid "Record"
 msgstr "‏تسجيل"
@@ -1109,6 +1334,33 @@ msgstr "‏التسجيل من جديد"
 
 msgid "Record the last moments (Game Bar)"
 msgstr "‏تسجيل اللحظات الأخيرة (Game Bar)"
+
+msgid "Recorder"
+msgstr "‏المسجل"
+
+msgid "Recording now"
+msgstr "‏يسجّل الآن"
+
+msgid "Recording saved, {}"
+msgstr "‏حُفظ التسجيل، {}"
+
+msgid "Recording the screen"
+msgstr "‏بدأ تسجيل الشاشة"
+
+msgid "Recording"
+msgstr "‏بدأ التسجيل"
+
+msgid "Recording, without a microphone"
+msgstr "‏يسجّل دون ميكروفون"
+
+msgid "Recordings ({})"
+msgstr "‏التسجيلات ({})"
+
+msgid "Recordings moved to the Recycle Bin: {}"
+msgstr "‏تسجيلات نُقلت إلى سلة المحذوفات: {}"
+
+msgid "Recordings"
+msgstr "‏التسجيلات"
 
 msgid "Refresh"
 msgstr "‏تحديث"
@@ -1182,6 +1434,21 @@ msgstr "‏ينفّذ الخطوات عددًا محددًا من المرات �
 msgid "Runs the steps once every time you press the key."
 msgstr "‏ينفّذ الخطوات مرة واحدة في كل ضغطة على المفتاح."
 
+msgid "Save now"
+msgstr "‏حفظ الآن"
+
+msgid "Save the last minutes kept in memory"
+msgstr "‏حفظ آخر الدقائق المحفوظة في الذاكرة"
+
+msgid "Save the last minutes"
+msgstr "‏حفظ آخر الدقائق"
+
+msgid "Save this part"
+msgstr "‏حفظ هذا الجزء"
+
+msgid "Save what just happened"
+msgstr "‏احفظ ما حدث للتو"
+
 msgid "Save"
 msgstr "‏حفظ"
 
@@ -1190,6 +1457,9 @@ msgstr "‏حفظ الزر"
 
 msgid "Save your profiles, macros and mouse buttons to a file, or add them from one."
 msgstr "‏احفظ ملفات التعريف والماكرو وأزرار الماوس في ملف، أو أضفها من ملف."
+
+msgid "Saved the last {}"
+msgstr "‏حُفظت آخر {}"
 
 msgid "Saved {} profiles and {} macros"
 msgstr "‏حُفظ {} ملف تعريف و{} ماكرو"
@@ -1200,8 +1470,17 @@ msgstr "‏فشل الحفظ: {}"
 msgid "Saving the update failed: {}"
 msgstr "‏فشل حفظ التحديث: {}"
 
+msgid "Saving…"
+msgstr "‏جارٍ الحفظ…"
+
+msgid "Screen and sound"
+msgstr "‏الشاشة والصوت"
+
 msgid "Screen border while talking"
 msgstr "‏إطار الشاشة أثناء الحديث"
+
+msgid "Screen"
+msgstr "‏الشاشة"
 
 msgid "Search"
 msgstr "‏بحث"
@@ -1245,14 +1524,26 @@ msgstr "‏الإعدادات"
 msgid "Setup couldn't finish"
 msgstr "‏تعذّر إكمال الإعداد"
 
+msgid "Sharp"
+msgstr "‏حاد"
+
 msgid "shortcut"
 msgstr "‏اختصار"
+
+msgid "Shortcuts added. They work in every app."
+msgstr "‏أُضيف الاختصاران. يعملان في كل البرامج."
 
 msgid "Shortcuts"
 msgstr "‏الاختصارات"
 
 msgid "Show commands"
 msgstr "‏إظهار الأوامر"
+
+msgid "Show more"
+msgstr "‏عرض المزيد"
+
+msgid "Show the mouse pointer"
+msgstr "‏إظهار مؤشر الماوس"
 
 msgid "Show this window"
 msgstr "‏إظهار هذه النافذة"
@@ -1272,6 +1563,15 @@ msgstr "‏الانتقال إلى المقطع التالي"
 msgid "skips the rest elsewhere"
 msgstr "‏يتخطى الباقي في غيره"
 
+msgid "Small file"
+msgstr "‏ملف صغير"
+
+msgid "Small"
+msgstr "‏حجم أصغر"
+
+msgid "Smooth enough for almost everything."
+msgstr "‏سلسة بما يكفي لكل شيء تقريبًا."
+
 msgid "Snap window to the left half"
 msgstr "‏محاذاة النافذة إلى النصف الأيسر"
 
@@ -1281,11 +1581,20 @@ msgstr "‏محاذاة النافذة إلى النصف الأيمن"
 msgid "Snip part of the screen"
 msgstr "‏قص جزء من الشاشة"
 
+msgid "Sound and screen recorder"
+msgstr "‏مسجل الصوت والشاشة"
+
+msgid "Sound"
+msgstr "‏الصوت"
+
 msgid "Sounds (*.wav)"
 msgstr "‏الأصوات (*.wav)"
 
 msgid "Standard delays"
 msgstr "‏تأخيرات قياسية"
+
+msgid "Start recording"
+msgstr "‏بدء التسجيل"
 
 msgid "Start"
 msgstr "‏ابدأ"
@@ -1308,6 +1617,9 @@ msgstr "‏الخطوات"
 msgid "STEPS (REPEATED)"
 msgstr "‏الخطوات (مكررة)"
 
+msgid "Stop and save"
+msgstr "‏إيقاف وحفظ"
+
 msgid "Stop"
 msgstr "‏إيقاف"
 
@@ -1322,6 +1634,9 @@ msgstr "‏التبديل بين التطبيقات (اضغط باستمرار �
 
 msgid "SYMBOLS"
 msgstr "‏الرموز"
+
+msgid "Taking the sound out of the video…"
+msgstr "‏جارٍ استخراج الصوت من الفيديو…"
 
 msgid "Teach InputForge an extra mouse button"
 msgstr "‏علِّم InputForge زرًا إضافيًا في الماوس"
@@ -1341,8 +1656,26 @@ msgstr "‏يستمر الزر في أداء وظيفته الأصلية (رجو
 msgid "The button only does what you bind it to. Where nothing is bound, it works as before."
 msgstr "‏الزر ينفّذ فقط ما تربطه به. وحيث لا يوجد ربط، يعمل كما كان."
 
+msgid "The computer in one file and your microphone in another. When turned into text, you know who said what."
+msgstr "‏الكمبيوتر في ملف والميكروفون في ملف آخر. عند التفريغ النصي تعرف من قال ماذا."
+
 msgid "The download isn't a program. Try again later."
 msgstr "‏الملف الذي نُزّل ليس برنامجًا. حاول لاحقًا."
+
+msgid "The file goes to the clipboard, ready to paste in a chat or a folder."
+msgstr "‏يُنسخ الملف إلى الحافظة، جاهزًا للصقه في محادثة أو مجلد."
+
+msgid "THE FOLDER"
+msgstr "‏المجلد"
+
+msgid "The icon next to the clock is red until you stop it."
+msgstr "‏الأيقونة بجوار الساعة حمراء حتى توقفه."
+
+msgid "The last minutes aren't being kept"
+msgstr "‏آخر الدقائق غير محفوظة في الذاكرة"
+
+msgid "The last minutes of the main screen are kept with the sound. The graphics card packs them, with little work for the processor."
+msgstr "‏تُحفظ آخر دقائق الشاشة الرئيسية مع الصوت. كارت الشاشة هو الذي يضغطها، فلا يتعب المعالج."
 
 msgid "The macro needs a name."
 msgstr "‏يحتاج الماكرو إلى اسم."
@@ -1356,11 +1689,56 @@ msgstr "‏لم يقبل الماوس وضع الإضاءة هذا."
 msgid "The mouse isn't ready yet."
 msgstr "‏الماوس ليس جاهزًا بعد."
 
+msgid "The part was saved as a new recording"
+msgstr "‏حُفظ الجزء كتسجيل جديد"
+
 msgid "The profile needs a name."
 msgstr "‏ملف التعريف يحتاج إلى اسم."
 
 msgid "The same keys from a keyboard trigger it too."
 msgstr "‏نفس المفاتيح من لوحة المفاتيح تشغّله أيضًا."
+
+msgid "The screen can't be recorded"
+msgstr "‏تعذّر تسجيل الشاشة"
+
+msgid "The screen the pointer is on, with the sound, in one MP4 file."
+msgstr "‏الشاشة التي عليها المؤشر مع الصوت، في ملف MP4 واحد."
+
+msgid "The screen the pointer is on, with the sound."
+msgstr "‏الشاشة التي عليها المؤشر، مع الصوت."
+
+msgid "The screen too"
+msgstr "‏الشاشة أيضًا"
+
+msgid "The shortcut starts it, and pressing it again stops and saves."
+msgstr "‏الاختصار يبدأ التسجيل، والضغط عليه مرة أخرى يوقفه ويحفظه."
+
+msgid "The smoothest, for games."
+msgstr "‏الأكثر سلاسة، للألعاب."
+
+msgid "The sound file only. The video is in the folder."
+msgstr "‏ملف الصوت فقط. الفيديو موجود في المجلد."
+
+msgid "The sound only."
+msgstr "‏الصوت فقط."
+
+msgid "THE SOUND"
+msgstr "‏الصوت"
+
+msgid "The video file and the sound file together."
+msgstr "‏ملف الفيديو وملف الصوت معًا."
+
+msgid "The video file."
+msgstr "‏ملف الفيديو."
+
+msgid "THE VIDEO"
+msgstr "‏الفيديو"
+
+msgid "There was no sound in the last minutes."
+msgstr "‏لم يكن هناك صوت في آخر الدقائق."
+
+msgid "There's already a recording named \"{}\""
+msgstr "‏يوجد تسجيل باسم \"{}\" بالفعل"
 
 msgid "These bindings work everywhere, under every other profile."
 msgstr "‏تعمل هذه الاختصارات في كل مكان، تحت كل ملفات التعريف الأخرى."
@@ -1370,6 +1748,12 @@ msgstr "‏هذه المفاتيح مستخدمة بالفعل في ملف تع�
 
 msgid "These keys are already bound in {}."
 msgstr "‏هذه المفاتيح مستخدمة بالفعل في {}."
+
+msgid "They go to the Recycle Bin, so you can still get them back."
+msgstr "‏تذهب إلى سلة المحذوفات، ويمكنك استعادتها منها."
+
+msgid "They go to the Recycle Bin. The ones you renamed stay."
+msgstr "‏تذهب إلى سلة المحذوفات. وما غيّرت اسمه يبقى."
 
 msgid "This button is already learned as \"{}\"."
 msgstr "‏هذا الزر مُتعلَّم بالفعل باسم \"{}\"."
@@ -1400,6 +1784,9 @@ msgstr "‏ملف التعريف هذا لم يعد موجودًا."
 
 msgid "This step can't be read: {}"
 msgstr "‏تعذّرت قراءة هذه الخطوة: {}"
+
+msgid "Those keys already do something else. Pick your own with Add shortcut."
+msgstr "‏هذه المفاتيح مستخدمة لشيء آخر. اختر غيرها من إضافة اختصار."
 
 msgid "Times"
 msgstr "‏عدد مرات"
@@ -1433,6 +1820,9 @@ msgstr "‏أعلى اليمين"
 
 msgid "Try again"
 msgstr "‏إعادة المحاولة"
+
+msgid "Turn it on in Tools › Recorder, then use this shortcut any time."
+msgstr "‏شغّلها من الأدوات ‹ المسجل، ثم استخدم هذا الاختصار في أي وقت."
 
 msgid "Turn off the button's own job while InputForge uses it"
 msgstr "‏تعطيل الوظيفة الأصلية للزر أثناء استخدام InputForge له"
@@ -1476,6 +1866,9 @@ msgstr "‏يُستخدم عندما يكون {} في المقدمة."
 msgid "Used whenever the app in front has no profile of its own."
 msgstr "‏يُستخدم عندما لا يكون للتطبيق الظاهر ملف تعريف خاص به."
 
+msgid "Uses up to {} MB of memory. Silence uses none."
+msgstr "‏يستخدم حتى {} ميجابايت من الذاكرة. الصمت لا يستخدم شيئًا."
+
 msgid "Version {} is already installed. Install it again? Your profiles and macros stay."
 msgstr "‏الإصدار {} مثبّت بالفعل. هل تريد تثبيته مرة أخرى؟ ستبقى ملفات التعريف والماكرو."
 
@@ -1488,11 +1881,23 @@ msgstr "‏الإصدار {} مثبّت. سيتم تحديثه إلى {}. ستب
 msgid "Version {} · rebuilt in Rust"
 msgstr "‏الإصدار {} · أُعيد بناؤه بلغة Rust"
 
+msgid "Very light"
+msgstr "‏خفيف جدًا"
+
+msgid "Video"
+msgstr "‏الفيديو"
+
 msgid "Waiting for the answer"
 msgstr "‏انتظار الرد"
 
 msgid "What InputForge did and any errors. Send it along when you report a problem."
 msgstr "‏ما فعله InputForge وأي أخطاء. أرفقه عند الإبلاغ عن مشكلة."
+
+msgid "What it records"
+msgstr "‏ماذا يسجّل"
+
+msgid "What to copy of a screen recording"
+msgstr "‏ماذا يُنسخ من تسجيل الشاشة"
 
 msgid "What's new"
 msgstr "‏ما الجديد"
@@ -1509,6 +1914,9 @@ msgstr "‏إمالة العجلة لليمين"
 msgid "Wheel up"
 msgstr "‏العجلة لأعلى"
 
+msgid "WHEN IT'S SAVED"
+msgstr "‏بعد الحفظ"
+
 msgid "When no app profile matches"
 msgstr "‏عندما لا يطابق أي ملف تعريف لتطبيق"
 
@@ -1518,11 +1926,23 @@ msgstr "‏أين تريد تثبيت InputForge؟"
 msgid "Where the microphone and paused badges appear. Click a spot on the screen."
 msgstr "‏مكان ظهور شارات الميكروفون والإيقاف المؤقت. انقر موضعًا على الشاشة."
 
+msgid "Where to save recordings"
+msgstr "‏مكان حفظ التسجيلات"
+
+msgid "Which sound"
+msgstr "‏أي صوت"
+
 msgid "WHILE HOLDING"
 msgstr "‏أثناء الضغط المستمر"
 
 msgid "WHILE HOLDING · {}"
 msgstr "‏أثناء الضغط المستمر · {}"
+
+msgid "Whoever watches sees where you point."
+msgstr "‏يرى المشاهد أين تشير."
+
+msgid "Whole recording"
+msgstr "‏التسجيل كاملًا"
 
 msgid "Wi-Fi, sound, Bluetooth"
 msgstr "‏Wi-Fi والصوت وBluetooth"
@@ -1539,17 +1959,26 @@ msgstr "‏عنوان النافذة"
 msgid "Window title “{}”"
 msgstr "‏عنوان النافذة «{}»"
 
+msgid "Windows has no microphone InputForge can use. If you plug one in, it joins the recording."
+msgstr "‏لا يوجد في ويندوز ميكروفون يمكن لـ InputForge استخدامه. إذا وصّلت واحدًا فسينضم إلى التسجيل."
+
 msgid "Windows"
 msgstr "‏Windows"
 
 msgid "Windows keeps InputForge out of it, so your keys and macros don't work there. To fix it, turn on Settings › Run as administrator in InputForge."
 msgstr "‏يمنع Windows برنامج InputForge من الوصول إليه، لذا لن تعمل مفاتيحك والماكرو فيه. لحل ذلك، فعّل الإعدادات › التشغيل كمسؤول في InputForge."
 
+msgid "With the microphone Windows is set to. With Bluetooth headphones, using their microphone lowers the sound quality."
+msgstr "‏مع الميكروفون المحدد في ويندوز. في سماعات البلوتوث، استخدام ميكروفونها يقلل جودة الصوت."
+
 msgid "Works with Logitech (G305, G402, G502, G502 X, MX…), Redragon and unbranded mice: side buttons, DPI and G keys, wheel tilt, and buttons that send keys. Left and right click are ignored."
 msgstr "‏يعمل مع Logitech (G305 وG402 وG502 وG502 X وMX…) وRedragon وأجهزة الماوس بدون علامة تجارية: الأزرار الجانبية، وأزرار DPI وG، وإمالة العجلة، والأزرار التي ترسل مفاتيح. يتم تجاهل النقر الأيسر والأيمن."
 
 msgid "You're on version {}. New versions come from GitHub."
 msgstr "‏أنت على الإصدار {}. الإصدارات الجديدة تأتي من GitHub."
+
+msgid "Your recordings show here, to play, copy, cut and rename."
+msgstr "‏تظهر تسجيلاتك هنا لتشغيلها ونسخها وقصّها وتغيير أسمائها."
 
 msgid "Zoom the screen in"
 msgstr "‏تكبير الشاشة"
@@ -1575,11 +2004,17 @@ msgstr "‏{} اختصارات"
 msgid "{} failed ({})"
 msgstr "‏فشل {} ({})"
 
+msgid "{} in all"
+msgstr "‏المجموع {}"
+
 msgid "{} learned buttons"
 msgstr "‏{} أزرار مُعلَّمة"
 
 msgid "{} lines"
 msgstr "‏{} أسطر"
+
+msgid "{} MB an hour at most. A screen that hardly moves takes far less."
+msgstr "‏{} ميجابايت في الساعة على الأكثر. الشاشة قليلة الحركة تأخذ أقل بكثير."
 
 msgid "{} runs as administrator"
 msgstr "‏{} يعمل كمسؤول"

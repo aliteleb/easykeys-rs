@@ -57,6 +57,8 @@ fn items(u: &super::Ui, win: &TrayMenu) -> Vec<TrayItem> {
         danger: false,
     };
     let paused = engine().is_paused();
+    let rec = crate::recorder::state();
+    let screen = crate::recorder::cfg().screen;
     let mut v = vec![
         it("open", tr("Open InputForge"), ic.get_home(), String::new(), -1, false),
         it("big", tr("Big Picture"), ic.get_joystick(), String::new(), -1, false),
@@ -68,8 +70,16 @@ fn items(u: &super::Ui, win: &TrayMenu) -> Vec<TrayItem> {
         it("mic", tr("Mute mic"), ic.get_mic_off(), keys_for(u, "Mute Mic"), u.mic.unwrap_or(false) as i32, true),
         it("awake", tr("Keep awake"), ic.get_light(), keys_for(u, "Keep Awake"), crate::tools::awake() as i32, false),
         it("monitor", tr("System monitor"), ic.get_pulse(), keys_for(u, "System Monitor"), super::statsbar::cfg().on as i32, false),
+        it("rec", if screen { tr("Record the screen") } else { tr("Record the sound") }, if screen { ic.get_monitor() } else { ic.get_wave() }, keys_for(u, "Start or Stop Recording"), rec.recording as i32, false),
         it("pause", tr("Pause"), ic.get_pause(), "Insert".into(), paused as i32, false),
     ];
+    // Only while the last minutes are kept.
+    if rec.keeping && let Some(i) = v.iter().position(|x| x.id == "rec") {
+        v.insert(i + 1, it("last", tr("Save the last minutes"), ic.get_history(), keys_for(u, "Save Last Minutes"), -1, false));
+    }
+    if let Some(i) = v.iter().position(|x| x.id == "pause") {
+        v.insert(i, it("recs", tr("My recordings"), ic.get_list(), String::new(), -1, false));
+    }
     let mut quit = it("quit", tr("Exit"), ic.get_close(), String::new(), -1, true);
     quit.danger = true;
     v.push(quit);
@@ -229,6 +239,9 @@ pub(super) fn run(id: &str) {
         "awake" => crate::tools::run("Awake", ""),
         "monitor" => super::statsbar::toggle(),
         "free" => crate::tools::run("FreeMem", ""),
+        "rec" => crate::tools::run("Record", ""),
+        "last" => crate::tools::run("SaveLast", ""),
+        "recs" => super::with(super::recorder::open_list),
         "pause" => {
             engine().set_paused(!engine().is_paused());
             super::with(|u| u.push_status());
@@ -251,6 +264,6 @@ pub fn shot(out: String) {
                 let _ = std::fs::write(&out, png);
             }
         });
-        std::process::exit(0);
+        crate::end();
     });
 }

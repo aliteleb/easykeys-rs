@@ -168,6 +168,8 @@ fn defs() -> Vec<Def> {
         Def { name: "Paste Previous Clip", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Paste what you copied before the last one"), kind: "NoRepeat", press: vec!["Tool; ClipPrev;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "System Monitor", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Show or hide the system monitor bar"), kind: "NoRepeat", press: vec!["Tool; Monitor;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "Free Memory", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Take back memory open programs aren't using"), kind: "NoRepeat", press: vec!["Tool; FreeMem;".into()], hold: vec![], release: vec![], holds: vec![] },
+        Def { name: "Start or Stop Recording", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Record the sound, or the screen with it; press again to stop"), kind: "NoRepeat", press: vec!["Tool; Record;".into()], hold: vec![], release: vec![], holds: vec![] },
+        Def { name: "Save Last Minutes", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Save the last minutes kept in memory"), kind: "NoRepeat", press: vec!["Tool; SaveLast;".into()], hold: vec![], release: vec![], holds: vec![] },
         Def { name: "Copy Text From Screen", cat: crate::i18n::mark("Tools"), desc: crate::i18n::mark("Select text anywhere and copy it"), kind: "NoRepeat", press: vec!["Tool; Ocr;".into()], hold: vec![], release: vec![], holds: vec![] },
         // Mouse
         Def { name: "Double Click", cat: crate::i18n::mark("Mouse"), desc: crate::i18n::mark("Two left clicks"), kind: "NoRepeat", press: click("LButton", 2), hold: vec![], release: vec![], holds: vec![] },

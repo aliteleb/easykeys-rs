@@ -573,7 +573,7 @@ pub fn shot(out: String) {
                     let _ = std::fs::write(&out, crate::sysinfo::encode_png(w, h, &px));
                 }
             });
-            std::process::exit(0);
+            crate::end();
         });
     });
 }

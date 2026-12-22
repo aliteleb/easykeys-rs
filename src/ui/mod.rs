@@ -15,6 +15,7 @@ mod macros;
 mod monbar;
 mod storelogo;
 pub(crate) mod profiles;
+mod recorder;
 mod dragout;
 mod lit;
 mod perf;
@@ -150,6 +151,7 @@ pub(crate) struct Lists {
     pub toasts: List<ToastRow>,
     pub find_rows: List<FindRow>,
     pub games: List<GameCard>,
+    pub recs: List<RecRow>,
 }
 
 pub(crate) struct Ui {
@@ -178,6 +180,7 @@ pub(crate) struct Ui {
     pub g: games::State,
     pub em: emulation::State,
     pub ag: addgame::State,
+    pub rec: recorder::State,
     /// Big Picture, while it is open.
     pub bp: Option<big::Big>,
     /// Title bar search results: (is a macro, name).
@@ -324,6 +327,13 @@ fn take_shot() {
             // The emulators window; with a folder (arg), setting it up.
             u.go("games", "");
             emulation::shot(u, &arg);
+        } else if page == "tools" && !arg.is_empty() {
+            // `--shot tools <png> [ar] <n>`: the tool with that number open.
+            u.st().set_tool_sel(arg.trim_end_matches('+').parse().unwrap_or(0));
+            u.go("tools", "");
+            if arg.ends_with('+') {
+                recorder::shot(u);
+            }
         } else if page == "profile" && arg.ends_with("#pad") {
             // `--shot profile <png> [ar] <name>#pad`: on its Gamepad tab.
             u.go("profile", arg.trim_end_matches("#pad"));
@@ -332,6 +342,7 @@ fn take_shot() {
             u.go(&page, &arg);
         }
     });
+    let wait = clicks(wait);
     slint::Timer::single_shot(std::time::Duration::from_millis(wait), move || {
         with(move |u| {
             u.render();
@@ -342,9 +353,84 @@ fn take_shot() {
                 }
                 Err(e) => eprintln!("snapshot: {e}"),
             }
-            std::process::exit(0);
+            recorder::leave(u);
+            crate::end();
         })
     });
+}
+
+/// INPUTFORGE_CLICKS="120,300 400,80>600,80 wait2000 type:New_name": before
+/// the picture, clicks and drags at these points of the hidden window, and
+/// typing over what a text box has, then Enter (the real pointer and keyboard
+/// aren't touched). Returns when the picture can be taken, in milliseconds.
+fn clicks(start: u64) -> u64 {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let Ok(list) = std::env::var("INPUTFORGE_CLICKS") else { return start };
+    let point = |s: &str| s.split_once(',').and_then(|(x, y)| Some(slint::LogicalPosition::new(x.parse().ok()?, y.parse().ok()?)));
+    let mut at = start;
+    for item in list.split_whitespace() {
+        if let Some(ms) = item.strip_prefix("wait") {
+            at += ms.parse().unwrap_or(0);
+            continue;
+        }
+        let later = |at: u64, events: Vec<WindowEvent>| {
+            slint::Timer::single_shot(std::time::Duration::from_millis(at), move || {
+                let win = UI.with(|c| c.borrow().as_ref().map(|u| u.win.clone_strong()));
+                if let Some(w) = win {
+                    for e in events {
+                        let _ = w.window().try_dispatch_event(e);
+                    }
+                }
+            });
+        };
+        if let Some(text) = item.strip_prefix("type:") {
+            use slint::platform::Key;
+            let (down, up) = (|t: &SharedString| WindowEvent::KeyPressed { text: t.clone() }, |t: &SharedString| WindowEvent::KeyReleased { text: t.clone() });
+            let (ctrl, all): (SharedString, SharedString) = (Key::Control.into(), "a".into());
+            let mut v = vec![down(&ctrl), down(&all), up(&all), up(&ctrl)];
+            for k in text.chars().map(|c| SharedString::from(if c == '_' { ' ' } else { c })).chain([Key::Return.into()]) {
+                v.extend([down(&k), up(&k)]);
+            }
+            at += 40;
+            later(at, v);
+            at += 350;
+            continue;
+        }
+        // "hide" closes the window to the clock, "show" opens it again (only
+        // where nobody sees it: it comes to the front).
+        if item == "hide" || item == "show" {
+            let show = item == "show";
+            at += 40;
+            slint::Timer::single_shot(std::time::Duration::from_millis(at), move || {
+                with(move |u| {
+                    if show {
+                        u.show();
+                    } else {
+                        let _ = u.win.hide();
+                        u.on_hide();
+                    }
+                })
+            });
+            at += 350;
+            continue;
+        }
+        let (from, to) = item.split_once('>').unwrap_or((item, item));
+        let (Some(from), Some(to)) = (point(from), point(to)) else { continue };
+        let button = PointerEventButton::Left;
+        let events = [
+            WindowEvent::PointerMoved { position: from },
+            WindowEvent::PointerPressed { position: from, button },
+            WindowEvent::PointerMoved { position: slint::LogicalPosition::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0) },
+            WindowEvent::PointerMoved { position: to },
+            WindowEvent::PointerReleased { position: to, button },
+        ];
+        for e in events {
+            at += 40;
+            later(at, vec![e]);
+        }
+        at += 350;
+    }
+    at + 500
 }
 
 thread_local! {
@@ -402,6 +488,7 @@ pub fn run(start_hidden: bool) -> ! {
         toasts: List::new(),
         find_rows: List::new(),
         games: List::new(),
+        recs: List::new(),
     };
     {
         let s = win.global::<State>();
@@ -431,6 +518,7 @@ pub fn run(start_hidden: bool) -> ! {
         s.set_toasts(lists.toasts.rc());
         s.set_find_rows(lists.find_rows.rc());
         s.set_games(lists.games.rc());
+        s.set_rec_rows(lists.recs.rc());
         s.set_version(env!("CARGO_PKG_VERSION").into());
     }
     win.window().on_close_requested(|| {
@@ -463,6 +551,7 @@ pub fn run(start_hidden: bool) -> ! {
         g: Default::default(),
         em: Default::default(),
         ag: Default::default(),
+        rec: Default::default(),
         bp: None,
         found: Vec::new(),
         release: None,
@@ -518,14 +607,14 @@ pub fn run(start_hidden: bool) -> ! {
     if SHOT.with(|s| s.borrow().is_some()) {
         take_shot();
         let _ = slint::run_event_loop_until_quit();
-        std::process::exit(0);
+        crate::end();
     }
     if !start_hidden {
         with(|u| u.show());
     }
     settings::watch_updates();
     let _ = slint::run_event_loop_until_quit();
-    std::process::exit(0);
+    crate::end();
 }
 
 /// Connects every `Api` callback to its handler.
@@ -576,6 +665,7 @@ fn wire(win: &AppWindow) {
     gamepad::wire(&api);
     settings::wire(&api);
     tools::wire(&api);
+    recorder::wire(&api);
     games::wire(&api);
     emulation::wire(&api);
     addgame::wire(&api);
@@ -617,6 +707,8 @@ impl Ui {
             decorate(hwnd);
             caption::install(hwnd);
             stop_raw_keyboard();
+            // What moves on the page starts moving again.
+            recorder::changed(self);
         }
         unsafe {
             use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
@@ -632,6 +724,7 @@ impl Ui {
     fn on_hide(&mut self) {
         MAIN_HWND.store(0, std::sync::atomic::Ordering::Relaxed);
         self.stop_recording();
+        recorder::close(self);
         if self.hw.learn != 0 {
             hardware::learn_stop(self);
         }
@@ -666,6 +759,8 @@ impl Ui {
         self.tray = None;
         traytools::clear();
         engine().set_paused(true);
+        recorder::leave(self);
+        crate::recorder::shutdown();
         crate::hardware::shutdown();
         crate::gamepad::shutdown();
         crate::hardware::rgb::set_enabled(false);
@@ -831,6 +926,9 @@ impl Ui {
         }
         if page != "games" {
             games::select_mode(self, false);
+        }
+        if page != "tools" {
+            recorder::close(self);
         }
         self.page = page.to_string();
         self.arg = arg.to_string();
@@ -1121,6 +1219,10 @@ impl Ui {
                 big::changed(self);
             }
             EngineEvent::Nav(n) => big::nav(self, n),
+            EngineEvent::Recorder => {
+                self.push_status();
+                recorder::changed(self);
+            }
             EngineEvent::DataChanged => {
                 self.reload_doc();
                 self.render();

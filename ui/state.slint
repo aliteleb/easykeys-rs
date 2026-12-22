@@ -13,6 +13,10 @@ export struct GpSetup { name: string, live: bool, row: ProfileRow }
 /// held: which of `keys` are down now (bit per key); done: all of them (it would run); focus: scroll to it.
 export struct BindingRow { keys: [Chip], target: string, target-chip: Chip, kind: int, missing: bool, idx: int, held: int, done: bool, focus: bool }
 /// Where a tool's shortcut is: a profile's binding.
+/// A recording in the list: its main file, name, when and how big, and length.
+/// day: the heading above it ("" when it's under the same one).
+export struct RecRow { path: string, name: string, sub: string, time: string, day: string, video: bool, thumb: image, has-thumb: bool }
+
 export struct ToolUse { profile: string, name: string, keys: string, idx: int }
 export struct GuideCard { p: ProfileRow, count: int, rows: [BindingRow] }
 export struct ButtonRow { key: string, label: string, target: string, bound: bool, hw: bool, down: bool }
@@ -252,7 +256,77 @@ export global State {
     in property <bool> mon-on;
     /// Which readings the bar shows, in src/ui/statsbar.rs IDS order.
     // Tools with their own icon next to the clock (src/ui/traytools.rs order).
-    in property <[bool]> tray-on: [false, false, false, false, false, false, false, false, false];
+    in property <[bool]> tray-on: [false, false, false, false, false, false, false, false, false, false, false];
+    // The recorder (src/ui/recorder.rs, settings "Rec…").
+    /// 0 its options, 1 the recordings.
+    in-out property <int> rec-tab;
+    /// Record the screen too; keep it in the last minutes too.
+    in property <bool> rec-screen;
+    in property <bool> rec-keep-screen;
+    /// The recording being made has the screen in it.
+    in property <bool> rec-live-screen;
+    in property <int> rec-vid-size: 1;
+    in property <int> rec-vid-fps: 2;
+    in property <int> rec-vid-quality: 1;
+    /// 0 very light, 1 balanced, 2 sharp, -1 none of them.
+    in property <int> rec-vid-preset: 1;
+    in property <bool> rec-vid-pointer: true;
+    /// Its sound: 0 inside, 1 in a file of its own, 2 both.
+    in property <int> rec-vid-sound;
+    /// The most an hour of video takes, in MB.
+    in property <int> rec-vid-mb;
+    in property <bool> rec-copy: true;
+    /// Of a screen recording: 0 the video, 1 the sound, 2 both.
+    in property <int> rec-copy-what;
+    in property <bool> rec-history: true;
+    /// Clear old ones: 0 never, 1 after a week, 2 a month, 3 three months.
+    in property <int> rec-clean;
+    /// The list: 0 all, 1 sound, 2 screen; how much all of them take; and
+    /// how many there are to clear ("3 · 120 MB"; "" none).
+    in property <int> rec-filter;
+    in property <string> rec-size;
+    in property <string> rec-old-week;
+    in property <string> rec-old-month;
+    in-out property <bool> rec-clearing;
+    /// The open recording's picture, when it's a video.
+    in property <bool> rec-has-picture;
+    in property <image> rec-picture;
+    in property <bool> rec-on;
+    in property <string> rec-time;
+    /// How loud the computer and the microphone are now, 0..1.
+    in property <float> rec-pc;
+    in property <float> rec-mic;
+    in property <bool> rec-keep;
+    in property <int> rec-minutes: 2;
+    /// "4:32": what's in memory now; and the most it can take there, in MB.
+    in property <string> rec-held;
+    in property <int> rec-mb;
+    /// 0 the computer, 1 with the microphone, 2 the microphone.
+    in property <int> rec-what;
+    in property <bool> rec-split;
+    in property <int> rec-format;
+    in property <int> rec-quality: 1;
+    in property <string> rec-folder;
+    /// One of its two shortcuts isn't set: offer the usual ones.
+    in property <bool> rec-suggest;
+    in property <[RecRow]> rec-rows;
+    in property <int> rec-total;
+    in property <bool> rec-more;
+    /// The recording open in the list, and how far it has played, 0..1.
+    in property <string> rec-open;
+    in property <bool> rec-playing;
+    in property <float> rec-pos;
+    in property <string> rec-pos-text;
+    in property <string> rec-length;
+    in property <image> rec-wave;
+    in property <bool> rec-wave-ready;
+    /// The part between the two handles, 0..1, and its length.
+    in-out property <float> rec-a;
+    in-out property <float> rec-b: 1;
+    in property <string> rec-part;
+    in property <bool> rec-cutting;
+    /// The one whose name is being changed.
+    in-out property <string> rec-renaming;
     in property <[bool]> mon-items: [true, true, true, true, true, false, false];
     /// 0 left, 1 middle, 2 right; -1 where it was dragged.
     in property <int> mon-place: 2;
@@ -629,6 +703,12 @@ export global Api {
     callback pe-tab(int);
     callback gp-get(string);
     callback clip-skip(string);
+    /// A sound recorder button: what it does, and the recording's file.
+    callback rec-do(string, string);
+    callback rec-rename(string, string);
+    callback rec-seek(float);
+    /// The handles moved.
+    callback rec-trim();
     callback pk-copy(int);
     callback pk-clear();
     callback pd-detect(int);

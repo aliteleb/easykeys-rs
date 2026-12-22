@@ -1,152 +1,10 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Btn, Icon, Card, Page, PageHead, SectionTitle, Seg, Toggle, KeyCap, TextBox } from "../widgets.slint";
-import { State, Api, ToolUse } from "../state.slint";
+import { State, Api } from "../state.slint";
+import { ToolHead, Option } from "tool-parts.slint";
+import { RecorderPane } from "recorder.slint";
 import { SettingGroup } from "other.slint";
-
-/// One shortcut of a tool: its profile and keys. A click opens it in the
-/// profile to change it; the × removes it.
-component UseChip inherits Rectangle {
-    in property <ToolUse> use;
-    height: 28px;
-    border-radius: 8px * Theme.round;
-    background: cta.has-hover ? Theme.accent.with-alpha(0.20) : Theme.accent.with-alpha(0.11);
-    border-width: 1px;
-    border-color: Theme.accent.with-alpha(cta.has-hover ? 0.6 : 0.3);
-    animate background { duration: 120ms; }
-    cta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Api.tool-use-open(root.use.name, root.use.idx); }
-    }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 4px;
-        spacing: 7px;
-        Text { transform-scale-x: Theme.flip; text: root.use.profile; color: Theme.text2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-        Rectangle { width: 1px; height: 14px; y: (parent.height - 14px) / 2; background: Theme.accent.with-alpha(0.35); }
-        Text { transform-scale-x: Theme.flip; text: root.use.keys; color: Theme.accent; font-size: 12px; font-weight: 700; vertical-alignment: center; }
-        Rectangle {
-            width: 22px;
-            height: 22px;
-            y: (parent.height - 22px) / 2;
-            border-radius: 6px * Theme.round;
-            background: xta.has-hover ? #ff5a6a33 : #00000000;
-            xta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { Api.tool-use-remove(root.use.name, root.use.idx); }
-            }
-            Icon { d: Icons.close; size: 13px; color: xta.has-hover ? Theme.danger : Theme.muted; }
-        }
-    }
-}
-
-/// A tool's name, what it does, where it's bound, and its two buttons.
-component ToolHead inherits Card {
-    in property <string> icon;
-    in property <color> tint;
-    in property <string> title;
-    in property <string> desc;
-    in property <string> uses;
-    in property <string> name;
-    in property <string> run-text;
-    in property <bool> show-run: true;
-    /// Off: no shortcut line or button.
-    in property <bool> shortcut: true;
-    /// Works without a shortcut (turned on here): "none yet" isn't a warning.
-    in property <bool> optional;
-    /// Its place in State.tray-on, when it can have an icon next to the clock.
-    in property <int> tray: -1;
-    /// Its place in State.tool-chips.
-    in property <int> at;
-    VerticalLayout {
-    HorizontalLayout {
-        padding: 20px;
-        spacing: 16px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 54px;
-                height: 54px;
-                border-radius: 16px * Theme.round;
-                background: @linear-gradient(135deg, root.tint.with-alpha(0.32) 0%, root.tint.with-alpha(0.10) 100%);
-                border-width: 1px;
-                border-color: root.tint.with-alpha(0.35);
-                Icon { d: root.icon; size: 26px; color: root.tint; }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 3px;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: #ffffff; font-size: 17px; font-weight: 700; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            if root.shortcut && root.uses == "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                text: root.optional ? @tr("Shortcut: optional") : @tr("No shortcut yet");
-                color: root.optional ? Theme.muted : Theme.warn;
-                font-size: 12px;
-                font-weight: 600;
-                overflow: elide;
-            }
-            if root.shortcut && root.uses != "": HorizontalLayout {
-                padding-top: 4px;
-                spacing: 6px;
-                alignment: start;
-                for c in State.tool-chips[root.at]: UseChip { use: c; }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 8px;
-                if root.show-run: Btn { text: root.run-text; icon: Icons.play; clicked => { Api.tool-run(root.name); } }
-                if root.shortcut: Btn { kind: 1; text: @tr("Add shortcut"); icon: Icons.plus; clicked => { Api.tool-bind(root.name); } }
-                @children
-            }
-        }
-    }
-    // An icon of its own next to the clock that runs it in one click.
-    if root.tray >= 0: Rectangle { height: 1px; background: Theme.line; }
-    if root.tray >= 0: HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: 14px;
-        padding-bottom: 14px;
-        spacing: 16px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 2px;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("Icon next to the clock"); color: Theme.text; font-weight: 600; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("One click on it opens the tool."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-        }
-        VerticalLayout { alignment: center; Toggle { on: State.tray-on[root.tray]; toggled(v) => { Api.pk-set("tray", root.tray); } } }
-    }
-    }
-}
-
-/// One option of a tool: its name and help, the control at the end.
-component Option inherits Rectangle {
-    in property <string> title;
-    in property <string> desc;
-    in property <bool> last;
-    min-height: 72px;
-    HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: 14px;
-        padding-bottom: 14px;
-        spacing: 16px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 2px;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.title; color: Theme.text; font-weight: 600; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.desc; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-        }
-        VerticalLayout { alignment: center; @children }
-    }
-    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-}
 
 /// A color format to pick, with its number key.
 component FormatChip inherits Rectangle {
@@ -278,11 +136,12 @@ export component ToolsPage inherits Page {
                     for t in [
                         { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot"), at: 7 },
                         { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history"), at: 9 },
+                        { icon: Icons.wave, tint: Theme.danger, title: @tr("Recorder"), at: 13 },
                         { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor"), at: 10 }]: ToolTab {
                         icon: t.icon;
                         tint: t.tint;
                         title: t.title;
-                        sub: t.at == 10 ? (State.mon-on ? @tr("On now") : @tr("Off")) : State.tool-uses[t.at] == "" ? @tr("No shortcut yet") : State.tool-uses[t.at];
+                        sub: t.at == 10 ? (State.mon-on ? @tr("On now") : @tr("Off")) : t.at == 13 && State.rec-on ? @tr("Recording now") : State.tool-uses[t.at] == "" ? @tr("No shortcut yet") : State.tool-uses[t.at];
                         on: root.sel == t.at;
                         clicked => { root.sel = t.at; }
                     }
@@ -709,6 +568,12 @@ export component ToolsPage inherits Page {
                     }
                 }
             }
+        }
+        if root.sel == 13: RecorderPane {
+            horizontal-stretch: 1;
+            // As wide whatever is in the list.
+            preferred-width: 900px;
+            max-width: 900px;
         }
         if root.sel == 9: VerticalLayout {
             horizontal-stretch: 1;

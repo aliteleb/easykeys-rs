@@ -1,5 +1,6 @@
 //! Clipboard history (the "Clipboard History" tool): every text and picture
-//! copied is kept, newest first, to paste again (copied files are not).
+//! copied is kept, newest first, to paste again (copied files are not, only
+//! the recorder's own).
 //!
 //! - Kept apart from the program and its data.db, in
 //!   %LOCALAPPDATA%\InputForge\Clipboard (INPUTFORGE_CLIPS to put it elsewhere):
@@ -201,8 +202,8 @@ fn load() -> Clips {
             });
         }
     }
-    // Copied files were kept at first; no longer.
-    list.retain(|c: &Clip| c.kind != Kind::Files);
+    // Copied files aren't kept, only InputForge's own recordings, while they're there.
+    list.retain(|c: &Clip| c.kind != Kind::Files || (c.app == OWN && c.text.lines().any(|f| std::path::Path::new(f).exists())));
     let next = list.iter().map(|c| c.id).chain(groups.iter().map(|g| g.id)).max().unwrap_or(0) + 1;
     let mut c = Clips { list, groups, next };
     // Ones put in a group that's gone go back to the history.
@@ -658,7 +659,9 @@ pub fn put(c: &Clip, plain: bool) {
                 crate::snip::copy_image(w, h, &rgba);
             }
         }
-        Kind::Files if !plain => put_files(&c.text),
+        Kind::Files if !plain => {
+            put_files(&c.text);
+        }
         _ => unsafe {
             if OpenClipboard(None).is_err() {
                 PASTING.store(false, Ordering::SeqCst);
@@ -691,8 +694,50 @@ pub fn put(c: &Clip, plain: bool) {
     PASTING.store(false, Ordering::SeqCst);
 }
 
+/// The program a recording's clip says it came from.
+const OWN: &str = "InputForge";
+
+/// Copies files InputForge made (recordings), and keeps them in the history
+/// when `keep`. False when another program holds the clipboard.
+pub fn copy_files(paths: &[std::path::PathBuf], keep: bool) -> bool {
+    let text = paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n");
+    if text.is_empty() || !put_files(&text) {
+        return false;
+    }
+    if keep && setting_bool("ClipOn", true) {
+        add(Clip { id: 0, kind: Kind::Files, text, html: None, rtf: None, w: 0, h: 0, time: now(), created: now(), pinned: false, app: OWN.into(), hash: 0, note: String::new(), group: 0 });
+        crate::ui::clips::changed();
+    }
+    true
+}
+
+/// Recordings that were deleted leave the history too.
+pub fn files_gone(paths: &[std::path::PathBuf]) {
+    let gone = |f: &str| paths.iter().any(|p| p.as_os_str() == f);
+    if clips().lock().unwrap().list.iter().any(|c| c.kind == Kind::Files && c.text.lines().any(gone)) {
+        change(|c| {
+            for x in c.list.iter_mut().filter(|x| x.kind == Kind::Files) {
+                x.text = x.text.lines().filter(|f| !gone(f)).collect::<Vec<_>>().join("\n");
+            }
+            c.list.retain(|x| x.kind != Kind::Files || !x.text.is_empty());
+        });
+        crate::ui::clips::changed();
+    }
+}
+
+/// Recordings that were renamed.
+pub fn files_moved(moves: &[(std::path::PathBuf, std::path::PathBuf)]) {
+    let to = |f: &str| moves.iter().find(|(a, _)| a.as_os_str() == f).map_or(f.to_string(), |(_, b)| b.to_string_lossy().to_string());
+    change(|c| {
+        for x in c.list.iter_mut().filter(|x| x.kind == Kind::Files) {
+            x.text = x.text.lines().map(to).collect::<Vec<_>>().join("\n");
+        }
+    });
+    crate::ui::clips::changed();
+}
+
 /// Files, as Explorer copies them (CF_HDROP).
-fn put_files(text: &str) {
+fn put_files(text: &str) -> bool {
     // DROPFILES: offset of the list, a point, "in client area", "wide".
     let mut b: Vec<u8> = Vec::new();
     b.extend_from_slice(&20u32.to_le_bytes());
@@ -704,19 +749,30 @@ fn put_files(text: &str) {
     }
     b.extend_from_slice(&[0, 0]);
     unsafe {
-        if OpenClipboard(None).is_err() {
-            return;
+        // Another app may still have it open for a moment.
+        let mut tries = 0;
+        while OpenClipboard(None).is_err() {
+            tries += 1;
+            if tries == 20 {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
         }
         let _ = EmptyClipboard();
-        if let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, b.len()) {
-            let p = GlobalLock(g) as *mut u8;
-            if !p.is_null() {
-                std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
-                let _ = GlobalUnlock(g);
-                let _ = SetClipboardData(15, Some(HANDLE(g.0)));
+        let mut ok = false;
+        // The files, and that pasting them is a copy, not a move.
+        for (fmt, b) in [(15, &b[..]), (format(w!("Preferred DropEffect")), &1u32.to_le_bytes()[..])] {
+            if let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, b.len()) {
+                let p = GlobalLock(g) as *mut u8;
+                if !p.is_null() {
+                    std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
+                    let _ = GlobalUnlock(g);
+                    ok |= SetClipboardData(fmt, Some(HANDLE(g.0))).is_ok() && fmt == 15;
+                }
             }
         }
         let _ = CloseClipboard();
+        ok
     }
 }
 

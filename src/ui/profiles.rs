@@ -448,6 +448,8 @@ pub fn tool_icon(icons: &super::Icons<'_>, name: &str) -> SharedString {
         "Clipboard History" | "Paste Previous Clip" => icons.get_clipboard(),
         "System Monitor" => icons.get_pulse(),
         "Free Memory" => icons.get_broom(),
+        "Start or Stop Recording" => icons.get_wave(),
+        "Save Last Minutes" => icons.get_history(),
         _ => icons.get_mic_off(),
     }
 }
@@ -788,6 +790,20 @@ pub(crate) fn remove_binding(u: &mut Ui, profile: &str, i: usize) {
         confs.remove(i);
         save_configs(u, &p, confs, &crate::i18n::tr("Binding removed"));
     }
+}
+
+/// Puts the command `name` on keyboard keys in System, unless it has a
+/// shortcut already or some profile uses those keys. True when it was added.
+pub(super) fn bind_if_free(u: &mut Ui, name: &str, keys: &[u16]) -> bool {
+    let from: Vec<(String, String)> = keys.iter().map(|k| ("Keyboard".to_string(), k.to_string())).collect();
+    let taken = u.profiles().iter().flat_map(|p| p["Configurations"].as_array().cloned().unwrap_or_default()).any(|c| {
+        same_trigger(&c, &from, false) || (c["Type"] != "KeysToKey" && c["Macro"].as_str() == Some(name))
+    });
+    let Some(p) = u.find_profile("System").filter(|_| !taken) else { return false };
+    let mut confs = p["Configurations"].as_array().cloned().unwrap_or_default();
+    let from: Vec<Value> = from.iter().map(|(d, k)| json!({ "Device": d, "Key": k })).collect();
+    confs.push(json!({ "Type": "KeysToMacro", "FromKeys": from, "Macro": name }));
+    save_configs(u, &p, confs, "")
 }
 
 // ---------------------------------------------------------------- binding dialog

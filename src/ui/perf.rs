@@ -174,7 +174,7 @@ pub fn run(page: String, out: String) {
                                         let _ = writeln!(r, "manual gaps: p50 {:.1} ms, p90 {:.1}, p99 {:.1}; over 10 ms {}, over 20 ms {}, of {}", gaps[gaps.len() / 2], gaps[gaps.len() * 9 / 10], gaps[gaps.len() * 99 / 100], gaps.iter().filter(|g| **g > 10.0).count(), gaps.iter().filter(|g| **g > 20.0).count(), gaps.len());
                                     }
                                     let _ = std::fs::write(&out, r.as_bytes());
-                                    std::process::exit(0);
+                                    crate::end();
                                 });
                                 return;
                             }
@@ -227,7 +227,7 @@ pub fn run(page: String, out: String) {
                                     let _ = writeln!(r, "probe: {}", probe_stats(&probe.borrow()));
                                     let _ = writeln!(r, "scroll: 140 ticks took {:.0} ms (16 ms each asked), handling the wheel events {:.0} ms", began.elapsed().as_secs_f64() * 1000.0, spent.get().as_secs_f64() * 1000.0);
                                     let _ = std::fs::write(&out, r.as_bytes());
-                                    std::process::exit(0);
+                                    crate::end();
                                 }
                             });
                             std::mem::forget(timer);

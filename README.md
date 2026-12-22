@@ -10,7 +10,8 @@ InputForge is a small, fast tray app written in Rust with a [Slint](https://slin
 - **Built-in commands** — about 90 ready-made commands (Alt + Tab, task view, snap windows, copy / paste, media keys, mute mic…).
 - **Extra mouse buttons** — reads the extra buttons of Logitech (G305, G502, G502 X, MX…), Redragon, XTRIKE ME and unbranded mice, straight from the device.
 - **Microphone tools** — a global mute key, an on-screen indicator that glows while you talk, a screen-edge glow, notifications, and MSI Mystic Light sync.
-- **Light** — one ~18 MB exe, no runtime to install, starts in the tray.
+- **Recorder** — one shortcut starts and stops a recording of the sound, or of the screen with its sound in one MP4 file. It can also keep the last 1 to 30 minutes in memory and save them when you ask. The result is copied right away, and a list lets you play, copy, cut, rename and clear recordings.
+- **Light** — one ~40 MB exe, no runtime to install, starts in the tray.
 
 ---
 
@@ -237,6 +238,7 @@ cargo test
 ```
 
 - **Dev profile** — our code unoptimized and incremental, libraries optimized once, `rust-lld` as the linker (`.cargo/config.toml`). `dev.ps1` builds while InputForge keeps running, then closes the running copy (and an installed one) and starts `target\debug\inputforge.dev.exe`, which keeps its own `data.db` in `target\debug` (copied from the installed one the first time).
+- **Pages in development** — `dev.ps1` has the app read `ui/*.slint` when it starts (Slint's live preview) in place of building them in, so a change takes seconds. `-Full` builds them in, as a release does; `-BuildOnly` leaves the running copy alone; `-NoBuild` runs what was built last. It waits for a recording to end before it swaps copies.
 - **Release profile** — thin LTO, one codegen unit, stripped, `panic = "abort"`.
 - **The setup** is the app itself: an exe whose name contains "setup" (or run with `--setup`) shows the install window; the installed exe run with `--remove` shows the uninstall window.
 
@@ -253,6 +255,7 @@ src/
   data/              data.db: encryption (C#-compatible), schema, typed model, built-in commands
   engine/            low-level keyboard and mouse hooks, bindings, combos, macro runner, input injection
   hardware/          extra mouse buttons: Raw Input, Logitech HID++, HID reports, GM-226, MSI RGB
+  recorder/          sound and screen recording, the last minutes in memory, the recordings folder
   overlay/           on-screen badges, screen border, notifications
   mic.rs             microphone mute, lock and level meter
   startup.rs         start with Windows (scheduled task), elevation

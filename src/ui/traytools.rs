@@ -11,7 +11,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 
 /// (id, the command's name for its shortcut, its label). The order is the
 /// page's `tray` index.
-pub const TOOLS: [(&str, &str, &str); 9] = [
+pub const TOOLS: [(&str, &str, &str); 11] = [
     ("snip", "Screenshot", "Screenshot"),
     ("ocr", "Copy Text From Screen", "Copy text from screen"),
     ("pick", "Pick Color", "Pick color"),
@@ -21,6 +21,8 @@ pub const TOOLS: [(&str, &str, &str); 9] = [
     ("awake", "Keep Awake", "Keep awake"),
     ("monitor", "System Monitor", "System monitor"),
     ("free", "Free Memory", "Free memory"),
+    ("rec", "Start or Stop Recording", "Record"),
+    ("last", "Save Last Minutes", "Save the last minutes"),
 ];
 
 const PREFIX: &str = "tool:";
@@ -67,7 +69,12 @@ pub fn toggle(u: &mut Ui, index: usize) {
 
 /// Makes the icons match the settings and the tools' state.
 pub fn sync(u: &Ui) {
-    let on = chosen(u);
+    let mut on = chosen(u);
+    // While recording there's always an icon, red, that stops it.
+    let recording = crate::recorder::state().recording;
+    if recording && !on.iter().any(|x| x == "rec") {
+        on.push("rec".into());
+    }
     let light = light_taskbar();
     let size = icon_size();
     let ic = u.win.global::<Icons>();
@@ -95,6 +102,11 @@ pub fn sync(u: &Ui) {
                 "monitor" => {
                     let on = super::statsbar::cfg().on;
                     (ic.get_pulse(), on.then_some("#4ea1ff"), Some(on))
+                }
+                "rec" => (if recording { ic.get_record() } else { ic.get_wave() }, recording.then_some("#ff3b4e"), Some(recording)),
+                "last" => {
+                    let on = crate::recorder::state().keeping;
+                    (ic.get_history(), on.then_some("#4ea1ff"), Some(on))
                 }
                 _ => (ic.get_broom(), None, None),
             };

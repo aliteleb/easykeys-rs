@@ -855,7 +855,15 @@ impl Notices {
         let s = scale();
         if let Some(pm) = Self::render(n, s, look()) {
             let stay = if n.warn { 9000.0 } else if n.text.chars().count() > 60 { 5000.0 } else { 2600.0 };
-            self.shown.push((Layer::new(), pm, Instant::now(), stay));
+            let layer = Layer::new();
+            // Not in the video, when the screen is being recorded.
+            if crate::recorder::sees_screen() {
+                use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
+                unsafe {
+                    let _ = SetWindowDisplayAffinity(layer.hwnd, WDA_EXCLUDEFROMCAPTURE);
+                }
+            }
+            self.shown.push((layer, pm, Instant::now(), stay));
             while self.shown.len() > 3 {
                 let (mut l, ..) = self.shown.remove(0);
                 l.hide();

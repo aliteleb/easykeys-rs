@@ -1,0 +1,619 @@
+// The recorder on the Tools page (src/ui/recorder.rs).
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Btn, DeleteBtn, Icon, Card, SectionTitle, Seg, Tag, Toggle, TextBox } from "../widgets.slint";
+import { State, Api, RecRow } from "../state.slint";
+import { ToolHead, Option } from "tool-parts.slint";
+
+/// How loud one of the two is now.
+component Level inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> text;
+    in property <float> value;
+    in property <color> tint;
+    spacing: 9px;
+    Icon { d: root.icon; size: 15px; color: Theme.text2; }
+    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: root.text; color: Theme.text2; font-size: 12px; min-width: 62px; }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: #ffffff12;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.value, 0, 1);
+                border-radius: 3px;
+                background: root.tint;
+                animate width { duration: 110ms; }
+            }
+        }
+    }
+}
+
+/// A file format to pick.
+component FormatPick inherits Rectangle {
+    in property <int> index;
+    in property <string> text;
+    property <bool> on: State.rec-format == root.index;
+    width: 78px;
+    height: 32px;
+    border-radius: 8px * Theme.round;
+    background: on ? Theme.accent.with-alpha(0.16) : fta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.line2;
+    fta := TouchArea { mouse-cursor: pointer; clicked => { Api.pk-set("rec-format", root.index); } }
+    Text { transform-scale-x: Theme.flip; text: root.text; color: on ? #ffffff : Theme.text2; font-size: 12px; font-weight: 600; }
+}
+
+/// The open recording: its sound drawn from start to end (left to right in
+/// every language), a click to jump, and two handles for the part to save.
+component Player inherits VerticalLayout {
+    property <length> grip: 12px;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 16px;
+    spacing: 10px;
+    if State.rec-has-picture: Rectangle {
+        height: 400px;
+        border-radius: 10px * Theme.round;
+        background: #000000;
+        clip: true;
+        Image {
+            transform-scale-x: Theme.flip;
+            width: parent.width;
+            height: parent.height;
+            image-fit: contain;
+            source: State.rec-picture;
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { Api.rec-do("play", State.rec-open); } }
+    }
+    Rectangle {
+        height: 72px;
+        transform-scale-x: Theme.flip;
+        border-radius: 10px * Theme.round;
+        background: Theme.bg2;
+        border-width: 1px;
+        border-color: Theme.line;
+        wave := Rectangle {
+            x: root.grip;
+            width: parent.width - 2 * root.grip;
+            if !State.rec-wave-ready: Text { transform-scale-x: Theme.flip; text: @tr("Drawing the sound…"); color: Theme.muted; font-size: 12px; }
+            if State.rec-wave-ready: Image {
+                x: 0px;
+                width: parent.width;
+                height: 56px;
+                image-fit: fill;
+                source: State.rec-wave;
+                colorize: #ffffff48;
+            }
+            // Played so far.
+            if State.rec-wave-ready: Rectangle {
+                x: 0px;
+                width: parent.width * State.rec-pos;
+                clip: true;
+                Image {
+                    x: 0px;
+                    width: wave.width;
+                    height: 56px;
+                    image-fit: fill;
+                    source: State.rec-wave;
+                    colorize: Theme.accent;
+                }
+            }
+            // What the saved part leaves out.
+            Rectangle { x: 0px; width: parent.width * State.rec-a; background: #000000a0; }
+            Rectangle { x: parent.width * State.rec-b; width: parent.width - self.x; background: #000000a0; }
+            Rectangle { x: parent.width * State.rec-pos - 1px; width: 2px; background: #ffffff; }
+            for h in 2: Rectangle {
+                property <float> at: h == 0 ? State.rec-a : State.rec-b;
+                x: h == 0 ? wave.width * at - self.width : wave.width * at;
+                y: 6px;
+                width: 10px;
+                height: parent.height - 12px;
+                border-radius: 4px;
+                background: wta.grab == h + 1 || wta.near == h + 1 ? #ffffff : Theme.accent;
+                Rectangle { width: 2px; height: 16px; border-radius: 1px; background: #00000070; }
+            }
+        }
+        wta := TouchArea {
+            // 1 the first handle, 2 the last, 3 the sound itself.
+            property <int> grab;
+            property <float> at: clamp((self.mouse-x - root.grip) / wave.width, 0, 1);
+            property <length> from-a: abs(self.mouse-x - root.grip - wave.width * State.rec-a + 5px);
+            property <length> from-b: abs(self.mouse-x - root.grip - wave.width * State.rec-b - 5px);
+            out property <int> near: !self.has-hover ? 0 : from-a <= 9px && from-a <= from-b ? 1 : from-b <= 9px ? 2 : 0;
+            mouse-cursor: self.grab == 1 || self.grab == 2 || self.near > 0 ? MouseCursor.ew-resize : MouseCursor.pointer;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    self.grab = self.near > 0 ? self.near : 3;
+                    if (self.grab == 3) { Api.rec-seek(self.at); }
+                }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    self.grab = 0;
+                }
+            }
+            moved => {
+                if (self.grab == 1) { State.rec-a = min(self.at, State.rec-b - 0.002); Api.rec-trim(); }
+                if (self.grab == 2) { State.rec-b = max(self.at, State.rec-a + 0.002); Api.rec-trim(); }
+                if (self.grab == 3) { Api.rec-seek(self.at); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: State.rec-pos-text + " / " + State.rec-length; color: Theme.text2; font-size: 12px; font-weight: 600; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center;
+            horizontal-stretch: 1;
+            text: State.rec-a > 0 || State.rec-b < 1 ? @tr("Between the handles: {}", State.rec-part) : @tr("Drag the two ends to keep only a part.");
+            color: Theme.muted;
+            font-size: 12px;
+            overflow: elide;
+        }
+        if State.rec-a > 0 || State.rec-b < 1: Btn { small: true; kind: 3; text: @tr("Whole recording"); clicked => { State.rec-a = 0; State.rec-b = 1; Api.rec-trim(); } }
+        if State.rec-a > 0 || State.rec-b < 1: Btn {
+            small: true;
+            kind: 1;
+            icon: Icons.cut;
+            enabled: !State.rec-cutting;
+            text: State.rec-cutting ? @tr("Saving…") : @tr("Save this part");
+            clicked => { Api.rec-do("cut", State.rec-open); }
+        }
+    }
+}
+
+/// One of the things to copy.
+component CopyPart inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    callback clicked;
+    border-radius: 6px * Theme.round;
+    background: ta.pressed ? Theme.accent.with-alpha(0.35) : ta.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+    animate background { duration: 120ms; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 5px;
+        VerticalLayout { alignment: center; Icon { d: root.icon; size: 14px; color: ta.has-hover ? #ffffff : Theme.accent; } }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: root.text; color: ta.has-hover ? #ffffff : Theme.text2; font-size: 12px; font-weight: 600; }
+    }
+}
+
+component RecItem inherits VerticalLayout {
+    in property <RecRow> rec;
+    in property <bool> first;
+    property <bool> open: State.rec-open == rec.path;
+    property <bool> renaming: State.rec-renaming == rec.path;
+    if root.rec.day != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: bottom;
+        height: root.first ? 26px : 44px;
+        text: root.rec.day;
+        color: Theme.text2;
+        font-size: 13px;
+        font-weight: 700;
+    }
+    Rectangle { height: root.rec.day != "" ? 8px : 6px; }
+    Card {
+        border-color: root.open ? Theme.accent.with-alpha(0.5) : Theme.line;
+        VerticalLayout {
+            Rectangle {
+                height: 68px;
+                background: ita.has-hover && !root.open ? #ffffff06 : transparent;
+                ita := TouchArea { mouse-cursor: pointer; clicked => { Api.rec-do("open", root.rec.path); } }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        pic := Rectangle {
+                            width: 78px;
+                            height: 46px;
+                            border-radius: 7px * Theme.round;
+                            clip: true;
+                            property <bool> on: root.open && State.rec-playing;
+                            background: root.rec.video ? #000000 : Theme.accent.with-alpha(pta.has-hover ? 0.24 : 0.12);
+                            if root.rec.has-thumb: Image { transform-scale-x: Theme.flip; width: 100%; height: 100%; image-fit: cover; source: root.rec.thumb; }
+                            if root.rec.has-thumb: Rectangle { background: pta.has-hover ? #00000040 : #00000070; }
+                            Rectangle {
+                                width: 28px;
+                                height: 28px;
+                                border-radius: 14px;
+                                background: pic.on ? Theme.accent : root.rec.video ? #000000a0 : transparent;
+                                Icon { d: pic.on ? Icons.pause : Icons.play; size: 19px; color: pic.on ? Theme.on-accent : root.rec.video ? #ffffff : Theme.accent; }
+                            }
+                            pta := TouchArea { mouse-cursor: pointer; clicked => { Api.rec-do("play", root.rec.path); } }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        if root.renaming: HorizontalLayout {
+                            spacing: 6px;
+                            field := TextBox {
+                                horizontal-stretch: 1;
+                                text: root.rec.name;
+                                autofocus: true;
+                                accepted(t) => { Api.rec-rename(root.rec.path, t); }
+                            }
+                            Btn { kind: 1; icon: Icons.check; clicked => { Api.rec-rename(root.rec.path, field.text); } }
+                            Btn { kind: 3; icon: Icons.close; clicked => { State.rec-renaming = ""; } }
+                        }
+                        if !root.renaming: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: root.rec.name; color: Theme.text; font-weight: 600; overflow: elide; }
+                        if !root.renaming: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: root.rec.sub; color: Theme.muted; font-size: 12px; overflow: elide; }
+                    }
+                    if !root.renaming: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: root.rec.time; color: Theme.text2; font-size: 13px; font-weight: 600; }
+                    // The same width in every row, so the lengths line up.
+                    if !root.renaming: HorizontalLayout {
+                        width: 246px;
+                        alignment: end;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 32px;
+                                border-radius: 8px * Theme.round;
+                                background: Theme.panel2;
+                                border-width: 1px;
+                                border-color: Theme.line2;
+                                HorizontalLayout {
+                                    padding: 3px;
+                                    spacing: 2px;
+                                    if !root.rec.video: CopyPart { icon: Icons.copy; text: @tr("Copy"); clicked => { Api.rec-do("copy-2", root.rec.path); } }
+                                    if root.rec.video: CopyPart { icon: Icons.copy; text: @tr("Video"); clicked => { Api.rec-do("copy-0", root.rec.path); } }
+                                    if root.rec.video: CopyPart { icon: Icons.copy; text: @tr("Sound"); clicked => { Api.rec-do("copy-1", root.rec.path); } }
+                                    if root.rec.video: CopyPart { icon: Icons.copy; text: @tr("Both"); clicked => { Api.rec-do("copy-2", root.rec.path); } }
+                                }
+                            }
+                        }
+                    }
+                    if !root.renaming: VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 2px;
+                            Btn { small: true; kind: 3; icon: Icons.edit; clicked => { State.rec-renaming = root.rec.path; } }
+                            Btn { small: true; kind: 3; icon: Icons.folder; clicked => { Api.rec-do("show", root.rec.path); } }
+                            DeleteBtn { small: true; text: ""; confirmed => { Api.rec-do("delete", root.rec.path); } }
+                        }
+                    }
+                }
+            }
+            if root.open: Player { }
+        }
+    }
+}
+
+/// The two parts of the page.
+component Tabs inherits HorizontalLayout {
+    spacing: 8px;
+    padding-bottom: 12px;
+    Seg {
+        items: [{ text: @tr("Record"), icon: Icons.record }, { text: State.rec-total > 0 ? @tr("Recordings ({})", State.rec-total) : @tr("Recordings"), icon: Icons.list }];
+        current: State.rec-tab;
+        picked(i) => { State.rec-tab = i; Api.rec-do("refresh", ""); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    Btn { icon: Icons.folder; text: @tr("Open the folder"); clicked => { Api.rec-do("open-folder", ""); } }
+}
+
+component AutoClean inherits Option {
+    last: true;
+    title: @tr("Clear old ones by itself");
+    desc: State.rec-clean == 0 ? @tr("Off: nothing is cleared unless you do it.") : @tr("They go to the Recycle Bin. The ones you renamed stay.");
+    Seg {
+        items: [{ text: @tr("Off"), icon: "" }, { text: @tr("After a week"), icon: "" }, { text: @tr("After a month"), icon: "" }, { text: @tr("After 3 months"), icon: "" }];
+        current: State.rec-clean;
+        picked(i) => { Api.pk-set("rec-clean", i); }
+    }
+}
+
+component Options inherits VerticalLayout {
+    ToolHead {
+        icon: State.rec-on ? Icons.record : State.rec-screen ? Icons.monitor : Icons.wave;
+        tint: Theme.danger;
+        title: @tr("Sound and screen recorder");
+        desc: @tr("The shortcut starts it, and pressing it again stops and saves.");
+        uses: State.tool-uses[13];
+        at: 13;
+        name: "Start or Stop Recording";
+        tray: 9;
+        run-text: State.rec-on ? @tr("Stop and save") : @tr("Start recording");
+        run-icon: State.rec-on ? Icons.stop : Icons.record;
+        run-kind: State.rec-on ? 4 : 0;
+        tray-desc: @tr("One click on it starts recording, and another stops and saves.");
+    }
+    if State.rec-on: Rectangle { height: 10px; }
+    if State.rec-on: Card {
+        border-color: Theme.danger.with-alpha(0.5);
+        HorizontalLayout {
+            padding: 18px;
+            padding-left: 22px;
+            padding-right: 22px;
+            spacing: 20px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: 12px; height: 12px; border-radius: 6px; background: Theme.danger; }
+            }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: State.rec-time; color: #ffffff; font-size: 24px; font-weight: 700; min-width: 84px; }
+            if State.rec-live-screen: VerticalLayout { alignment: center; Tag { kind: 4; icon: Icons.monitor; text: @tr("Screen"); } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 8px;
+                if State.rec-what != 2: Level { icon: Icons.monitor; text: @tr("Computer"); value: State.rec-pc; tint: Theme.accent; }
+                if State.rec-what != 0: Level { icon: Icons.mic; text: @tr("Mic"); value: State.rec-mic; tint: Theme.ok; }
+            }
+        }
+    }
+    Rectangle { height: 10px; }
+    Card {
+        Option {
+            last: true;
+            title: @tr("What it records");
+            desc: !State.rec-screen ? @tr("The sound only.") : State.rec-vid-sound == 0 ? @tr("The screen the pointer is on, with the sound, in one MP4 file.") : @tr("The screen the pointer is on, with the sound.");
+            Seg {
+                items: [{ text: @tr("Sound"), icon: Icons.wave }, { text: @tr("Screen and sound"), icon: Icons.monitor }];
+                current: State.rec-screen ? 1 : 0;
+                picked(i) => { Api.pk-set("rec-screen", i); }
+            }
+        }
+    }
+    if State.rec-suggest: Rectangle { height: 10px; }
+    if State.rec-suggest: Card {
+        border-color: Theme.accent.with-alpha(0.4);
+        Option {
+            last: true;
+            title: @tr("Ready-made shortcuts");
+            desc: @tr("Ctrl + Alt + R starts and stops a recording, and Ctrl + Alt + S saves the last minutes. You can change them any time.");
+            Btn { kind: 1; icon: Icons.plus; text: @tr("Add them"); clicked => { Api.rec-do("suggest", ""); } }
+        }
+    }
+    Rectangle { height: 10px; }
+    ToolHead {
+        icon: Icons.history;
+        tint: Theme.accent;
+        title: @tr("Save what just happened");
+        desc: @tr("Keeps the last minutes in memory all the time. When something is worth keeping, press the shortcut and they're saved. Until then nothing is written to the disk.");
+        uses: State.tool-uses[14];
+        at: 14;
+        name: "Save Last Minutes";
+        tray: 10;
+        run-text: @tr("Save now");
+        run-icon: Icons.download;
+        show-run: State.rec-keep;
+        optional: !State.rec-keep;
+        tray-desc: @tr("One click on it saves the last minutes.");
+        VerticalLayout { alignment: center; Toggle { on: State.rec-keep; toggled(v) => { Api.pk-set("rec-keep", v ? 1 : 0); } } }
+    }
+    Rectangle { height: 10px; }
+    Card {
+        VerticalLayout {
+            Option {
+                title: @tr("How many minutes");
+                desc: @tr("Uses up to {} MB of memory. Silence uses none.", State.rec-mb) + (State.rec-keep ? "\n" + @tr("In memory now: {}", State.rec-held) : "");
+                Seg {
+                    items: [{ text: "1", icon: "" }, { text: "3", icon: "" }, { text: "5", icon: "" }, { text: "10", icon: "" }, { text: "15", icon: "" }, { text: "30", icon: "" }];
+                    current: State.rec-minutes;
+                    picked(i) => { Api.pk-set("rec-minutes", i); }
+                }
+            }
+            Option {
+                last: true;
+                title: @tr("The screen too");
+                desc: @tr("The last minutes of the main screen are kept with the sound. The graphics card packs them, with little work for the processor.");
+                Toggle { on: State.rec-keep-screen; toggled(v) => { Api.pk-set("rec-keep-screen", v ? 1 : 0); } }
+            }
+        }
+    }
+    SectionTitle { text: @tr("WHEN IT'S SAVED"); }
+    Card {
+        VerticalLayout {
+            Option {
+                title: @tr("Copy it right away");
+                desc: @tr("The file goes to the clipboard, ready to paste in a chat or a folder.");
+                last: !State.rec-copy;
+                Toggle { on: State.rec-copy; toggled(v) => { Api.pk-set("rec-copy", v ? 1 : 0); } }
+            }
+            if State.rec-copy: Option {
+                last: true;
+                title: @tr("Keep it in the clipboard history");
+                desc: @tr("It shows in InputForge's own clipboard history, to paste again later.");
+                Toggle { on: State.rec-history; toggled(v) => { Api.pk-set("rec-history", v ? 1 : 0); } }
+            }
+        }
+    }
+    if State.rec-screen || State.rec-keep-screen: SectionTitle { text: @tr("THE VIDEO"); }
+    if State.rec-screen || State.rec-keep-screen: Card {
+        VerticalLayout {
+            Option {
+                title: @tr("How light");
+                desc: @tr("{} MB an hour at most. A screen that hardly moves takes far less.", State.rec-vid-mb);
+                Seg {
+                    items: [{ text: @tr("Very light"), icon: "" }, { text: @tr("Balanced"), icon: "" }, { text: @tr("Sharp"), icon: "" }];
+                    current: State.rec-vid-preset;
+                    picked(i) => { Api.pk-set("rec-vid-preset", i); }
+                }
+            }
+            Option {
+                title: @tr("Size");
+                desc: @tr("A smaller picture is a lighter file. It's never made larger than the screen.");
+                Seg {
+                    items: [{ text: "720p", icon: "" }, { text: "1080p", icon: "" }, { text: @tr("As the screen"), icon: "" }];
+                    current: State.rec-vid-size;
+                    picked(i) => { Api.pk-set("rec-vid-size", i); }
+                }
+            }
+            Option {
+                title: @tr("Pictures a second");
+                desc: State.rec-vid-fps < 2 ? @tr("Enough for lessons, meetings and work.") : State.rec-vid-fps == 2 ? @tr("Smooth enough for almost everything.") : @tr("The smoothest, for games.");
+                Seg {
+                    items: [{ text: "10", icon: "" }, { text: "15", icon: "" }, { text: "30", icon: "" }, { text: "60", icon: "" }];
+                    current: State.rec-vid-fps;
+                    picked(i) => { Api.pk-set("rec-vid-fps", i); }
+                }
+            }
+            Option {
+                title: @tr("Clearness");
+                desc: @tr("How much detail is kept when the picture moves.");
+                Seg {
+                    items: [{ text: @tr("Small file"), icon: "" }, { text: @tr("Good"), icon: "" }, { text: @tr("Best"), icon: "" }];
+                    current: State.rec-vid-quality;
+                    picked(i) => { Api.pk-set("rec-vid-quality", i); }
+                }
+            }
+            Option {
+                title: @tr("Its sound");
+                desc: State.rec-vid-sound == 0 ? @tr("One MP4 file with the sound in it.") : State.rec-vid-sound == 1 ? @tr("A video without sound, and a sound file beside it.") : @tr("A video with the sound in it, and a sound file beside it for speech to text.");
+                Seg {
+                    items: [{ text: @tr("In the video"), icon: "" }, { text: @tr("Its own file"), icon: "" }, { text: @tr("Both"), icon: "" }];
+                    current: State.rec-vid-sound;
+                    picked(i) => { Api.pk-set("rec-vid-sound", i); }
+                }
+            }
+            // (One file with the sound in it needs no choosing.)
+            if State.rec-copy && State.rec-vid-sound != 0: Option {
+                title: @tr("What to copy of a screen recording");
+                desc: State.rec-copy-what == 0 ? @tr("The video file.") : State.rec-copy-what == 1 ? @tr("The sound file only. The video is in the folder.") : @tr("The video file and the sound file together.");
+                Seg {
+                    items: [{ text: @tr("Video"), icon: Icons.monitor }, { text: @tr("Sound"), icon: Icons.wave }, { text: @tr("Both"), icon: Icons.plus }];
+                    current: State.rec-copy-what;
+                    picked(i) => { Api.pk-set("rec-copy-what", i); }
+                }
+            }
+            Option {
+                last: true;
+                title: @tr("Show the mouse pointer");
+                desc: @tr("Whoever watches sees where you point.");
+                Toggle { on: State.rec-vid-pointer; toggled(v) => { Api.pk-set("rec-vid-pointer", v ? 1 : 0); } }
+            }
+        }
+    }
+    SectionTitle { text: @tr("THE SOUND"); }
+    Card {
+        VerticalLayout {
+            Option {
+                title: @tr("Which sound");
+                desc: State.rec-what == 0 ? @tr("Everything you hear from the computer, without your voice.")
+                    : State.rec-what == 1 ? @tr("With the microphone Windows is set to. With Bluetooth headphones, using their microphone lowers the sound quality.")
+                    : @tr("Only the microphone Windows is set to, for voice notes.");
+                Seg {
+                    items: [{ text: @tr("Computer"), icon: Icons.monitor }, { text: @tr("Computer and mic"), icon: Icons.plus }, { text: @tr("Mic"), icon: Icons.mic }];
+                    current: State.rec-what;
+                    picked(i) => { Api.pk-set("rec-what", i); }
+                }
+            }
+            if State.rec-what == 1: Option {
+                title: @tr("A file for each");
+                desc: @tr("The computer in one file and your microphone in another. When turned into text, you know who said what.");
+                Toggle { on: State.rec-split; toggled(v) => { Api.pk-set("rec-split", v ? 1 : 0); } }
+            }
+            Option {
+                title: @tr("File type");
+                desc: State.rec-format == 0 ? @tr("Opens everywhere. The usual choice.")
+                    : State.rec-format == 1 ? @tr("A bit clearer than MP3 at the same size. Opens on phones and computers.")
+                    : State.rec-format == 2 ? @tr("Nothing lost, in about half the size of WAV.")
+                    : State.rec-format == 3 ? @tr("Nothing lost, and the biggest: about 700 MB an hour.")
+                    : State.rec-format == 4 ? @tr("Made for turning speech into text: about 15 MB an hour, small enough for most sites.")
+                    : @tr("For turning speech into text at its most accurate: about 115 MB an hour.");
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        FormatPick { index: 0; text: "MP3"; }
+                        FormatPick { index: 1; text: "M4A"; }
+                        FormatPick { index: 2; text: "FLAC"; }
+                        FormatPick { index: 3; text: "WAV"; }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; text: @tr("For speech to text"); color: Theme.muted; font-size: 11px; font-weight: 600; }
+                        FormatPick { index: 4; text: "MP3"; }
+                        FormatPick { index: 5; text: "WAV"; }
+                    }
+                }
+            }
+            if State.rec-format < 2: Option {
+                title: @tr("Quality");
+                desc: State.rec-quality == 0 ? @tr("About {} MB an hour.", 58) : State.rec-quality == 1 ? @tr("About {} MB an hour.", 86) : @tr("About {} MB an hour.", 144);
+                Seg {
+                    items: [{ text: @tr("Small"), icon: "" }, { text: @tr("Good"), icon: "" }, { text: @tr("Best"), icon: "" }];
+                    current: State.rec-quality;
+                    picked(i) => { Api.pk-set("rec-quality", i); }
+                }
+            }
+        }
+    }
+    SectionTitle { text: @tr("THE FOLDER"); }
+    Card {
+        VerticalLayout {
+            Option {
+                title: @tr("Everything is saved here");
+                desc: State.rec-folder;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Btn { small: true; text: @tr("Change"); icon: Icons.edit; clicked => { Api.rec-do("pick-folder", ""); } }
+                    Btn { small: true; text: @tr("Open"); icon: Icons.folder; clicked => { Api.rec-do("open-folder", ""); } }
+                }
+            }
+            AutoClean { }
+        }
+    }
+}
+
+component List inherits VerticalLayout {
+    HorizontalLayout {
+        spacing: 12px;
+        Seg {
+            items: [{ text: @tr("All"), icon: "" }, { text: @tr("Sound"), icon: Icons.wave }, { text: @tr("Screen"), icon: Icons.monitor }];
+            current: State.rec-filter;
+            picked(i) => { Api.rec-do("filter", i); }
+        }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; vertical-alignment: center; horizontal-stretch: 1; text: State.rec-total > 0 ? State.rec-size : ""; color: Theme.muted; font-size: 12px; }
+        if State.rec-total > 0: Btn { icon: Icons.broom; text: @tr("Clean up"); kind: State.rec-clearing ? 1 : 0; clicked => { State.rec-clearing = !State.rec-clearing; } }
+    }
+    if State.rec-clearing && State.rec-total > 0: Rectangle { height: 10px; }
+    if State.rec-clearing && State.rec-total > 0: Card {
+        VerticalLayout {
+            Option {
+                title: @tr("Clear now");
+                desc: @tr("They go to the Recycle Bin, so you can still get them back.");
+                HorizontalLayout {
+                    spacing: 6px;
+                    if State.rec-old-week != "": DeleteBtn { small: true; text: @tr("Older than a week: {}", State.rec-old-week); confirmed => { Api.rec-do("clean", "7"); } }
+                    if State.rec-old-month != "": DeleteBtn { small: true; text: @tr("Older than a month: {}", State.rec-old-month); confirmed => { Api.rec-do("clean", "30"); } }
+                    DeleteBtn { small: true; text: @tr("All of them"); confirmed => { Api.rec-do("clean", "0"); } }
+                }
+            }
+            AutoClean { }
+        }
+    }
+    Rectangle { height: 6px; }
+    if State.rec-rows.length == 0: Card {
+        Text {
+            transform-scale-x: Theme.flip;
+            height: 120px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: State.rec-total > 0 ? @tr("None of this kind.") : @tr("Your recordings show here, to play, copy, cut and rename.");
+            color: Theme.muted;
+        }
+    }
+    for r[i] in State.rec-rows: RecItem { rec: r; first: i == 0; }
+    if State.rec-more: HorizontalLayout {
+        padding: 12px;
+        alignment: center;
+        Btn { small: true; kind: 3; icon: Icons.chevron-down; text: @tr("Show more"); clicked => { Api.rec-do("more", ""); } }
+    }
+}
+
+export component RecorderPane inherits VerticalLayout {
+    alignment: start;
+    init => { Api.rec-do("refresh", ""); }
+    Tabs { }
+    if State.rec-tab == 0: Options { }
+    if State.rec-tab == 1: List { }
+}

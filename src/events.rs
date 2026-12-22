@@ -21,6 +21,8 @@ pub enum Event {
     Learn(serde_json::Value),
     /// The game library changed (a scan found something, or a game was edited).
     Library,
+    /// The sound recorder started, stopped or saved something.
+    Recorder,
     /// A controller button for Big Picture, while it is in front (repeats when held).
     Nav(&'static str),
 }

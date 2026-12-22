@@ -1365,7 +1365,7 @@ pub fn shot(out: String, arabic: bool) {
                     let png = crate::sysinfo::encode_png(img.width(), img.height(), img.as_bytes());
                     let _ = std::fs::write(&out, png);
                 }
-                std::process::exit(0);
+                crate::end();
             })
         });
     });

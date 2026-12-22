@@ -566,7 +566,7 @@ pub fn shot(out: String) {
                     Err(e) => eprintln!("snapshot: {e}"),
                 }
             }
-            std::process::exit(0);
+            crate::end();
         })
     });
 }

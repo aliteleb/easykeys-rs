@@ -73,7 +73,7 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    const NAMES: [&str; 13] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory"];
+    const NAMES: [&str; 15] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory", "Start or Stop Recording", "Save Last Minutes"];
     let all: Vec<slint::SharedString> = NAMES.iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
     let chips: Vec<slint::ModelRc<super::ToolUse>> = NAMES.iter().map(|n| slint::ModelRc::new(slint::VecModel::from(chips(u, n)))).collect();
@@ -107,6 +107,7 @@ pub fn render(u: &mut Ui) {
     s.set_mon_auto(super::statsbar::AUTO.iter().position(|a| *a == m.auto).unwrap_or(0) as i32);
     s.set_mon_battery(crate::monitor::latest().is_some_and(|x| x.battery >= 0) || m.items.iter().any(|i| i == "battery"));
     super::settings::render(u);
+    super::recorder::render(u);
 }
 
 /// Brings in Ditto's history, off the UI thread (a big one takes a while).
@@ -186,6 +187,11 @@ pub fn wire(api: &Api) {
     api.on_pk_set(|key, v| {
         if key == "tray" {
             with(move |u| super::traytools::toggle(u, v.max(0) as usize));
+            return;
+        }
+        if key.starts_with("rec-") {
+            let key = key.to_string();
+            with(move |u| super::recorder::set(u, &key, v));
             return;
         }
         if key.starts_with("mon-") {

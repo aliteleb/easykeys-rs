@@ -17,6 +17,7 @@ mod monitor;
 mod notify;
 mod overlay;
 mod picker;
+mod recorder;
 mod tools;
 mod snip;
 mod clips;
@@ -26,6 +27,18 @@ mod startup;
 mod sysinfo;
 mod ui;
 mod update;
+
+/// Ends InputForge at once.
+pub fn end() -> ! {
+    // A development build watches its pages from a thread, which can't be
+    // waited for once the process is ending.
+    #[cfg(feature = "live-ui")]
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::exit(0)
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -292,6 +305,8 @@ fn apply_startup_settings() {
         }
         overlay::start();
         clips::start();
+        recorder::sync();
+        recorder::keep_clean();
         hardware::start();
     });
 }
@@ -302,6 +317,7 @@ pub fn settings_changed(key: &str) -> Option<String> {
     match key {
         "ProfileSwitching" | "ActiveProfile" => app::app().apply(),
         "LockMicState" => mic::set_lock(setting(key, true)),
+        "RecKeep" | "RecMinutes" | "RecWhat" | "RecKeepScreen" | "RecVidSize" | "RecVidFps" | "RecVidQuality" | "RecVidPointer" => recorder::sync(),
         "MicRgbSync" => {
             let on = setting(key, false);
             if !hardware::rgb::set_enabled(on) {
