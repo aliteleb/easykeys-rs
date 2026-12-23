@@ -520,30 +520,49 @@ pub(crate) fn rtl_first(text: &str) -> bool {
     false
 }
 
+/// A font for GDI, `px` pixels high.
+pub(crate) fn font(face: &str, weight: i32, px: i32) -> windows::Win32::Graphics::Gdi::HFONT {
+    let face_w: Vec<u16> = real_weight(face, weight).encode_utf16().chain(Some(0)).collect();
+    unsafe { CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, FF_DONTCARE.0 as u32, PCWSTR(face_w.as_ptr())) }
+}
+
+/// Vazirmatn's own heavier letters: asked for a weight, GDI thickens the
+/// regular ones instead, and their dots run together.
+fn real_weight(face: &str, weight: i32) -> &str {
+    static NAMED: OnceLock<bool> = OnceLock::new();
+    let name = match weight {
+        _ if face != "Vazirmatn" => return face,
+        ..=450 => return face,
+        ..=550 => "Vazirmatn Medium",
+        ..=650 => "Vazirmatn SemiBold",
+        ..=750 => "Vazirmatn Bold",
+        _ => "Vazirmatn ExtraBold",
+    };
+    // An older Windows may not know a font's weights by name.
+    let named = NAMED.get_or_init(|| unsafe {
+        use windows::Win32::Graphics::Gdi::GetTextFaceW;
+        let wide: Vec<u16> = "Vazirmatn SemiBold".encode_utf16().chain(Some(0)).collect();
+        let dc = CreateCompatibleDC(None);
+        let font = CreateFontW(-20, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, FF_DONTCARE.0 as u32, PCWSTR(wide.as_ptr()));
+        let old = SelectObject(dc, font.into());
+        let mut got = [0u16; 64];
+        let n = GetTextFaceW(dc, Some(&mut got)) as usize;
+        SelectObject(dc, old);
+        let _ = DeleteObject(font.into());
+        let _ = DeleteDC(dc);
+        got[..n.min(64)].starts_with(&wide[..wide.len() - 1])
+    });
+    if *named { name } else { face }
+}
+
 /// Text coverage in a given font and weight: (width, height, alpha).
 pub(crate) fn text_mask_in(text: &str, px: i32, weight: i32, face: &str) -> (u32, u32, Vec<u8>) {
     let wide: Vec<u16> = text.encode_utf16().collect();
-    let face_w: Vec<u16> = face.encode_utf16().chain(Some(0)).collect();
     unsafe {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));
         ReleaseDC(None, screen);
-        let font = CreateFontW(
-            -px,
-            0,
-            0,
-            0,
-            weight,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS,
-            ANTIALIASED_QUALITY,
-            FF_DONTCARE.0 as u32,
-            PCWSTR(face_w.as_ptr()),
-        );
+        let font = font(face, weight, px);
         let old_font = SelectObject(dc, font.into());
         let mut size = SIZE::default();
         let _ = GetTextExtentPoint32W(dc, &wide, &mut size);

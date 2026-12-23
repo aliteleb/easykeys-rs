@@ -153,9 +153,11 @@ fn close_exe(exe: &str) -> Result<(), String> {
     let _ = Command::new("taskkill.exe").args(["/F", "/IM", exe, "/FI", &filter]).creation_flags(NO_WINDOW).output();
     std::thread::sleep(std::time::Duration::from_millis(400));
     if running() {
-        // It runs as administrator: closing it needs the same.
+        // It runs as administrator: closing it needs the same. One string, with
+        // the filter in quotes: Start-Process joins a list without any, and
+        // taskkill refuses the filter in pieces.
         let _ = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &format!("Start-Process taskkill -ArgumentList '/F','/IM','{exe}','/FI','{filter}' -Verb RunAs -Wait -WindowStyle Hidden")])
+            .args(["-NoProfile", "-Command", &format!("Start-Process taskkill -ArgumentList '/F /IM \"{exe}\" /FI \"{filter}\"' -Verb RunAs -Wait -WindowStyle Hidden")])
             .creation_flags(NO_WINDOW)
             .output();
         std::thread::sleep(std::time::Duration::from_millis(400));
@@ -416,4 +418,27 @@ pub fn run(mode: Mode) {
         w.invoke_primary();
     }
     let _ = slint::run_event_loop();
+}
+
+#[cfg(test)]
+mod tests {
+    /// `cargo test closes_a_program_run_as_administrator -- --ignored`: Windows
+    /// may ask for administrator rights, twice. Not from an administrator's
+    /// shell, where closing it is never refused.
+    #[test]
+    #[ignore = "starts a program as administrator"]
+    fn closes_a_program_run_as_administrator() {
+        use super::{Command, CommandExt, NO_WINDOW};
+        let exe = std::env::temp_dir().join("inputforge-admin-test.exe");
+        let name = "inputforge-admin-test.exe";
+        std::fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
+        let start = format!("Start-Process '{}' -ArgumentList '-n 60 127.0.0.1' -Verb RunAs -WindowStyle Hidden", exe.display());
+        assert!(Command::new("powershell.exe").args(["-NoProfile", "-Command", &start]).creation_flags(NO_WINDOW).status().unwrap().success());
+        let refused = !Command::new("taskkill.exe").args(["/F", "/IM", name]).creation_flags(NO_WINDOW).output().unwrap().status.success();
+        assert!(refused, "it wasn't running as administrator");
+        assert_eq!(super::close_exe(name), Ok(()));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        // Only possible once it's closed.
+        std::fs::remove_file(&exe).unwrap();
+    }
 }

@@ -105,6 +105,9 @@ msgstr "‏بعد شهر"
 msgid "After a week"
 msgstr "‏بعد أسبوع"
 
+msgid "Align"
+msgstr "‏محاذاة"
+
 msgid "All files (*.*)"
 msgstr "‏كل الملفات (*.*)"
 
@@ -186,6 +189,9 @@ msgstr "‏الأفضل"
 msgid "Between the handles: {}"
 msgstr "‏بين المقبضين: {}"
 
+msgid "Bigger"
+msgstr "‏أكبر"
+
 msgid "Binding added"
 msgstr "‏أُضيف الاختصار"
 
@@ -200,6 +206,9 @@ msgstr "‏الاختصارات"
 
 msgid "Bindings"
 msgstr "‏الاختصارات"
+
+msgid "Bold"
+msgstr "‏عريض"
 
 msgid "Both"
 msgstr "‏الاثنان"
@@ -1667,6 +1676,9 @@ msgstr "‏ملف صغير"
 
 msgid "Small"
 msgstr "‏حجم أصغر"
+
+msgid "Smaller"
+msgstr "‏أصغر"
 
 msgid "Smooth enough for almost everything."
 msgstr "‏سلسة بما يكفي لكل شيء تقريبًا."

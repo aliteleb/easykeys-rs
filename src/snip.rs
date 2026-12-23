@@ -6,6 +6,8 @@
 //! screen or the app that was in front instead, then pen, line, arrow, box,
 //! marker, text and blur to draw on it, in six colors
 //! (the wheel sets the size; Shift keeps lines straight and boxes square).
+//! A text has a box around it: drag it to move it, its corners for bigger
+//! letters, its sides for shorter lines, and the buttons over it for the rest.
 //! Enter / Ctrl+C copies, Ctrl+S saves, O copies the text in it, Ctrl+Z
 //! undoes, Esc or right-click closes.
 //!
@@ -22,6 +24,9 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
+
+mod text;
+mod textbox;
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 
@@ -58,10 +63,60 @@ const COLORS: [(u8, u8, u8); 6] = [(0xff, 0x3b, 0x4e), (0xff, 0xc4, 0x1f), (0x2e
 struct Shape {
     tool: Tool,
     color: (u8, u8, u8),
+    /// How thick its lines are; for a text, how high its letters.
     size: f32,
     /// Window pixels.
     pts: Vec<(f32, f32)>,
-    text: String,
+    words: text::Words,
+}
+
+/// A box in window pixels: left, top, width, height.
+type Box4 = (f32, f32, f32, f32);
+
+impl Shape {
+    /// The room between a text and its box.
+    fn pad(&self) -> (f32, f32) {
+        ((self.size * 0.4).max(6.0), (self.size * 0.12).max(3.0))
+    }
+
+    /// The box around a text.
+    fn frame(&self) -> Box4 {
+        let ((x, y), (px, py)) = (self.pts[0], self.pad());
+        let w = self.words.lay.w;
+        (if self.words.rtl { x - w } else { x } - px, y - py, w + 2.0 * px, self.words.lay.h() + 2.0 * py)
+    }
+
+    /// Puts the box's top left corner there.
+    fn put(&mut self, left: f32, top: f32) {
+        let (px, py) = self.pad();
+        self.pts[0] = (left + px + if self.words.rtl { self.words.lay.w } else { 0.0 }, top + py);
+    }
+
+    fn relay(&mut self) {
+        self.words.relay(self.size);
+    }
+
+    /// Keeps a text being written inside the area: at its edge the lines
+    /// break; a text begun right beside it moves away for some room first.
+    fn fit(&mut self, sel: &RECT) {
+        let (px, py) = self.pad();
+        let (l, r) = (sel.left as f32 + px, sel.right as f32 - px);
+        let x = self.pts[0].0;
+        let room = if self.words.rtl { x - l } else { r - x };
+        let need = self.words.lay.w;
+        if self.words.wrap.is_none() && need > room {
+            let want = need.min(self.size * 10.0).min(r - l).max(room);
+            self.pts[0].0 += if self.words.rtl { want - room } else { room - want };
+            if need > want {
+                self.words.wrap = Some(want.max(self.size * 2.0));
+                self.relay();
+            }
+        }
+        let over = self.pts[0].1 + self.words.lay.h() + py - sel.bottom as f32;
+        if over > 0.0 {
+            self.pts[0].1 = (self.pts[0].1 - over).max(sel.top as f32 + py);
+        }
+    }
 }
 
 /// The pixmaps are sent to Windows as BGRA, so colors go in blue first.
@@ -77,8 +132,9 @@ fn text_face(s: &str) -> &'static str {
     if has_arabic(s) { crate::overlay::arabic_face() } else { "Segoe UI Variable Display" }
 }
 
-fn text_px(size: f32) -> i32 {
-    (size * 5.0).max(14.0) as i32
+/// Dark on light colors, white on dark ones.
+fn over(c: (u8, u8, u8)) -> (u8, u8, u8) {
+    if c.0 as u32 * 3 + c.1 as u32 * 6 + c.2 as u32 > 1550 { (0x14, 0x15, 0x18) } else { (0xff, 0xff, 0xff) }
 }
 
 /// A 32-bit picture Windows can draw with its alpha.
@@ -90,21 +146,27 @@ struct Dib {
     h: i32,
 }
 
+/// An empty 32-bit bitmap and its pixels, from the top.
+fn section(dc: HDC, w: i32, h: i32) -> Option<(HBITMAP, *mut u8)> {
+    let bi = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+        ..Default::default()
+    };
+    let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+    let bmp = unsafe { CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
+    Some((bmp, bits as *mut u8))
+}
+
 impl Dib {
     fn new(w: i32, h: i32) -> Option<Dib> {
         unsafe {
             let dc = CreateCompatibleDC(None);
-            let bi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
-                ..Default::default()
-            };
-            let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-            let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
+            let Some((bmp, bits)) = section(dc, w, h) else {
                 let _ = DeleteDC(dc);
                 return None;
             };
             SelectObject(dc, bmp.into());
-            Some(Dib { dc, bmp, bits: bits as *mut u8, w, h })
+            Some(Dib { dc, bmp, bits, w, h })
         }
     }
 
@@ -146,8 +208,24 @@ enum Act {
     Save,
     Copy,
     Close,
+    /// For the text with the box around it.
+    Smaller,
+    Bigger,
+    Bold,
+    Back,
+    Align,
+    Delete,
 }
 
+const I_MOVE: &str = "M13,11H18L16.5,9.5L17.92,8.08L21.84,12L17.92,15.92L16.5,14.5L18,13H13V18L14.5,16.5L15.92,17.92L12,21.84L8.08,17.92L9.5,16.5L11,18V13H6L7.5,14.5L6.08,15.92L2.16,12L6.08,8.08L7.5,9.5L6,11H11V6L9.5,7.5L8.08,6.08L12,2.16L15.92,6.08L14.5,7.5L13,6V11Z";
+const I_LESS: &str = "M19,13H5V11H19V13Z";
+const I_MORE: &str = "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z";
+const I_BOLD: &str = "M13.5,15.5H10V12.5H13.5A1.5,1.5 0 0,1 15,14A1.5,1.5 0 0,1 13.5,15.5M10,6.5H13A1.5,1.5 0 0,1 14.5,8A1.5,1.5 0 0,1 13,9.5H10M15.6,10.79C16.57,10.11 17.25,9 17.25,8C17.25,5.74 15.5,4 13.25,4H7V18H14.04C16.14,18 17.75,16.3 17.75,14.21C17.75,12.69 16.89,11.39 15.6,10.79Z";
+const I_BACK: &str = "M5,3H19A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5A2,2 0 0,1 3,19V5A2,2 0 0,1 5,3M11,7L7.5,17H9.6L10.3,15H13.7L14.4,17H16.5L13,7H11M12,9.9L13.1,13H10.9L12,9.9Z";
+const I_LEFT: &str = "M3,3H21V5H3V3M3,7H15V9H3V7M3,11H21V13H3V11M3,15H15V17H3V15M3,19H21V21H3V19Z";
+const I_CENTER: &str = "M3,3H21V5H3V3M7,7H17V9H7V7M3,11H21V13H3V11M7,15H17V17H7V15M3,19H21V21H3V19Z";
+const I_RIGHT: &str = "M3,3H21V5H3V3M9,7H21V9H9V7M3,11H21V13H3V11M9,15H21V17H9V15M3,19H21V21H3V19Z";
+const I_DELETE: &str = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z";
 const I_SELECT: &str = "M13.64,21.97C13.14,22.21 12.54,22 12.31,21.5L10.13,16.76L7.62,18.78C7.45,18.92 7.24,19 7,19A1,1 0 0,1 6,18V3A1,1 0 0,1 7,2C7.24,2 7.47,2.09 7.64,2.23L19.14,11.86C19.57,12.22 19.62,12.85 19.27,13.27C19.12,13.45 18.91,13.57 18.7,13.61L15.54,14.23L17.74,18.96C18,19.46 17.76,20.05 17.26,20.28L13.64,21.97Z";
 const I_PEN: &str = "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z";
 const I_LINE: &str = "M4,18.6L18.6,4L20,5.4L5.4,20Z";
@@ -209,6 +287,24 @@ enum Drag {
     /// One of its 8 handles (0 top-left, clockwise), from this area.
     Resize(usize, RECT),
     Draw,
+    /// The text with the box, grabbed at this point, from this place;
+    /// whether a click there writes in it.
+    TextMove((i32, i32), (f32, f32), bool),
+    /// One of the box's handles, from this box, letter height and line width.
+    TextSize(usize, Box4, f32, Option<f32>),
+    /// Marking letters.
+    TextMark,
+}
+
+/// What changed last, for undoing.
+#[derive(Clone, Copy, PartialEq)]
+enum Why {
+    /// Each is undone by itself.
+    One,
+    Type,
+    Size,
+    Nudge,
+    Drag,
 }
 
 struct Snip {
@@ -233,8 +329,22 @@ struct Snip {
     color: usize,
     size: f32,
     shapes: Vec<Shape>,
-    /// The text being typed (the last shape).
+    /// The text with the box around it, and whether it's being written in:
+    /// its caret, and the other end of what's marked.
+    pick: Option<usize>,
     typing: bool,
+    caret: usize,
+    mark: usize,
+    /// The first half of a letter Windows sends in two (emoji).
+    half: Option<u16>,
+    /// What the next text looks like.
+    text_size: f32,
+    text_bold: bool,
+    text_back: bool,
+    /// The drawings before each change, and what the last change was: many
+    /// small ones of a kind are undone together.
+    undo: Vec<Vec<Shape>>,
+    why: Why,
     annot: Option<Dib>,
     annot_dirty: bool,
     bar: Option<Dib>,
@@ -268,6 +378,9 @@ fn shift() -> bool {
 
 impl Snip {
     fn redraw(&self) {
+        if self.hwnd.is_invalid() {
+            return;
+        }
         unsafe {
             let _ = InvalidateRect(Some(self.hwnd), None, false);
         }
@@ -296,15 +409,14 @@ impl Snip {
         }
         let Some(mut pm) = Pixmap::new(w as u32, h as u32) else { return };
         let (ox, oy) = (sel.left as f32, sel.top as f32);
-        let typing_at = if self.typing { self.shapes.len().checked_sub(1) } else { None };
-        for (i, sh) in self.shapes.iter().enumerate() {
+        for sh in &self.shapes {
             let pts: Vec<(f32, f32)> = sh.pts.iter().map(|(x, y)| (x - ox, y - oy)).collect();
-            self.draw_shape(&mut pm, sh, &pts, typing_at == Some(i));
+            self.draw_shape(&mut pm, sh, &pts);
         }
         self.annot = Dib::from(&pm);
     }
 
-    fn draw_shape(&self, pm: &mut Pixmap, sh: &Shape, pts: &[(f32, f32)], typing: bool) {
+    fn draw_shape(&self, pm: &mut Pixmap, sh: &Shape, pts: &[(f32, f32)]) {
         let Some(&(x0, y0)) = pts.first() else { return };
         let &(x1, y1) = pts.last().unwrap();
         let stroke = |w: f32| Stroke { width: w, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
@@ -404,41 +516,23 @@ impl Snip {
                 }
             }
             Tool::Text => {
-                let px = text_px(sh.size);
-                let face = text_face(&sh.text);
-                let line_h = px as f32 * 1.3;
-                let mut wmax = 0.0f32;
-                for (i, line) in sh.text.split('\n').enumerate() {
-                    if line.is_empty() {
-                        continue;
+                let sel = self.sel.unwrap_or_default();
+                let f = sh.frame();
+                let (left, top) = (f.0 - sel.left as f32, f.1 - sel.top as f32);
+                let pad = sh.pad();
+                let flip = |c: (u8, u8, u8)| (c.2, c.1, c.0);
+                let mut color = sh.color;
+                // An edge keeps light text readable on light screens and back.
+                let mut edge = None;
+                if sh.words.back {
+                    if let Some(p) = crate::overlay::rounded(left, top, f.2, f.3, sh.size * 0.22) {
+                        pm.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
                     }
-                    let m = crate::overlay::text_mask_in(line, px, 600, face);
-                    // A dark edge keeps light text readable on light screens and back.
-                    let edge = if sh.color.0 as u32 + sh.color.1 as u32 + sh.color.2 as u32 > 384 { (0, 0, 0) } else { (255, 255, 255) };
-                    let y = (y0 + i as f32 * line_h) as i32;
-                    if sh.color != (0x14, 0x15, 0x18) && sh.color != (0xff, 0xff, 0xff) {
-                        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                            crate::overlay::blit_text_color(pm, &m, x0 as i32 + dx, y + dy, (edge.2, edge.1, edge.0));
-                        }
-                    }
-                    crate::overlay::blit_text_color(pm, &m, x0 as i32, y, (sh.color.2, sh.color.1, sh.color.0));
-                    wmax = wmax.max(m.0 as f32);
+                    color = over(color);
+                } else if color != COLORS[4] && color != COLORS[5] {
+                    edge = Some(if color.0 as u32 + color.1 as u32 + color.2 as u32 > 384 { (0, 0, 0) } else { (255, 255, 255) });
                 }
-                if typing {
-                    let lines = sh.text.split('\n').count().max(1);
-                    let last = sh.text.rsplit('\n').next().unwrap_or("");
-                    let lw = if last.is_empty() { 0.0 } else { crate::overlay::text_width(last, px, 600, face) as f32 };
-                    let cy = y0 + (lines - 1) as f32 * line_h;
-                    if let Some(r) = tiny_skia::Rect::from_xywh(x0 + lw + 2.0, cy + 2.0, 2.0 * self.s, px as f32 * 1.15) {
-                        pm.fill_rect(r, &crate::overlay::paint(bgr(sh.color, 0xFF)), Transform::identity(), None);
-                    }
-                    let bw = wmax.max(lw) + 14.0 * self.s;
-                    if let Some(r) = tiny_skia::Rect::from_xywh(x0 - 6.0 * self.s, y0 - 4.0 * self.s, bw, lines as f32 * line_h + 8.0 * self.s) {
-                        let p = PathBuilder::from_rect(r);
-                        let st = Stroke { width: 1.0 * self.s, dash: tiny_skia::StrokeDash::new(vec![4.0 * self.s, 3.0 * self.s], 0.0), ..Default::default() };
-                        pm.stroke_path(&p, &crate::overlay::paint(bgr((255, 255, 255), 0xB0)), &st, Transform::identity(), None);
-                    }
-                }
+                sh.words.lay.draw(pm, (left + pad.0, top + pad.1), &sh.words, flip(color), edge);
             }
             Tool::Select => {}
         }
@@ -626,7 +720,7 @@ impl Snip {
                 let y = if my + off + h.h > self.h { my - off - h.h } else { my + off };
                 h.blend(back, x, y);
             }
-            if self.sel.is_some() && !matches!(self.drag, Drag::New(..) | Drag::Draw | Drag::Move(..) | Drag::Resize(..)) {
+            if self.sel.is_some() && matches!(self.drag, Drag::None | Drag::TextMark) {
                 self.render_bar();
                 if let Some(b) = &self.bar {
                     b.blend(back, self.bar_at.0, self.bar_at.1);
@@ -634,6 +728,7 @@ impl Snip {
             } else {
                 self.buttons.clear();
             }
+            self.paint_text_box(back);
             let _ = BitBlt(dc, 0, 0, self.w, self.h, Some(back), 0, 0, SRCCOPY);
         }
     }
@@ -641,11 +736,15 @@ impl Snip {
     // ------------------------------------------------------------ input
 
     fn button_at(&self, x: i32, y: i32) -> Option<usize> {
-        self.buttons.iter().position(|(r, _)| inside(r, x, y))
+        // The text's buttons, drawn last, are on top.
+        self.buttons.iter().rposition(|(r, _)| inside(r, x, y))
     }
 
     fn act(&mut self, a: Act) {
-        self.commit_text();
+        // These are for the text with the box as well.
+        if !matches!(a, Act::Color(_) | Act::Smaller | Act::Bigger | Act::Bold | Act::Back | Act::Align | Act::Delete) {
+            self.let_go();
+        }
         match a {
             Act::Full | Act::App => {
                 let to = if a == Act::App {
@@ -662,33 +761,20 @@ impl Snip {
             Act::Tool(t) => self.tool = t,
             Act::Color(c) => {
                 self.color = c;
-                if self.typing
-                    && let Some(sh) = self.shapes.last_mut()
-                {
-                    sh.color = COLORS[c];
+                if let Some(i) = self.pick {
+                    self.remember(Why::One);
+                    self.shapes[i].color = COLORS[c];
                     self.annot_dirty = true;
                 }
             }
-            Act::Undo => {
-                self.shapes.pop();
-                self.annot_dirty = true;
-            }
+            Act::Undo => self.undo(),
             Act::Ocr => self.finish(Finish::Text),
             Act::Save => self.finish(Finish::Save),
             Act::Copy => self.finish(Finish::Copy),
             Act::Close => self.close(),
+            _ => self.text_act(a),
         }
         self.redraw();
-    }
-
-    fn commit_text(&mut self) {
-        if self.typing {
-            self.typing = false;
-            if self.shapes.last().is_some_and(|s| s.text.trim().is_empty()) {
-                self.shapes.pop();
-            }
-            self.annot_dirty = true;
-        }
     }
 
     fn close(&self) {
@@ -703,13 +789,23 @@ impl Snip {
             self.act(a);
             return;
         }
-        let was_typing = self.typing;
-        self.commit_text();
         let Some(sel) = self.sel else {
             self.drag = Drag::New(x, y);
             self.redraw();
             return;
         };
+        if matches!(self.tool, Tool::Select | Tool::Text) && !self.ocr_only {
+            if self.text_down(x, y, shift()) {
+                self.redraw();
+                return;
+            }
+            // A click beside a text only finishes it.
+            if self.pick.is_some() {
+                self.let_go();
+                self.redraw();
+                return;
+            }
+        }
         if self.tool == Tool::Select || self.ocr_only {
             self.drag = if let Some(h) = self.handle_at(x, y) {
                 Drag::Resize(h, sel)
@@ -717,6 +813,7 @@ impl Snip {
                 Drag::Move(x, y, sel)
             } else {
                 self.shapes.clear();
+                self.undo.clear();
                 self.annot_dirty = true;
                 self.sel = None;
                 Drag::New(x, y)
@@ -734,15 +831,11 @@ impl Snip {
             return;
         }
         let (fx, fy) = (x as f32, y as f32);
-        let sh = Shape { tool: self.tool, color: COLORS[self.color], size: self.size, pts: vec![(fx, fy)], text: String::new() };
         if self.tool == Tool::Text {
-            // A click after typing only finishes that text.
-            if !was_typing {
-                self.shapes.push(sh);
-                self.typing = true;
-            }
+            self.new_text(fx, fy);
         } else {
-            self.shapes.push(sh);
+            self.remember(Why::One);
+            self.shapes.push(Shape { tool: self.tool, color: COLORS[self.color], size: self.size, pts: vec![(fx, fy)], words: Default::default() });
             self.drag = Drag::Draw;
         }
         self.annot_dirty = true;
@@ -762,8 +855,11 @@ impl Snip {
                         self.hot = hot;
                         self.redraw();
                     }
+                    let on_text = if matches!(self.tool, Tool::Select | Tool::Text) { self.text_cursor(x, y) } else { None };
                     let cur = if hot.is_some() {
                         IDC_HAND
+                    } else if let Some(c) = on_text {
+                        c
                     } else if self.tool == Tool::Select || self.ocr_only {
                         match self.handle_at(x, y) {
                             Some(0 | 4) => IDC_SIZENWSE,
@@ -785,6 +881,7 @@ impl Snip {
                     }
                 }
             }
+            Drag::TextMove(..) | Drag::TextSize(..) | Drag::TextMark => self.text_moved(x, y),
             Drag::New(x0, y0) => {
                 let r = norm((x0, y0), (x, y));
                 self.sel = if r.right - r.left > 2 || r.bottom - r.top > 2 { Some(r) } else { None };
@@ -796,11 +893,9 @@ impl Snip {
                 let ny = (from.top + y - gy).clamp(0, self.h - h);
                 let (dx, dy) = ((nx - self.sel.map_or(nx, |s| s.left)) as f32, (ny - self.sel.map_or(ny, |s| s.top)) as f32);
                 // The drawings go with it.
-                for sh in &mut self.shapes {
-                    for p in &mut sh.pts {
-                        p.0 += dx;
-                        p.1 += dy;
-                    }
+                for p in self.shapes.iter_mut().chain(self.undo.iter_mut().flatten()).flat_map(|s| &mut s.pts) {
+                    p.0 += dx;
+                    p.1 += dy;
                 }
                 self.sel = Some(RECT { left: nx, top: ny, right: nx + w, bottom: ny + h });
                 self.annot_dirty = true;
@@ -887,9 +982,11 @@ impl Snip {
                     && sh.pts.len() < 2
                 {
                     self.shapes.pop();
+                    self.undo.pop();
                 }
                 self.annot_dirty = true;
             }
+            Drag::TextMove(..) | Drag::TextSize(..) | Drag::TextMark => self.text_up(drag, x, y),
             _ => {}
         }
         self.redraw();
@@ -909,12 +1006,7 @@ impl Snip {
 
     fn key(&mut self, vk: VIRTUAL_KEY) {
         let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) < 0 };
-        if self.typing {
-            match vk {
-                VK_ESCAPE => self.commit_text(),
-                VK_RETURN if !shift() => self.commit_text(),
-                _ => return,
-            }
+        if self.text_key(vk, ctrl, shift()) {
             self.redraw();
             return;
         }
@@ -931,7 +1023,7 @@ impl Snip {
                 }
             }
             // W: the app that was in front.
-            _ if vk.0 == 0x57 && !self.typing && self.front.is_some() && (self.sel.is_none() || !ctrl) => {
+            _ if vk.0 == 0x57 && self.front.is_some() && (self.sel.is_none() || !ctrl) => {
                 self.drag = Drag::None;
                 self.act(Act::App);
                 if self.ocr_only {
@@ -966,39 +1058,16 @@ impl Snip {
         }
     }
 
-    fn char(&mut self, c: u16) {
-        if !self.typing {
-            return;
-        }
-        let Some(sh) = self.shapes.last_mut() else { return };
-        match c {
-            8 => {
-                sh.text.pop();
-            }
-            13 => sh.text.push('\n'),
-            c if c >= 32 => {
-                if let Some(ch) = char::from_u32(c as u32) {
-                    sh.text.push(ch);
-                }
-            }
-            _ => return,
-        }
-        self.annot_dirty = true;
-        self.redraw();
-    }
-
     fn wheel(&mut self, up: bool) {
         if self.sel.is_none() {
             return;
         }
         let s = self.s;
-        self.size = if up { (self.size + 1.0 * s).min(24.0 * s) } else { (self.size - 1.0 * s).max(1.0 * s) };
-        if self.typing
-            && let Some(sh) = self.shapes.last_mut()
-        {
-            sh.size = self.size;
+        if self.pick.is_some() {
+            self.text_wheel(up);
+        } else {
+            self.size = if up { (self.size + 1.0 * s).min(24.0 * s) } else { (self.size - 1.0 * s).max(1.0 * s) };
         }
-        self.annot_dirty = true;
         self.redraw();
     }
 
@@ -1006,7 +1075,7 @@ impl Snip {
 
     /// The area with what was drawn on it, as RGBA.
     fn picture(&mut self) -> Option<(u32, u32, Vec<u8>)> {
-        self.commit_text();
+        self.let_go();
         self.render_annot();
         let r = self.sel?;
         let (w, h) = (r.right - r.left, r.bottom - r.top);
@@ -1457,7 +1526,16 @@ unsafe fn run(ocr_only: bool) -> windows::core::Result<()> {
                 color: 0,
                 size: (3.0 * s).round(),
                 shapes: Vec::new(),
+                pick: None,
                 typing: false,
+                caret: 0,
+                mark: 0,
+                half: None,
+                text_size: (22.0 * s).round(),
+                text_bold: false,
+                text_back: false,
+                undo: Vec::new(),
+                why: Why::One,
                 annot: None,
                 annot_dirty: false,
                 bar: None,
@@ -1529,34 +1607,220 @@ mod render_tests {
         std::fs::write(dir.join(name), crate::sysinfo::encode_png(d.w as u32, d.h as u32, &out)).unwrap();
     }
 
+    /// The tool over a made-up screen, with no window. `back` and the
+    /// others are real, so it can paint.
+    fn snip(w: i32, h: i32, s: f32) -> Snip {
+        let px: Vec<u32> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); if x < w / 2 { 0x1b1b1b } else { (((x * 255 / w) << 16) | ((y * 255 / h) << 8) | 0x90) as u32 } }).collect();
+        let dc = |k: u32| {
+            let d = Dib::new(w, h).unwrap();
+            let to = unsafe { std::slice::from_raw_parts_mut(d.bits as *mut u32, px.len()) };
+            to.iter_mut().zip(&px).for_each(|(t, p)| *t = 0xFF00_0000 | (((p >> 16 & 0xFF) * k / 100) << 16) | (((p >> 8 & 0xFF) * k / 100) << 8) | ((p & 0xFF) * k / 100));
+            let d = std::mem::ManuallyDrop::new(d);
+            (d.dc, d.bmp)
+        };
+        let ((snap, snap_bmp), (dim, dim_bmp), (back, back_bmp)) = (dc(100), dc(45), dc(0));
+        Snip {
+            hwnd: HWND::default(), ocr_only: false, w, h, s, snap, snap_bmp, dim, dim_bmp, back, back_bmp, px,
+            front: Some(RECT { left: 0, top: 0, right: 400, bottom: 300 }), sel: Some(RECT { left: 20, top: 20, right: w - 20, bottom: h - 180 }), drag: Drag::None, tool: Tool::Text, color: 0, size: 4.5,
+            shapes: vec![], pick: None, typing: false, caret: 0, mark: 0, half: None, text_size: 22.0 * s, text_bold: false, text_back: false, undo: vec![], why: Why::One,
+            annot: None, annot_dirty: false, bar: None, bar_at: (0, 0), buttons: vec![], hot: None, mouse: (0, 0),
+            look: crate::overlay::Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) },
+        }
+    }
+
+    fn click(sn: &mut Snip, x: i32, y: i32) {
+        sn.down(x, y);
+        sn.up(x, y);
+    }
+
+    fn drag(sn: &mut Snip, from: (f32, f32), to: (f32, f32)) {
+        let at = |p: (f32, f32)| (p.0.round() as i32, p.1.round() as i32);
+        sn.down(at(from).0, at(from).1);
+        sn.moved(at(((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0)).0, at(((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0)).1);
+        sn.moved(at(to).0, at(to).1);
+        sn.up(at(to).0, at(to).1);
+    }
+
+    fn write(sn: &mut Snip, text: &str) {
+        text.encode_utf16().for_each(|c| sn.char(if c == 10 { 13 } else { c }));
+    }
+
+    fn box_of(sn: &Snip) -> Box4 {
+        sn.picked().unwrap().frame()
+    }
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1.6
+    }
+
+    #[test]
+    fn arabic_grows_to_the_left() {
+        let mut sn = snip(900, 600, 1.0);
+        click(&mut sn, 600, 200);
+        let mut last = 0.0;
+        for word in ["الكتابة ", "بالعربي ", "ايه ", "الخط"] {
+            write(&mut sn, word);
+            let f = box_of(&sn);
+            assert!(close(f.0 + f.2, 600.0 + sn.picked().unwrap().pad().0), "the right side moved: {f:?}");
+            assert!(f.2 > last && f.0 < 600.0);
+            last = f.2;
+        }
+        // English keeps growing to the right.
+        sn.key(VK_ESCAPE);
+        sn.key(VK_ESCAPE);
+        click(&mut sn, 300, 300);
+        write(&mut sn, "Look here");
+        let (f, pad) = (box_of(&sn), sn.picked().unwrap().pad().0);
+        assert!(close(f.0, 300.0 - pad), "{f:?}");
+    }
+
+    #[test]
+    fn a_text_stays_in_the_area() {
+        let mut sn = snip(900, 600, 1.0);
+        let sel = sn.sel.unwrap();
+        for (x, text) in [(400, "الكتابة بالعربي ايه الخط المستخدم محتاجين خط البرنامج العربي في كل مكان"), (30, "كلام طويل من عند الحافة على طول"), (870, "A long line of English that begins right at the edge of the area")] {
+            click(&mut sn, x, 100);
+            write(&mut sn, text);
+            let f = box_of(&sn);
+            assert!(f.0 >= sel.left as f32 - 1.0 && f.0 + f.2 <= sel.right as f32 + 1.0 && f.1 + f.3 <= sel.bottom as f32 + 1.0, "{text}: {f:?}");
+            let sh = sn.picked().unwrap();
+            assert!(sh.words.lay.lines.iter().all(|l| l.w <= sh.words.lay.w + sh.size), "a line is wider than the box");
+            // Every letter is on one line.
+            let n: usize = sh.words.lay.lines.iter().map(|l| l.to - l.from).sum();
+            assert_eq!(n, text.chars().count());
+            sn.text_act(Act::Delete);
+        }
+        assert!(sn.shapes.is_empty() && sn.pick.is_none());
+    }
+
+    #[test]
+    fn the_box_moves_and_resizes_a_text() {
+        let mut sn = snip(900, 600, 1.0);
+        click(&mut sn, 500, 200);
+        write(&mut sn, "اضغط هنا الآن");
+        sn.key(VK_ESCAPE);
+        assert!(!sn.typing && sn.pick == Some(0), "the box stays after writing");
+        let (f, size) = (box_of(&sn), sn.shapes[0].size);
+        // From inside it.
+        let mid = (f.0 + f.2 / 2.0, f.1 + f.3 / 2.0);
+        drag(&mut sn, mid, (mid.0 - 80.0, mid.1 + 60.0));
+        let g = box_of(&sn);
+        assert!(close(g.0, f.0 - 80.0) && close(g.1, f.1 + 60.0) && !sn.typing, "{f:?} {g:?}");
+        // The bottom left corner: bigger letters, the top right one stays.
+        drag(&mut sn, (g.0, g.1 + g.3), (g.0 - g.2 * 0.5, g.1 + g.3 * 1.5));
+        let k = box_of(&sn);
+        assert!((sn.shapes[0].size / size - 1.5).abs() < 0.03, "{} {size}", sn.shapes[0].size);
+        assert!(close(k.0 + k.2, g.0 + g.2) && close(k.1, g.1), "{g:?} {k:?}");
+        // The left side: shorter lines, the same letters.
+        drag(&mut sn, (k.0, k.1 + k.3 / 2.0), (k.0 + k.2 * 0.45, k.1 + k.3 / 2.0));
+        let n = box_of(&sn);
+        assert!(sn.shapes[0].words.lay.lines.len() > 1 && close(n.0 + n.2, k.0 + k.2) && n.2 < k.2 * 0.7, "{k:?} {n:?}");
+        // One step back each.
+        sn.act(Act::Undo);
+        assert!(sn.shapes[0].words.wrap.is_none());
+        sn.act(Act::Undo);
+        assert_eq!(sn.shapes[0].size, size);
+        sn.act(Act::Undo);
+        assert!(close(sn.shapes[0].frame().0, f.0) && close(sn.shapes[0].frame().1, f.1));
+        sn.act(Act::Undo);
+        assert!(sn.shapes.is_empty());
+    }
+
+    #[test]
+    fn writing_in_the_middle_of_a_text() {
+        let mut sn = snip(900, 600, 1.0);
+        click(&mut sn, 600, 200);
+        write(&mut sn, "الخط المستخدم");
+        // Every place in it can be clicked.
+        for text in ["الخط المستخدم", "Look at this"] {
+            let mut w = text::Words { text: text.into(), rtl: text::direction(text).unwrap(), ..Default::default() };
+            w.relay(30.0);
+            for i in 0..=text.chars().count() {
+                let (x, y) = w.lay.caret(i, &w);
+                assert_eq!(w.lay.at(x, y + 5.0, &w), i, "{text}");
+            }
+        }
+        // Left goes on in Arabic; the caret is after the first word.
+        sn.text_key(VK_HOME, false, false);
+        (0..4).for_each(|_| { sn.text_key(VK_LEFT, false, false); });
+        write(&mut sn, " الجديد");
+        assert_eq!(sn.shapes[0].words.text, "الخط الجديد المستخدم");
+        sn.text_key(VIRTUAL_KEY(0x41), true, false);
+        write(&mut sn, "😀 تم");
+        assert_eq!(sn.shapes[0].words.text, "😀 تم");
+        sn.char(8);
+        assert_eq!(sn.shapes[0].words.text, "😀 ت");
+        sn.text_key(VK_BACK, true, false);
+        sn.text_key(VK_BACK, true, false);
+        sn.text_key(VK_ESCAPE, false, false);
+        assert!(sn.shapes.is_empty(), "an empty text goes");
+    }
+
+    #[test]
+    fn the_box_is_not_in_the_picture() {
+        let mut sn = snip(900, 600, 1.0);
+        click(&mut sn, 300, 200);
+        write(&mut sn, "صورة");
+        let f = box_of(&sn);
+        let (w, h, with) = sn.picture().unwrap();
+        assert!(sn.pick.is_none());
+        let sel = sn.sel.unwrap();
+        // Around the letters it's the screen as it was.
+        for x in f.0 as i32 - 6..(f.0 + f.2) as i32 + 6 {
+            for y in [f.1 as i32, (f.1 + f.3) as i32, (f.1 + f.3) as i32 + 20] {
+                let k = (((y - sel.top) * w as i32 + x - sel.left) * 4) as usize;
+                assert_eq!(&with[k..k + 3], &[0x1b, 0x1b, 0x1b], "at {x}, {y}");
+            }
+        }
+        assert!(with.chunks_exact(4).any(|p| p[0] > 0xf0 && p[1] < 0x50), "the text is in it");
+        assert_eq!(with.len(), (w * h * 4) as usize);
+    }
+
     #[test]
     #[ignore]
     fn render_snip() {
-        let (w, h) = (900, 600);
-        let px: Vec<u32> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); ((x * 255 / w) << 16 | (y * 255 / h) << 8 | 0x90) as u32 }).collect();
-        let s = 1.5;
-        let mut sn = Snip {
-            hwnd: HWND::default(), ocr_only: false, w, h, s,
-            snap: HDC::default(), snap_bmp: HBITMAP::default(), dim: HDC::default(), dim_bmp: HBITMAP::default(), back: HDC::default(), back_bmp: HBITMAP::default(),
-            px, front: Some(RECT { left: 0, top: 0, right: 400, bottom: 300 }), sel: Some(RECT { left: 20, top: 20, right: 880, bottom: 420 }), drag: Drag::None, tool: Tool::Arrow, color: 0, size: 4.5,
-            shapes: vec![], typing: false, annot: None, annot_dirty: false, bar: None, bar_at: (0, 0), buttons: vec![], hot: Some(3), mouse: (0, 0),
-            look: crate::overlay::Look { panel: (0x1c, 0x1d, 0x20), panel3: (0x2c, 0x2d, 0x31), line: (0x30, 0x31, 0x35), text: (0xf2, 0xf3, 0xf5), muted: (0x8b, 0x8d, 0x94), accent: (0x00, 0xb4, 0xff) },
+        let shot = |sn: &mut Snip, name: &str| {
+            let to = Dib::new(sn.w, sn.h).unwrap();
+            unsafe { sn.paint(to.dc) };
+            unsafe { std::slice::from_raw_parts_mut(to.bits, (to.w * to.h * 4) as usize) }.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            png(name, &to, (0, 0, 0));
         };
-        let sh = |tool, c: usize, pts: Vec<(f32, f32)>, text: &str| Shape { tool, color: COLORS[c], size: 4.5, pts, text: text.into() };
+        let mut sn = snip(1200, 700, 1.0);
+        click(&mut sn, 560, 150);
+        write(&mut sn, "الكتابة بالعربي ايه الخط");
+        shot(&mut sn, "snip-1.png");
+        (sn.caret, sn.mark) = (8, 15);
+        shot(&mut sn, "snip-2.png");
+        sn.key(VK_ESCAPE);
+        let f = box_of(&sn);
+        drag(&mut sn, (f.0, f.1 + f.3), (f.0 - f.2 * 0.6, f.1 + f.3 * 1.6));
+        let f = box_of(&sn);
+        drag(&mut sn, (f.0, f.1 + f.3 / 2.0), (f.0 + f.2 * 0.4, f.1 + f.3 / 2.0));
+        shot(&mut sn, "snip-3.png");
+        sn.key(VK_ESCAPE);
+        let sh = |tool, c: usize, pts: Vec<(f32, f32)>| Shape { tool, color: COLORS[c], size: 4.5, pts, words: Default::default() };
         sn.shapes = vec![
-            sh(Tool::Rect, 0, vec![(60.0, 60.0), (300.0, 200.0)], ""),
-            sh(Tool::Arrow, 1, vec![(420.0, 300.0), (310.0, 210.0)], ""),
-            sh(Tool::Pen, 2, vec![(500.0, 80.0), (520.0, 120.0), (560.0, 100.0), (600.0, 150.0), (640.0, 110.0)], ""),
-            sh(Tool::Marker, 1, vec![(480.0, 250.0), (800.0, 250.0)], ""),
-            sh(Tool::Blur, 0, vec![(600.0, 300.0), (840.0, 400.0)], ""),
-            sh(Tool::Text, 3, vec![(80.0, 300.0)], "Look here\nاضغط هنا"),
+            sh(Tool::Rect, 0, vec![(60.0, 60.0), (300.0, 200.0)]),
+            sh(Tool::Arrow, 1, vec![(420.0, 300.0), (310.0, 210.0)]),
+            sh(Tool::Pen, 2, vec![(500.0, 80.0), (520.0, 120.0), (560.0, 100.0), (600.0, 150.0), (640.0, 110.0)]),
+            sh(Tool::Marker, 1, vec![(680.0, 450.0), (1000.0, 450.0)]),
+            sh(Tool::Blur, 0, vec![(800.0, 300.0), (1040.0, 400.0)]),
         ];
-        sn.typing = true;
-        sn.render_annot();
-        png("snip-annot.png", sn.annot.as_ref().unwrap(), (0x50, 0x60, 0x90));
-        sn.typing = false;
-        sn.render_bar();
-        png("snip-bar.png", sn.bar.as_ref().unwrap(), (0x50, 0x60, 0x90));
-        png("snip-hint.png", &sn.hint().unwrap(), (0x30, 0x30, 0x40));
+        for (c, x, y, back, text) in [(0, 1100, 80, false, "النص العادي على خلفية ملونة"), (1, 1100, 150, false, "أصفر مع Windows 11 في النص"), (3, 700, 250, false, "Look here, please"), (4, 1100, 220, true, "خلفية بيضاء"), (0, 500, 400, true, "اضغط هنا\nثم هنا")] {
+            sn.act(Act::Color(c));
+            (sn.text_back, sn.text_bold) = (back, c == 4);
+            click(&mut sn, x, y);
+            write(&mut sn, text);
+            if c != 0 || !back {
+                sn.let_go();
+            }
+        }
+        sn.hot = Some(22);
+        shot(&mut sn, "snip-4.png");
+        let mut sn = snip(1200, 900, 2.0);
+        click(&mut sn, 560, 250);
+        write(&mut sn, "شاشة بدقة أعلى 200%");
+        sn.key(VK_ESCAPE);
+        shot(&mut sn, "snip-5.png");
     }
 }
