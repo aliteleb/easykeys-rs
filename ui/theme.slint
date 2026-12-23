@@ -13,6 +13,15 @@ export global Theme {
     /// and texts, pictures and fields mirror back (scripts/rtl_pass.py).
     in-out property <bool> rtl;
     out property <percent> flip: rtl ? -100% : 100%;
+    /// Where a point of an item is in the window, from the left: `origin` is the
+    /// item's absolute-position.x (its right edge when mirrored), `x` its own.
+    pure public function window-x(origin: length, x: length) -> length {
+        return self.rtl ? origin - x : origin + x;
+    }
+    /// The other way: how far `x` of the window is from where the item starts.
+    pure public function inside-x(origin: length, x: length) -> length {
+        return self.rtl ? origin - x : x - origin;
+    }
     out property <string> font: rtl ? "Vazirmatn" : style == 1 ? "Bahnschrift" : "Segoe UI Variable Text";
     /// Big titles: a display face in Arabic.
     out property <string> title-font: rtl ? "Lalezar" : font;

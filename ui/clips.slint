@@ -54,7 +54,7 @@ component Chip inherits Rectangle {
         clicked => { root.clicked(); }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                root.right-clicked(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -228,6 +228,7 @@ export component ClipsWindow inherits Window {
     callback search(string);
     callback row-press(int, bool, bool, bool);
     callback row-double(int);
+    callback right-again(length, length);
     /// A row dragged out of the window (to drop it in another app).
     callback row-drag(int);
     callback set-sort(int);
@@ -252,7 +253,8 @@ export component ClipsWindow inherits Window {
 
     function open-menu(kind: int, group: int, x: length, y: length) {
         root.menu-group = group;
-        root.menu-x = x;
+        // From the side the window's content starts at.
+        root.menu-x = Theme.rtl ? root.width - x : x;
         root.menu-y = y;
         root.sub = 0;
         root.menu = kind;
@@ -474,7 +476,7 @@ export component ClipsWindow inherits Window {
                                             if (e.kind == PointerEventKind.down) {
                                                 root.row-press(i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
                                                 if (e.button == PointerEventButton.right) {
-                                                    root.open-menu(1, 0, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                    root.open-menu(1, 0, Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
                                                 }
                                             }
                                         }
@@ -665,6 +667,10 @@ export component ClipsWindow inherits Window {
                     pointer-event(e) => {
                         if (e.kind == PointerEventKind.down) {
                             root.menu = 0;
+                            // On to the menu of what's there, in one go.
+                            if (e.button == PointerEventButton.right) {
+                                root.right-again(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
+                            }
                         }
                     }
                 }

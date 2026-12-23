@@ -23,6 +23,8 @@ pub enum Event {
     Library,
     /// The sound recorder started, stopped or saved something.
     Recorder,
+    /// A volume, an app that plays or a sound device changed.
+    Mixer,
     /// A controller button for Big Picture, while it is in front (repeats when held).
     Nav(&'static str),
 }

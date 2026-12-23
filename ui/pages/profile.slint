@@ -122,7 +122,7 @@ component MouseArt inherits Rectangle {
         property <bool> hot: ta.has-hover || State.pe-hover-key == root.keys[i] || State.drag-btn == root.keys[i];
         // A command dragged over it.
         property <bool> over: State.drag-on && State.drag-cmd != ""
-            && State.drag-x >= ta.absolute-position.x && State.drag-x <= ta.absolute-position.x + ta.width
+            && Theme.inside-x(ta.absolute-position.x, State.drag-x) >= 0px && Theme.inside-x(ta.absolute-position.x, State.drag-x) <= ta.width
             && State.drag-y >= ta.absolute-position.y && State.drag-y <= ta.absolute-position.y + ta.height;
         property <bool> lit: held || over;
         changed over => {
@@ -230,7 +230,7 @@ component ButtonLine inherits Rise {
     border-radius: 9px * Theme.round;
     property <bool> dragged;
     property <bool> over: State.drag-on && State.drag-cmd != ""
-        && State.drag-x >= self.absolute-position.x && State.drag-x <= self.absolute-position.x + self.width
+        && Theme.inside-x(self.absolute-position.x, State.drag-x) >= 0px && Theme.inside-x(self.absolute-position.x, State.drag-x) <= self.width
         && State.drag-y >= self.absolute-position.y && State.drag-y <= self.absolute-position.y + self.height;
     changed over => {
         if (self.over) {
@@ -278,7 +278,7 @@ component ButtonLine inherits Rise {
                 State.drag-on = true;
             }
             if (State.drag-on) {
-                State.drag-x = self.absolute-position.x + self.mouse-x;
+                State.drag-x = Theme.window-x(self.absolute-position.x, self.mouse-x);
                 State.drag-y = self.absolute-position.y + self.mouse-y;
             }
         }
@@ -389,7 +389,7 @@ component CmdLine inherits Rectangle {
                 State.drag-on = true;
             }
             if (State.drag-on) {
-                State.drag-x = self.absolute-position.x + self.mouse-x;
+                State.drag-x = Theme.window-x(self.absolute-position.x, self.mouse-x);
                 State.drag-y = self.absolute-position.y + self.mouse-y;
             }
         }
@@ -561,7 +561,7 @@ export component ProfilePage inherits Page {
         zone := Rectangle {
             horizontal-stretch: 1;
             property <bool> over: State.drag-on
-                && State.drag-x >= self.absolute-position.x && State.drag-x <= self.absolute-position.x + self.width
+                && Theme.inside-x(self.absolute-position.x, State.drag-x) >= 0px && Theme.inside-x(self.absolute-position.x, State.drag-x) <= self.width
                 && State.drag-y >= self.absolute-position.y && State.drag-y <= self.absolute-position.y + self.height;
             changed over => {
                 if (self.over && State.drag-target == -2) {
@@ -619,7 +619,7 @@ export component ProfilePage inherits Page {
                 height: 52px;
                 border-radius: 12px * Theme.round;
                 property <bool> over: State.drag-on
-                    && State.drag-x >= self.absolute-position.x && State.drag-x <= self.absolute-position.x + self.width
+                    && Theme.inside-x(self.absolute-position.x, State.drag-x) >= 0px && Theme.inside-x(self.absolute-position.x, State.drag-x) <= self.width
                     && State.drag-y >= self.absolute-position.y && State.drag-y <= self.absolute-position.y + self.height;
                 changed over => {
                     if (self.over) {

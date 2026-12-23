@@ -221,7 +221,7 @@ fn sleep_unless_stopped(ms: u64, stop: &AtomicBool) {
     }
 }
 
-fn launch(path: &str, args: &str) {
+pub fn launch(path: &str, args: &str) {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::{HSTRING, PCWSTR};

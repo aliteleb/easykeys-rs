@@ -340,7 +340,7 @@ fn reading(i: &StatItem) -> monbar::Reading {
 
 use slint::Model;
 
-fn monitor_of(at: POINT) -> (RECT, f32) {
+pub(super) fn monitor_of(at: POINT) -> (RECT, f32) {
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe {
         let m = MonitorFromPoint(at, if at.x == i32::MIN { MONITOR_DEFAULTTOPRIMARY } else { MONITOR_DEFAULTTONEAREST });
@@ -374,7 +374,7 @@ fn bar_place(c: &Cfg, readings: &[monbar::Reading]) -> (i32, i32, f32) {
     (x, y, scale)
 }
 
-fn hwnd_of(w: &slint::Window) -> isize {
+pub(super) fn hwnd_of(w: &slint::Window) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match w.window_handle().window_handle().map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
@@ -383,7 +383,7 @@ fn hwnd_of(w: &slint::Window) -> isize {
 }
 
 /// No taskbar button, rounded, a thin edge; the bar never takes the focus.
-fn decorate(win: &slint::Window, focusable: bool) {
+pub(super) fn decorate(win: &slint::Window, focusable: bool) {
     use slint::winit_030::WinitWindowAccessor;
     use slint::winit_030::winit::platform::windows::WindowExtWindows;
     // The style alone doesn't take back a button the taskbar already shows.

@@ -136,6 +136,7 @@ export component ToolsPage inherits Page {
                     for t in [
                         { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot"), at: 7 },
                         { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history"), at: 9 },
+                        { icon: Icons.volume, tint: Theme.teal, title: @tr("Volume mixer"), at: 15 },
                         { icon: Icons.wave, tint: Theme.danger, title: @tr("Recorder"), at: 13 },
                         { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor"), at: 10 }]: ToolTab {
                         icon: t.icon;
@@ -307,6 +308,43 @@ export component ToolsPage inherits Page {
             SettingGroup { rows: State.set-mic; }
             Rectangle { height: 10px; }
             SettingGroup { rows: State.set-mic-ind; }
+        }
+        if root.sel == 15: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.volume;
+                tint: Theme.teal;
+                title: @tr("Volume mixer");
+                desc: @tr("The volume of every app and device in one place. Drag an app onto another device to play it there, and turn a quiet one up past 100%.");
+                uses: State.tool-uses[15];
+                at: 15;
+                optional: true;
+                name: "Volume Mixer";
+                tray: 11;
+                tray-desc: @tr("One click opens the mixer. The wheel over the icon changes the volume, and a click with it mutes.");
+                run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("Automatic level");
+                        desc: @tr("For the apps you turn it on for, with the wand next to their volume: loud parts come down and quiet ones go up, to about this loudness.");
+                        Seg {
+                            items: [{ text: @tr("Soft"), icon: "" }, { text: @tr("Usual"), icon: "" }, { text: @tr("Loud"), icon: "" }];
+                            current: State.mix-level;
+                            picked(i) => { Api.pk-set("mix-level", i); }
+                        }
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("Past 100% and automatic level");
+                        desc: @tr("InputForge plays the app's sound in its place, about 45 ms later. Nothing is put inside the app. While it does, sharing only that app's sound from Discord or OBS is almost silent; share the whole screen's sound.");
+                    }
+                }
+            }
         }
         if root.sel == 3: VerticalLayout {
             horizontal-stretch: 1;

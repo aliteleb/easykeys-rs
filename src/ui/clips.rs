@@ -972,6 +972,15 @@ fn wire(win: &ClipsWindow) {
     }));
     win.on_row_drag(|n| with(move |c| c.drag_out(n.max(0) as usize)));
     win.on_set_sort(|v| with(move |c| c.set_sort(v == 1)));
+    let weak = win.as_weak();
+    win.on_right_again(move |x, y| {
+        let weak = weak.clone();
+        slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
+            if let Some(w) = weak.upgrade() {
+                super::right_click(w.window(), x, y);
+            }
+        });
+    });
     win.on_row_double(|n| {
         with(move |c| {
             c.pick(n.max(0) as usize, false, false);
@@ -1359,7 +1368,13 @@ pub fn shot(out: String, arabic: bool) {
             c.win.set_sub(2);
             c.win.set_sub_y(203.0);
         });
-        slint::Timer::single_shot(std::time::Duration::from_millis(1200), move || {
+        // INPUTFORGE_CLICKS: used by hand first.
+        let wait = super::clicks(700, |f| {
+            if let Some(w) = CW.with(|c| c.borrow().as_ref().map(|c| c.win.clone_strong())) {
+                f(w.window());
+            }
+        });
+        slint::Timer::single_shot(std::time::Duration::from_millis(wait.max(1200)), move || {
             with(move |c| {
                 if let Ok(img) = c.win.window().take_snapshot() {
                     let png = crate::sysinfo::encode_png(img.width(), img.height(), img.as_bytes());

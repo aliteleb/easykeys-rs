@@ -13,6 +13,7 @@ mod i18n;
 mod library;
 mod log;
 mod mic;
+mod mixer;
 mod monitor;
 mod notify;
 mod overlay;
@@ -30,6 +31,7 @@ mod update;
 
 /// Ends InputForge at once.
 pub fn end() -> ! {
+    log::flush();
     // A development build watches its pages from a thread, which can't be
     // waited for once the process is ending.
     #[cfg(feature = "live-ui")]
@@ -147,6 +149,13 @@ fn main() {
     }
 
     // `--hid`: list HID collections (diagnostics).
+    // Beside a running InputForge that plays apps itself: puts their volumes
+    // back if it crashes (src/mixer/mod.rs).
+    if let Some(pid) = args.iter().position(|a| a == "--sound-guard").and_then(|i| args.get(i + 1)).and_then(|s| s.parse().ok()) {
+        mixer::stand_guard(pid);
+        return;
+    }
+
     if has("--hid") {
         for i in hardware::hid::list() {
             println!("{:04X}:{:04X} page {:04X} usage {:04X} in {} out {} feat {}  {}", i.vid, i.pid, i.usage_page, i.usage, i.input_len, i.output_len, i.feature_len, hardware::hid::product(&i.path));
@@ -298,6 +307,22 @@ fn setting(key: &str, default: bool) -> bool {
 /// Runs on its own thread: the audio code sets up COM for many threads, and
 /// the main thread must stay free for the window's single-threaded COM.
 fn apply_startup_settings() {
+    // The mixer's icon next to the clock is on from its first start.
+    if !setting("MixTraySeen", false) {
+        let _ = api::edit(|doc| {
+            doc["Settings"]["MixTraySeen"] = serde_json::json!(true);
+            let on = &mut doc["Settings"]["TrayTools"];
+            if !on.is_array() {
+                *on = serde_json::json!([]);
+            }
+            if let Some(a) = on.as_array_mut()
+                && !a.iter().any(|x| x == "mixer")
+            {
+                a.push(serde_json::json!("mixer"));
+            }
+            Ok(())
+        });
+    }
     std::thread::spawn(|| {
         mic::set_lock(setting("LockMicState", true));
         if setting("MicRgbSync", false) && !hardware::rgb::set_enabled(true) {
@@ -307,6 +332,7 @@ fn apply_startup_settings() {
         clips::start();
         recorder::sync();
         recorder::keep_clean();
+        mixer::sync();
         hardware::start();
     });
 }
@@ -318,6 +344,7 @@ pub fn settings_changed(key: &str) -> Option<String> {
         "ProfileSwitching" | "ActiveProfile" => app::app().apply(),
         "LockMicState" => mic::set_lock(setting(key, true)),
         "RecKeep" | "RecMinutes" | "RecWhat" | "RecKeepScreen" | "RecVidSize" | "RecVidFps" | "RecVidQuality" | "RecVidPointer" => recorder::sync(),
+        "MixLevel" | "TrayTools" => mixer::sync(),
         "MicRgbSync" => {
             let on = setting(key, false);
             if !hardware::rgb::set_enabled(on) {

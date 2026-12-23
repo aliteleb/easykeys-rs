@@ -11,7 +11,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 
 /// (id, the command's name for its shortcut, its label). The order is the
 /// page's `tray` index.
-pub const TOOLS: [(&str, &str, &str); 11] = [
+pub const TOOLS: [(&str, &str, &str); 12] = [
     ("snip", "Screenshot", "Screenshot"),
     ("ocr", "Copy Text From Screen", "Copy text from screen"),
     ("pick", "Pick Color", "Pick color"),
@@ -23,6 +23,7 @@ pub const TOOLS: [(&str, &str, &str); 11] = [
     ("free", "Free Memory", "Free memory"),
     ("rec", "Start or Stop Recording", "Record"),
     ("last", "Save Last Minutes", "Save the last minutes"),
+    ("mixer", "Volume Mixer", "Volume mixer"),
 ];
 
 const PREFIX: &str = "tool:";
@@ -63,7 +64,11 @@ pub fn toggle(u: &mut Ui, index: usize) {
     on.sort_by_key(|x| TOOLS.iter().position(|t| t.0 == x));
     super::settings::set(u, "TrayTools".into(), serde_json::json!(on));
     if adding {
-        u.toast(&tr("Added next to the clock. If you don't see it, it's under the arrow (^): drag it onto the taskbar."), 1);
+        if can_place() && on_taskbar() {
+            u.toast(&tr("Added next to the clock."), 1);
+        } else {
+            u.toast(&tr("Added next to the clock. If you don't see it, it's under the arrow (^): drag it onto the taskbar."), 1);
+        }
     }
 }
 
@@ -78,10 +83,11 @@ pub fn sync(u: &Ui) {
     let light = light_taskbar();
     let size = icon_size();
     let ic = u.win.global::<Icons>();
+    let mut added = false;
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();
         s.retain(|id, _| on.iter().any(|x| x == id));
-        for (id, name, label) in TOOLS {
+        for (who, (id, name, label)) in (1..).zip(TOOLS) {
             if !on.iter().any(|x| x == id) {
                 continue;
             }
@@ -90,6 +96,18 @@ pub fn sync(u: &Ui) {
                 "ocr" => (ic.get_ocr(), None, None),
                 "pick" => (ic.get_eyedropper(), None, None),
                 "clips" => (ic.get_clipboard(), None, None),
+                "mixer" => {
+                    let (v, mute) = crate::mixer::main_volume().unwrap_or((100, false));
+                    // Windows' own picture for it (see `draw`), then ours in case it isn't there.
+                    let (sign, ours) = match v {
+                        _ if mute => ('\u{E74F}', ic.get_volume_off()),
+                        0 => ('\u{E992}', ic.get_volume_low()),
+                        1..=33 => ('\u{E993}', ic.get_volume_low()),
+                        34..=66 => ('\u{E994}', ic.get_volume_mid()),
+                        _ => ('\u{E995}', ic.get_volume()),
+                    };
+                    (format!("{sign}{ours}").into(), None, None)
+                }
                 "mouse" => (ic.get_mouse(), None, None),
                 "mic" => {
                     let muted = u.mic.unwrap_or(false);
@@ -117,6 +135,9 @@ pub fn sync(u: &Ui) {
             if let Some(on) = state {
                 tip = format!("{tip}: {}", if on { tr("On") } else { tr("Off") });
             }
+            if id == "mixer" && let Some((v, mute)) = crate::mixer::main_volume() {
+                tip = format!("{tip}: {}", if mute { tr("Muted") } else { format!("{v}%") });
+            }
             if !keys.is_empty() {
                 tip = format!("{tip}  ({keys})");
             }
@@ -135,12 +156,14 @@ pub fn sync(u: &Ui) {
                     }
                 }
                 None => {
+                    added = true;
                     let mut b = TrayIconBuilder::new().with_id(format!("{PREFIX}{id}")).with_tooltip(&tip).with_guid(guid(id));
                     if let Some(icon) = draw(&path, color, size) {
                         b = b.with_icon(icon);
                     }
                     match b.build() {
                         Ok(icon) => {
+                            listen(icon.window_handle() as isize, who);
                             s.insert(id, Shown { icon, look, tip });
                         }
                         // Taken by an InputForge in another folder: without
@@ -152,6 +175,7 @@ pub fn sync(u: &Ui) {
                             }
                             match b.build() {
                                 Ok(icon) => {
+                                    listen(icon.window_handle() as isize, who);
                                     s.insert(id, Shown { icon, look, tip });
                                 }
                                 Err(e) => crate::log::warn(&format!("tray icon for {id} failed: {e}")),
@@ -162,6 +186,9 @@ pub fn sync(u: &Ui) {
             }
         }
     });
+    if added {
+        settle();
+    }
     // Their state also changes from shortcuts and the taskbar's theme.
     let any = !on.is_empty();
     WATCH.with(|t| {
@@ -179,22 +206,132 @@ pub fn clear() {
     SHOWN.with(|s| s.borrow_mut().clear());
 }
 
-/// An icon was clicked: `id` is the tray icon's id. False when it isn't one of these.
-pub fn clicked(id: &str) -> bool {
-    let Some(tool) = id.strip_prefix(PREFIX) else { return false };
-    let tool = tool.to_string();
+/// A tool's icon was clicked.
+fn clicked(tool: &'static str) {
     // Only a picture of the screen waits, for the hidden icons' panel to close.
-    if matches!(tool.as_str(), "snip" | "ocr" | "pick") {
-        slint::Timer::single_shot(std::time::Duration::from_millis(120), move || super::traymenu::run(&tool));
+    if matches!(tool, "snip" | "ocr" | "pick") {
+        slint::Timer::single_shot(std::time::Duration::from_millis(120), move || super::traymenu::run(tool));
     } else {
-        super::traymenu::run(&tool);
+        super::traymenu::run(tool);
     }
-    true
 }
 
-/// The same id every start for this tool and this copy of the program, so
-/// Windows keeps it where the user put it.
-fn guid(id: &str) -> u128 {
+/// Whether the tray icon `id` is this tool's.
+fn is(id: &str, tool: &str) -> bool {
+    id.strip_prefix(PREFIX) == Some(tool)
+}
+
+/// The middle of a tool's icon on the screen.
+pub fn place(tool: &str) -> Option<windows::Win32::Foundation::POINT> {
+    let r = SHOWN.with(|s| s.borrow().get(tool).and_then(|x| x.icon.rect()))?;
+    Some(windows::Win32::Foundation::POINT { x: r.position.x as i32 + r.size.width as i32 / 2, y: r.position.y as i32 + r.size.height as i32 / 2 })
+}
+
+/// The pointer came onto a tool's icon or left it: the wheel there is the
+/// mixer's. The mouse hook asks `wheel_here`.
+pub fn pointer_on(id: &str, rect: Option<tray_icon::Rect>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if is(id, "mixer") {
+        let r = rect.map_or([0; 4], |r| [r.position.x as i32, r.position.y as i32, r.position.x as i32 + r.size.width as i32, r.position.y as i32 + r.size.height as i32]);
+        for (a, v) in WHEEL.iter().zip(r) {
+            a.store(v, Relaxed);
+        }
+    }
+}
+
+static WHEEL: [std::sync::atomic::AtomicI32; 4] = [const { std::sync::atomic::AtomicI32::new(0) }; 4];
+
+/// Whether the wheel at this point turns the volume.
+pub fn wheel_here(x: i32, y: i32) -> bool {
+    let [l, t, r, b] = [0, 1, 2, 3].map(|i| WHEEL[i].load(std::sync::atomic::Ordering::Relaxed));
+    x >= l && x < r && y >= t && y < b
+}
+
+/// Windows 11 keeps for each icon whether it's on the taskbar itself
+/// ("IsPromoted" 1) or under the arrow (^), and a change shows at once.
+const KEPT: &str = r"Control Panel\NotifyIconSettings";
+
+/// Whether this Windows has that (Windows 10 doesn't).
+pub fn can_place() -> bool {
+    use crate::library::reg::{HKCU, Key, View};
+    Key::open(HKCU, KEPT, View::Native).is_some()
+}
+
+/// The setting: our icons on the taskbar itself.
+fn on_taskbar() -> bool {
+    crate::app::app().store.lock().unwrap().setting_bool("TrayOnTaskbar", true)
+}
+
+/// Puts new icons on the taskbar, once Windows has noted them. One it has
+/// a place for already stays there: the user may have dragged it away. Only
+/// the first start with this ("TrayMoved") brings them all out, once.
+pub fn settle() {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if !on_taskbar() || BUSY.swap(true, Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let first = !crate::app::app().store.lock().unwrap().setting_bool("TrayMoved", false);
+        let mut ours = 0;
+        for ms in [300, 700, 2000] {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            ours = place_all(true, first);
+        }
+        if first && ours > 0 {
+            let _ = crate::api::edit(|doc| {
+                doc["Settings"]["TrayMoved"] = serde_json::json!(true);
+                Ok(())
+            });
+        }
+        BUSY.store(false, Relaxed);
+    });
+}
+
+/// Every icon of ours onto the taskbar, or under the arrow (the setting changed).
+pub fn move_all(on: bool) {
+    std::thread::spawn(move || place_all(on, true));
+}
+
+/// `decided`: also the ones that have a place already. How many are ours.
+fn place_all(on: bool, decided: bool) -> usize {
+    use crate::library::reg::{HKCU, Key, View};
+    use windows::Win32::System::Registry::{REG_DWORD, RegSetKeyValueW};
+    use windows::core::{HSTRING, w};
+    let Some(list) = Key::open(HKCU, KEPT, View::Native) else { return 0 };
+    let mut ours = 0;
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    for name in list.subkeys() {
+        let Some(k) = list.sub(&name) else { continue };
+        if !k.string("ExecutablePath").is_some_and(|p| same_program(&p, &exe)) {
+            continue;
+        }
+        ours += 1;
+        let now = k.dword("IsPromoted");
+        if now == Some(on as u32) || (now.is_some() && !decided) {
+            continue;
+        }
+        let v = on as u32;
+        let r = unsafe { RegSetKeyValueW(HKCU, &HSTRING::from(format!("{KEPT}\\{name}")), w!("IsPromoted"), REG_DWORD.0, Some(&v as *const u32 as _), 4) };
+        if r.is_err() {
+            crate::log::warn(&format!("an icon couldn't be put {}: {r:?}", if on { "on the taskbar" } else { "under the arrow" }));
+        }
+    }
+    ours
+}
+
+/// Windows writes known folders as an id: `{6D809377-…}\InputForge\inputforge.exe`.
+fn same_program(kept: &str, exe: &str) -> bool {
+    let (kept, exe) = (kept.to_lowercase(), exe.to_lowercase());
+    match kept.strip_prefix('{').and_then(|k| k.split_once('}')) {
+        Some((_, tail)) => tail.len() > 1 && exe.ends_with(tail),
+        None => kept == exe,
+    }
+}
+
+/// The same id every start for this tool ("app": InputForge's own icon) and
+/// this copy of the program, so Windows keeps it where the user put it.
+pub fn guid(id: &str) -> u128 {
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut h: u128 = 0x6c62272e07bb014262b821756295c58d;
     for b in format!("InputForge.tray.{id}|{exe}").bytes() {
@@ -204,8 +341,17 @@ fn guid(id: &str) -> u128 {
     h
 }
 
+/// An icon from its path. One that starts with a sign of Windows' own icon
+/// font is drawn with that, so it looks like the ones around it.
 fn draw(path: &str, color: &str, size: u32) -> Option<tray_icon::Icon> {
     use resvg::{tiny_skia, usvg};
+    let mut path = path;
+    if let Some(sign) = path.chars().next().filter(|c| ('\u{E000}'..='\u{F8FF}').contains(c)) {
+        if let Some(rgba) = system_sign(sign, color, size) {
+            return tray_icon::Icon::from_rgba(rgba, size, size).ok();
+        }
+        path = &path[sign.len_utf8()..];
+    }
     let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="{color}" d="{path}"/></svg>"#);
     let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
     let mut px = tiny_skia::Pixmap::new(size, size)?;
@@ -217,6 +363,93 @@ fn draw(path: &str, color: &str, size: u32) -> Option<tray_icon::Icon> {
         rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
     tray_icon::Icon::from_rgba(rgba, size, size).ok()
+}
+
+/// A sign of Windows' icon font (11's, then 10's) as the taskbar draws it.
+fn system_sign(sign: char, color: &str, size: u32) -> Option<Vec<u8>> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::HSTRING;
+    let rgb = u32::from_str_radix(color.trim_start_matches('#'), 16).ok()?;
+    let (n, mut out) = (size as i32, None);
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: n, biHeight: -n, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut bits = std::ptr::null_mut();
+        if let Ok(bmp) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            let old = SelectObject(dc, bmp.into());
+            for face in ["Segoe Fluent Icons", "Segoe MDL2 Assets"] {
+                let font = CreateFontW(-n, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, &HSTRING::from(face));
+                let before = SelectObject(dc, font.into());
+                let mut name = [0u16; 64];
+                let len = GetTextFaceW(dc, Some(&mut name)).max(1) as usize - 1;
+                // Another font answers when this one isn't installed.
+                let found = String::from_utf16_lossy(&name[..len.min(63)]) == face;
+                if found {
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, windows::Win32::Foundation::COLORREF(0x00FF_FFFF));
+                    let _ = TextOutW(dc, 0, 0, &[sign as u16]);
+                    let _ = GdiFlush();
+                    // White on black: how light a pixel is, is how much of it is covered.
+                    let px = std::slice::from_raw_parts(bits as *const [u8; 4], (n * n) as usize);
+                    out = Some(px.iter().flat_map(|p| [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, p[1]]).collect());
+                }
+                SelectObject(dc, before);
+                let _ = DeleteObject(font.into());
+                if found {
+                    break;
+                }
+            }
+            SelectObject(dc, old);
+            let _ = DeleteObject(bmp.into());
+        }
+        let _ = DeleteDC(dc);
+    }
+    out
+}
+
+// ------------------------------------------------------------ clicks
+
+/// What the tray library asks Windows to send for an icon.
+const FROM_ICON: u32 = 6002;
+
+/// Takes the clicks on an icon straight from Windows' message to its hidden
+/// window. The library drops a click when Windows can't tell where the icon
+/// is just then (under the arrow, while its panel closes). `who`: 0 the app's
+/// own icon, then `TOOLS` from 1.
+pub fn listen(hwnd: isize, who: usize) {
+    unsafe {
+        let _ = windows::Win32::UI::Shell::SetWindowSubclass(windows::Win32::Foundation::HWND(hwnd as _), Some(on_message), 0xEA53, who);
+    }
+}
+
+unsafe extern "system" fn on_message(
+    h: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wp: windows::Win32::Foundation::WPARAM,
+    lp: windows::Win32::Foundation::LPARAM,
+    _: usize,
+    who: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WM_LBUTTONUP, WM_MBUTTONUP, WM_RBUTTONUP};
+    if msg == FROM_ICON {
+        let tool = who.checked_sub(1).and_then(|i| TOOLS.get(i)).map(|t| t.0);
+        match lp.0 as u32 {
+            WM_RBUTTONUP => {
+                let mut at = Default::default();
+                let _ = unsafe { GetCursorPos(&mut at) };
+                super::traymenu::asked(tool == Some("mixer"), at);
+            }
+            WM_LBUTTONUP => {
+                let _ = slint::invoke_from_event_loop(move || match tool {
+                    Some(tool) => clicked(tool),
+                    None => super::with(|u| u.show()),
+                });
+            }
+            WM_MBUTTONUP if tool == Some("mixer") => crate::mixer::mute_main(),
+            _ => {}
+        }
+    }
+    unsafe { windows::Win32::UI::Shell::DefSubclassProc(h, msg, wp, lp) }
 }
 
 /// The small icon size at the screen's scale (16 at 100%).
@@ -245,4 +478,41 @@ fn light_taskbar() -> bool {
         )
     };
     ok.is_ok() && v == 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{same_program, system_sign};
+
+    #[test]
+    fn knows_its_own_icons() {
+        let exe = r"C:\Program Files\InputForge\inputforge.exe";
+        assert!(same_program(r"c:\program files\InputForge\InputForge.exe", exe));
+        assert!(same_program(r"{6D809377-6AF0-444B-8957-A3773F02200E}\InputForge\inputforge.exe", exe));
+        assert!(!same_program(r"{6D809377-6AF0-444B-8957-A3773F02200E}\Other\inputforge.exe", exe));
+        assert!(!same_program(r"C:\Old\inputforge.exe", exe) && !same_program("", exe) && !same_program("{x}", exe));
+    }
+
+    /// Windows' own pictures for the volume, each level its own. With
+    /// INPUTFORGE_SIGNS=<png>, also draws them in a row to look at.
+    #[test]
+    fn the_volume_has_a_picture_for_each_level() {
+        let all: Vec<_> = ['\u{E74F}', '\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'].iter().map(|c| system_sign(*c, "#ffffff", 16).expect("Windows' icon font")).collect();
+        let covered = |v: &Vec<u8>| v.chunks(4).map(|p| p[3] as u32).sum::<u32>();
+        // Each wave more covers more of it.
+        assert!(all[1..].windows(2).all(|w| covered(&w[0]) < covered(&w[1])));
+        assert!(all.iter().all(|v| covered(v) > 255 * 16 && covered(v) < 255 * 200));
+        if let Ok(out) = std::env::var("INPUTFORGE_SIGNS") {
+            let (w, mut px) = (16 * all.len(), Vec::new());
+            for y in 0..16 {
+                for v in &all {
+                    for x in 0..16 {
+                        let a = v[(y * 16 + x) * 4 + 3];
+                        px.extend([a, a, a, 255]);
+                    }
+                }
+            }
+            std::fs::write(out, crate::sysinfo::encode_png(w as u32, 16, &px)).unwrap();
+        }
+    }
 }

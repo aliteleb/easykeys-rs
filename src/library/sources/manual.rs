@@ -27,6 +27,11 @@ fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
+/// What a program calls itself, or its file's name made readable.
+pub fn app_name(path: &str) -> String {
+    version_name(path).unwrap_or_else(|| name_from_path(path))
+}
+
 /// The exe's own product name, when it has a real one.
 fn version_name(path: &str) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};

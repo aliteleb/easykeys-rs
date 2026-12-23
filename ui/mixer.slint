@@ -1,0 +1,506 @@
+// The volume mixer's panel, opened from its icon next to the clock: every
+// sound device with the apps that play on it. Rust (src/ui/mixer.rs) fills
+// and places it. An app is dragged onto another device to play there.
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "widgets.slint";
+
+export struct MixApp {
+    key: string,
+    name: string,
+    icon: image,
+    has-icon: bool,
+    /// Percent, up to 300.
+    volume: int,
+    mute: bool,
+    /// How loud it is now, 0 to 1.
+    peak: float,
+    auto: bool,
+    /// What the automatic level does now ("+6 dB"), or "".
+    gain: string,
+    pinned: bool,
+    playing: bool,
+    blocked: bool,
+    system: bool,
+}
+
+export struct MixDevice {
+    id: string,
+    name: string,
+    about: string,
+    /// 0 speakers, 1 headphones, 2 a microphone.
+    kind: int,
+    main: bool,
+    volume: int,
+    mute: bool,
+    apps: [MixApp],
+}
+
+/// The app being dragged, and the device it's over.
+global Drag {
+    in-out property <bool> on;
+    /// A slider is being held.
+    in-out property <bool> held;
+    in-out property <string> key;
+    in-out property <string> name;
+    in-out property <image> icon;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <int> from: -1;
+    in-out property <int> target: -1;
+}
+
+/// What the control under the pointer does, for the line at the bottom.
+global Hint {
+    in-out property <string> text;
+}
+
+/// A volume: drag, click or the wheel. Apps go on past 100%, after a stop there.
+component Level inherits Rectangle {
+    in property <int> value;
+    /// Goes up to 300%.
+    in property <bool> more;
+    in property <float> peak;
+    in property <bool> mute;
+    callback moved(int);
+    callback step(int);
+    out property <int> shown: ta.pressed || root.settling ? root.local : root.value;
+    property <int> local;
+    property <bool> settling;
+    property <float> stop: root.more ? 0.66 : 1.0;
+    property <float> past: root.stop + 0.06;
+    property <length> knob: 14px;
+    property <length> room: root.width - root.knob;
+    pure function place(v: int) -> float {
+        v <= 100 ? v / 100 * root.stop : root.past + (v - 100) / 200 * (1 - root.past)
+    }
+    function pick(x: length) {
+        root.at = clamp((x - root.knob / 2) / root.room, 0, 1);
+        root.local = root.at <= root.stop ? round(root.at / root.stop * 100) : root.at < root.past ? 100 : round((100 + (root.at - root.past) / (1 - root.past) * 200) / 5) * 5;
+        root.moved(root.local);
+    }
+    property <float> at;
+    property <float> pos: root.place(root.shown);
+    property <color> tint: root.mute ? Theme.muted : root.shown > 100 ? Theme.warn : Theme.accent;
+    height: 28px;
+    // The part past 100%.
+    if root.more: Rectangle {
+        x: root.knob / 2 + root.room * root.past;
+        y: (parent.height - 4px) / 2;
+        width: root.room * (1 - root.past);
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.warn.with-alpha(0.16);
+    }
+    Rectangle {
+        x: root.knob / 2;
+        y: (parent.height - 4px) / 2;
+        width: root.room * root.stop;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.panel3;
+    }
+    Rectangle {
+        x: root.knob / 2;
+        y: (parent.height - 4px) / 2;
+        width: root.room * root.pos;
+        height: 4px;
+        border-radius: 2px;
+        background: root.tint.with-alpha(0.38);
+    }
+    // How loud it is now, inside what is set.
+    if !root.mute && root.peak > 0.001: Rectangle {
+        x: root.knob / 2;
+        y: (parent.height - 4px) / 2;
+        width: root.room * root.pos * min(1, sqrt(root.peak));
+        height: 4px;
+        border-radius: 2px;
+        background: root.tint;
+    }
+    Rectangle {
+        x: root.room * root.pos;
+        y: (parent.height - self.height) / 2;
+        width: root.knob;
+        height: root.knob;
+        border-radius: self.width / 2;
+        background: root.mute ? Theme.text2 : #ffffff;
+        border-width: ta.has-hover || ta.pressed ? 3px : 4px;
+        border-color: root.tint;
+        animate border-width { duration: 100ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down { root.pick(self.mouse-x); }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up { root.settling = true; }
+        }
+        moved => { root.pick(self.mouse-x); }
+        changed pressed => { Drag.held = self.pressed; }
+        scroll-event(e) => {
+            if e.delta-y == 0 { return reject; }
+            root.step(e.delta-y > 0 ? 1 : -1);
+            accept
+        }
+        changed has-hover => { Hint.text = !self.has-hover ? "" : root.more ? @tr("Past 100% makes a quiet app louder, up to 300%") : ""; }
+    }
+    // Until the new value has come back from Windows.
+    Timer {
+        interval: 200ms;
+        running: root.settling;
+        triggered => { root.settling = false; }
+    }
+}
+
+component Small inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint: Theme.muted;
+    in property <bool> on;
+    in property <string> hint;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px * Theme.round;
+    background: root.on ? root.tint.with-alpha(0.16) : ta.has-hover ? Theme.panel3 : transparent;
+    animate background { duration: 90ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { Hint.text = self.has-hover ? root.hint : ""; }
+    }
+    Icon { d: root.icon; size: 16px; color: root.on ? root.tint : ta.has-hover ? Theme.text : root.tint; }
+}
+
+component Volume inherits Rectangle {
+    in property <int> value;
+    width: 38px;
+    Text {
+        transform-scale-x: Theme.flip;
+        text: root.value + "%";
+        color: root.value > 100 ? Theme.warn : Theme.text2;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: "Segoe UI Variable Text";
+    }
+}
+
+component AppRow inherits Rectangle {
+    in property <MixApp> app;
+    in property <int> device;
+    callback volume(int);
+    callback step(int);
+    callback mute();
+    callback auto();
+    callback unpin();
+    callback dropped();
+    height: 44px;
+    border-radius: 8px * Theme.round;
+    background: grip.has-hover && !Drag.on && !root.app.system ? Theme.panel3.with-alpha(0.55) : transparent;
+    opacity: Drag.on && Drag.key == root.app.key ? 0.4 : 1;
+    grip := TouchArea {
+        enabled: !root.app.system;
+        mouse-cursor: root.app.system ? default : self.pressed ? grabbing : grab;
+        moved => {
+            if !Drag.on && self.pressed && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px) {
+                Drag.key = root.app.key;
+                Drag.name = root.app.name;
+                Drag.icon = root.app.icon;
+                Drag.from = root.device;
+                Drag.target = -1;
+                Drag.on = true;
+            }
+            if Drag.on {
+                Drag.x = Theme.window-x(self.absolute-position.x, self.mouse-x);
+                Drag.y = self.absolute-position.y + self.mouse-y;
+            }
+        }
+        pointer-event(e) => {
+            if Drag.on && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                if e.kind == PointerEventKind.up && Drag.target >= 0 { root.dropped(); }
+                Drag.on = false;
+                Drag.target = -1;
+            }
+        }
+        changed has-hover => { Hint.text = !self.has-hover || root.app.system ? "" : root.app.blocked ? @tr("It started another app that's playing now, and they can't be told apart") : @tr("Drag it onto another device to move it there"); }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        spacing: 8px;
+        Rectangle {
+            width: 26px;
+            if root.app.has-icon: Image {
+                transform-scale-x: Theme.flip;
+                source: root.app.icon;
+                width: 24px;
+                height: 24px;
+                image-rendering: smooth;
+            }
+            if !root.app.has-icon: Icon { d: root.app.system ? Icons.bell : Icons.apps; size: 18px; color: Theme.muted; }
+        }
+        VerticalLayout {
+            width: 132px;
+            alignment: center;
+            spacing: 1px;
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.app.name; color: root.app.playing ? Theme.text : Theme.text2; font-size: 13px; font-weight: 600; overflow: elide; }
+            if root.app.blocked: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: @tr("Not possible now"); color: Theme.warn; font-size: 11px; overflow: elide; }
+            if !root.app.blocked && root.app.gain != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.app.gain; color: Theme.teal; font-size: 11px; font-weight: 600; overflow: elide; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            lv := Level {
+                value: root.app.volume;
+                more: !root.app.system;
+                peak: root.app.peak;
+                mute: root.app.mute;
+                moved(v) => { root.volume(v); }
+                step(n) => { root.step(n); }
+            }
+        }
+        Volume { value: lv.shown; }
+        HorizontalLayout {
+            spacing: 2px;
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    icon: root.app.mute || root.app.volume == 0 ? Icons.volume-off : Icons.volume;
+                    tint: root.app.mute ? Theme.danger : Theme.muted;
+                    on: root.app.mute;
+                    hint: root.app.mute ? @tr("Unmute") : @tr("Mute");
+                    clicked => { root.mute(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    visible: !root.app.system;
+                    icon: Icons.wand;
+                    tint: root.app.auto ? Theme.teal : Theme.muted;
+                    on: root.app.auto;
+                    hint: @tr("Automatic level: turns loud parts down and quiet ones up");
+                    clicked => { root.auto(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    visible: root.app.pinned;
+                    icon: Icons.pin;
+                    tint: Theme.accent;
+                    hint: @tr("Always plays on this device. Click: it follows the default one.");
+                    clicked => { root.unpin(); }
+                }
+            }
+        }
+    }
+}
+
+component DeviceCard inherits Rectangle {
+    in property <MixDevice> dev;
+    in property <float> peak;
+    in property <int> index;
+    callback volume(int);
+    callback step(int);
+    callback mute();
+    callback main();
+    callback app-volume(string, int);
+    callback app-step(string, int);
+    callback app-mute(string);
+    callback app-auto(string);
+    callback app-unpin(string);
+    callback dropped();
+    property <bool> can-take: Drag.on && root.dev.kind != 2 && Drag.from != root.index;
+    property <bool> over: root.can-take && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
+    changed over => {
+        if self.over { Drag.target = root.index; } else if Drag.target == root.index { Drag.target = -1; }
+    }
+    height: 84px + root.dev.apps.length * 44px + (root.dev.apps.length > 0 ? 9px : 0px);
+    border-radius: 12px * Theme.round;
+    background: root.over ? Theme.accent.with-alpha(0.14) : Theme.panel2;
+    border-width: root.over ? 2px : 1px;
+    border-color: root.over ? Theme.accent : root.can-take ? Theme.accent.with-alpha(0.45) : Theme.line;
+    animate background { duration: 120ms; }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 10px;
+        alignment: start;
+        HorizontalLayout {
+            height: 30px;
+            spacing: 8px;
+            padding-left: 6px;
+            Icon { d: root.dev.kind == 2 ? Icons.mic : root.dev.kind == 1 ? Icons.headphones : Icons.speaker; size: 18px; color: root.dev.main ? Theme.accent : Theme.text2; }
+            name := Text { transform-scale-x: Theme.flip; text: root.dev.name; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; max-width: 200px; }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; horizontal-stretch: 1; text: root.dev.about; color: Theme.muted; font-size: 11px; vertical-alignment: center; overflow: elide; }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 24px;
+                    width: mt.preferred-width + 20px;
+                    border-radius: 8px * Theme.round;
+                    background: root.dev.main ? Theme.accent.with-alpha(0.16) : ma.has-hover ? Theme.panel3 : transparent;
+                    border-width: 1px;
+                    border-color: root.dev.main ? Theme.accent.with-alpha(0.5) : Theme.line2;
+                    ma := TouchArea {
+                        mouse-cursor: root.dev.main ? default : pointer;
+                        clicked => { if !root.dev.main { root.main(); } }
+                    }
+                    mt := Text { transform-scale-x: Theme.flip; text: root.dev.main ? @tr("Default") : @tr("Make default"); color: root.dev.main ? Theme.accent : ma.has-hover ? Theme.text : Theme.muted; font-size: 11px; font-weight: 600; }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 38px;
+            padding-left: 6px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                dl := Level {
+                    value: root.dev.volume;
+                    peak: root.peak;
+                    mute: root.dev.mute;
+                    moved(v) => { root.volume(v); }
+                    step(n) => { root.step(n); }
+                }
+            }
+            Volume { value: dl.shown; }
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    icon: root.dev.kind == 2 ? (root.dev.mute ? Icons.mic-off : Icons.mic) : root.dev.mute ? Icons.volume-off : Icons.volume;
+                    tint: root.dev.mute ? Theme.danger : Theme.muted;
+                    on: root.dev.mute;
+                    hint: root.dev.mute ? @tr("Unmute") : @tr("Mute");
+                    clicked => { root.mute(); }
+                }
+            }
+            // In line with the apps' buttons.
+            Rectangle { width: 60px - 8px; }
+        }
+        if root.dev.apps.length > 0: Rectangle { height: 1px; background: Theme.line2.with-alpha(0.7); }
+        for a in root.dev.apps: AppRow {
+            app: a;
+            device: root.index;
+            volume(v) => { root.app-volume(a.key, v); }
+            step(n) => { root.app-step(a.key, n); }
+            mute => { root.app-mute(a.key); }
+            auto => { root.app-auto(a.key); }
+            unpin => { root.app-unpin(a.key); }
+            dropped => { root.dropped(); }
+        }
+    }
+}
+
+export component MixerPanel inherits Window {
+    title: "InputForge mixer";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.panel;
+    default-font-family: Theme.font;
+    width: 540px;
+    in property <[MixDevice]> devices;
+    /// How loud each one is now.
+    in property <[float]> peaks;
+    /// Dragging an app: nothing moves under it.
+    out property <bool> busy: Drag.on || Drag.held;
+    callback volume(string, int);
+    callback step(string, int);
+    callback mute(string);
+    callback main(string);
+    callback app-volume(string, int);
+    callback app-step(string, int);
+    callback app-mute(string);
+    callback app-auto(string);
+    callback app-unpin(string);
+    callback app-move(string, string);
+    callback settings();
+    callback windows-settings();
+    callback dismiss();
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+    }
+    all := Rectangle {
+        transform-scale-x: Theme.flip;
+        HorizontalLayout {
+            x: 0;
+            y: 0;
+            height: 52px;
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 12px;
+            spacing: 10px;
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 9px * Theme.round;
+                background: @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.accent.with-alpha(0.1) 100%);
+                Icon { d: Icons.volume; size: 17px; color: Theme.accent; }
+            }
+            Text { height: 30px; transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; horizontal-stretch: 1; text: @tr("Volume mixer"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+            Small { icon: Icons.settings; hint: @tr("The mixer's options"); clicked => { root.settings(); } }
+        }
+        Flickable {
+            x: 14px;
+            y: 52px;
+            width: parent.width - 28px;
+            height: parent.height - 52px - 34px;
+            interactive: false;
+            viewport-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                for d[i] in root.devices: DeviceCard {
+                    dev: d;
+                    peak: root.peaks[i];
+                    index: i;
+                    volume(v) => { root.volume(d.id, v); }
+                    step(n) => { root.step(d.id, n); }
+                    mute => { root.mute(d.id); }
+                    main => { root.main(d.id); }
+                    app-volume(k, v) => { root.app-volume(k, v); }
+                    app-step(k, n) => { root.app-step(k, n); }
+                    app-mute(k) => { root.app-mute(k); }
+                    app-auto(k) => { root.app-auto(k); }
+                    app-unpin(k) => { root.app-unpin(k); }
+                    dropped => { root.app-move(Drag.key, root.devices[Drag.target].id); }
+                }
+            }
+        }
+        Text {
+            x: 16px;
+            y: parent.height - 32px;
+            width: parent.width - 32px;
+            height: 30px;
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+            text: Drag.on ? (Drag.target >= 0 ? @tr("Let go to play it on {}", root.devices[Drag.target].name) : @tr("Drop it on a device")) : Hint.text != "" ? Hint.text : @tr("Drag an app onto another device to move it there");
+            color: Drag.on && Drag.target >= 0 ? Theme.accent : Theme.muted;
+            font-size: 12px;
+            overflow: elide;
+        }
+        // The app being dragged, under the pointer.
+        if Drag.on: Rectangle {
+            x: clamp(Theme.inside-x(all.absolute-position.x, Drag.x) - 20px, 4px, all.width - self.width - 4px);
+            y: clamp(Drag.y - all.absolute-position.y - self.height / 2, 0px, all.height - self.height);
+            width: dn.width + 54px;
+            height: 40px;
+            border-radius: 10px * Theme.round;
+            background: Theme.panel3;
+            border-width: 1px;
+            border-color: Theme.accent;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #000000a0;
+            Image { transform-scale-x: Theme.flip; x: 10px; y: 9px; width: 22px; height: 22px; source: Drag.icon; }
+            dn := Text { transform-scale-x: Theme.flip; x: 42px; height: parent.height; width: min(self.preferred-width, 220px); vertical-alignment: center; overflow: elide; text: Drag.name; color: Theme.text; font-size: 13px; font-weight: 600; }
+        }
+    }
+}

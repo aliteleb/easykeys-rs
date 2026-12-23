@@ -17,7 +17,7 @@ pub mod epicstore;
 pub mod igdb;
 mod db;
 mod launch;
-mod reg;
+pub(crate) mod reg;
 pub mod sources;
 pub mod steamstore;
 pub mod track;

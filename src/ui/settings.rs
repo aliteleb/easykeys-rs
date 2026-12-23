@@ -11,9 +11,10 @@ const POSITIONS: [&str; 8] = ["Top Left", "Top Center", "Top Right", "Middle Lef
 
 type Item = (&'static str, &'static str, &'static str, &'static str);
 
-const GENERAL: [Item; 3] = [
+const GENERAL: [Item; 4] = [
     ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts InputForge in the tray when you sign in.")),
     ("RunAsadministrator", "admin", crate::i18n::mark("Run as administrator"), crate::i18n::mark("Needed for keys to work while an app that runs as administrator is in front.")),
+    ("TrayOnTaskbar", "pin", crate::i18n::mark("Show the icons on the taskbar"), crate::i18n::mark("InputForge's icons stay next to the clock, not under the arrow (^).")),
     ("AskStoreToPlay", "gamepad", crate::i18n::mark("Ask which store to play from"), crate::i18n::mark("For a game you own on more than one store, Play asks which copy to open, with the best one suggested. When off, the best one opens.")),
 ];
 const MIC: [Item; 2] = [
@@ -38,6 +39,9 @@ pub fn wire(api: &Api) {
         with(move |u| {
             let old = &u.doc["settings"][&key];
             let value = if old.is_string() { json!(if on { "True" } else { "False" }) } else { json!(on) };
+            if key == "TrayOnTaskbar" {
+                super::traytools::move_all(on);
+            }
             set(u, key, value);
         })
     });
@@ -225,13 +229,15 @@ pub fn render(u: &mut Ui) {
         "shield" => icons.get_shield(),
         "move" => icons.get_move(),
         "gamepad" => icons.get_gamepad(),
+        "pin" => icons.get_pin(),
         _ => icons.get_monitor(),
     };
     let st = &u.doc["settings"];
     let rows = |items: &[Item]| -> Vec<SettingRow> {
         items
             .iter()
-            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: crate::i18n::tr(t).into(), desc: crate::i18n::tr(d).into(), icon: icon(i), on: truthy(&st[*k]) })
+            .filter(|i| i.0 != "TrayOnTaskbar" || super::traytools::can_place())
+            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: crate::i18n::tr(t).into(), desc: crate::i18n::tr(d).into(), icon: icon(i), on: truthy(&st[*k]) || (*k == "TrayOnTaskbar" && st[*k].is_null()) })
             .collect()
     };
     let (g, m, ind) = (rows(&GENERAL), rows(&MIC), rows(&INDICATORS));

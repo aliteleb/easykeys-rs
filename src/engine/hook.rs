@@ -116,6 +116,16 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         let ours = (info.flags & LLMHF_INJECTED) != 0 && info.dwExtraInfo == TAG;
         if !ours {
             let hi = (info.mouseData >> 16) as u16;
+            // Over the mixer's icon next to the clock it's the volume.
+            if msg == WM_MOUSEWHEEL && crate::ui::wheel_here(info.pt.x, info.pt.y) {
+                static TURNED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+                let all = TURNED.load(Ordering::Relaxed) + (hi as i16) as i32;
+                TURNED.store(all % 120, Ordering::Relaxed);
+                if all / 120 != 0 {
+                    crate::mixer::wheel(all / 120);
+                }
+                return LRESULT(1);
+            }
             let event = match msg {
                 WM_LBUTTONDOWN => Some(("LButton", true)),
                 WM_LBUTTONUP => Some(("LButton", false)),

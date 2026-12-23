@@ -256,7 +256,9 @@ export global State {
     in property <bool> mon-on;
     /// Which readings the bar shows, in src/ui/statsbar.rs IDS order.
     // Tools with their own icon next to the clock (src/ui/traytools.rs order).
-    in property <[bool]> tray-on: [false, false, false, false, false, false, false, false, false, false, false];
+    in property <[bool]> tray-on: [false, false, false, false, false, false, false, false, false, false, false, false];
+    /// The mixer's automatic level: 0 soft, 1 usual, 2 loud.
+    in property <int> mix-level: 1;
     // The recorder (src/ui/recorder.rs, settings "Rec…").
     /// 0 its options, 1 the recordings.
     in-out property <int> rec-tab;
@@ -755,6 +757,8 @@ export global Api {
     callback me-drag-at(string, length, length);
     callback me-hold-remove(string);
     callback me-pick(string);
+    /// A right-click beside an open menu closed it: click there again.
+    callback right-again(length, length);
     callback me-select-all(string);
     callback me-band-start(string, bool);
     callback me-band-hit(string, bool);

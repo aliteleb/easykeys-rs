@@ -87,6 +87,9 @@ msgstr "‏إضافتهما"
 msgid "Add {} profiles, {} macros and {} mouse buttons from this file? Ones with the same name are replaced. A copy of your current data is kept (data.db.before-import)."
 msgstr "‏إضافة {} ملف تعريف و{} ماكرو و{} زر ماوس من هذا الملف؟ العناصر التي تحمل الاسم نفسه ستُستبدل. ستُحفظ نسخة من بياناتك الحالية (data.db.before-import)."
 
+msgid "Added next to the clock."
+msgstr "‏تمت الإضافة بجوار الساعة."
+
 msgid "Adding it to the Start menu"
 msgstr "‏إضافته إلى قائمة ابدأ"
 
@@ -120,6 +123,9 @@ msgstr "‏معطّلة دائمًا في هذا الماوس: الزر ينفّ
 msgid "Always on, under every profile"
 msgstr "‏يعمل دائمًا، تحت كل ملفات التعريف"
 
+msgid "Always plays on this device. Click: it follows the default one."
+msgstr "‏‏يعمل على هذا الجهاز دائمًا. اضغط ليتبع الجهاز الافتراضي."
+
 msgid "Another program is using the clipboard. Try again."
 msgstr "‏برنامج آخر يستخدم الحافظة الآن. حاول مرة أخرى."
 
@@ -146,6 +152,12 @@ msgstr "‏مثل الشاشة"
 
 msgid "Audio"
 msgstr "‏الصوت"
+
+msgid "Automatic level"
+msgstr "‏‏المستوى التلقائي"
+
+msgid "Automatic level: turns loud parts down and quiet ones up"
+msgstr "‏‏المستوى التلقائي: يخفض الصوت العالي ويرفع المنخفض"
 
 msgid "Back"
 msgstr "‏للخلف"
@@ -327,6 +339,9 @@ msgstr "‏انقر لإلغاء الكتم"
 msgid "Clicks while held"
 msgstr "‏ينقر طوال الضغط المستمر"
 
+msgid "Clipboard"
+msgstr "‏الحافظة"
+
 msgid "Close"
 msgstr "‏إغلاق"
 
@@ -377,6 +392,9 @@ msgstr "‏تم النسخ: الصقه في أي مكان."
 
 msgid "Copy it right away"
 msgstr "‏النسخ تلقائيًا"
+
+msgid "Copy text"
+msgstr "‏نسخ نص"
 
 msgid "Copying InputForge"
 msgstr "‏جارٍ نسخ InputForge"
@@ -435,6 +453,9 @@ msgstr "‏البيانات"
 msgid "Data folder"
 msgstr "‏مجلد البيانات"
 
+msgid "Default"
+msgstr "‏‏الافتراضي"
+
 msgid "Delay"
 msgstr "‏تأخير"
 
@@ -486,6 +507,12 @@ msgstr "‏ضُبطت DPI على {}"
 msgid "DPI, lighting and extra buttons on supported mice. Learned buttons can be bound in any profile."
 msgstr "‏DPI والإضاءة والأزرار الإضافية في أجهزة الماوس المدعومة. يمكن ربط الأزرار المُعلَّمة في أي ملف تعريف."
 
+msgid "Drag an app onto another device to move it there"
+msgstr "‏‏اسحب أي برنامج إلى جهاز آخر لنقل صوته إليه"
+
+msgid "Drag it onto another device to move it there"
+msgstr "‏‏اسحبه إلى جهاز آخر لنقل صوته إليه"
+
 msgid "Drag the microphone and paused badges anywhere on the screen. When off, clicks go through them."
 msgstr "‏اسحب شارتي الميكروفون والإيقاف المؤقت إلى أي مكان على الشاشة. عند الإيقاف تمر النقرات عبرهما."
 
@@ -494,6 +521,9 @@ msgstr "‏اسحب الطرفين لتحتفظ بجزء فقط."
 
 msgid "Drawing the sound…"
 msgstr "‏جارٍ رسم الصوت…"
+
+msgid "Drop it on a device"
+msgstr "‏‏أفلته فوق أحد الأجهزة"
 
 msgid "e.g. Copy and paste"
 msgstr "‏مثلًا: نسخ ولصق"
@@ -513,8 +543,14 @@ msgstr "‏كل ما تسمعه من الكمبيوتر، دون صوتك."
 msgid "File type"
 msgstr "‏نوع الملف"
 
+msgid "Find mouse"
+msgstr "‏أين الماوس"
+
 msgid "For speech to text"
 msgstr "‏للتفريغ النصي"
+
+msgid "For the apps you turn it on for, with the wand next to their volume: loud parts come down and quiet ones go up, to about this loudness."
+msgstr "‏‏للبرامج التي تشغّله لها من زر العصا بجانب صوتها: ينخفض الصوت العالي ويرتفع المنخفض حتى يقترب من هذا المستوى."
 
 msgid "For turning speech into text at its most accurate: about 115 MB an hour."
 msgstr "‏للتفريغ النصي بأعلى دقة: نحو 115 ميجابايت في الساعة."
@@ -566,6 +602,9 @@ msgstr "‏InputForge محدَّث"
 
 msgid "InputForge keeps its settings next to itself, so it needs a folder you can write to."
 msgstr "‏يحفظ InputForge إعداداته بجواره، لذا يحتاج إلى مجلد تملك صلاحية الكتابة فيه."
+
+msgid "InputForge plays the app's sound in its place, about 45 ms later. Nothing is put inside the app. While it does, sharing only that app's sound from Discord or OBS is almost silent; share the whole screen's sound."
+msgstr "‏‏يشغّل InputForge صوت البرنامج بدلًا منه، متأخرًا نحو 45 جزءًا من الألف من الثانية، ولا يضيف شيئًا داخل البرنامج نفسه. وخلال ذلك تكون مشاركة صوت هذا البرنامج وحده من Discord أو OBS شبه صامتة؛ شارك صوت الشاشة كلها."
 
 msgid "InputForge restarts when the new version is in place."
 msgstr "‏سيُعاد تشغيل InputForge عند تثبيت الإصدار الجديد."
@@ -684,6 +723,9 @@ msgstr "‏موضع المؤشر"
 msgid "INDICATORS"
 msgstr "‏المؤشرات"
 
+msgid "InputForge's icons stay next to the clock, not under the arrow (^)."
+msgstr "‏تبقى أيقونات InputForge بجوار الساعة، لا داخل السهم (^)."
+
 msgid "Insert pauses anywhere"
 msgstr "‏Insert يوقف مؤقتًا من أي مكان"
 
@@ -719,6 +761,9 @@ msgstr "‏يحتفظ بوظيفته الأصلية، ويعمل اختصارك 
 
 msgid "It shows in InputForge's own clipboard history, to paste again later."
 msgstr "‏يظهر في سجل الحافظة الخاص بـ InputForge، لتلصقه مرة أخرى لاحقًا."
+
+msgid "It started another app that's playing now, and they can't be told apart"
+msgstr "‏‏شغّل برنامجًا آخر يصدر صوتًا الآن، ولا يمكن الفصل بينهما"
 
 msgid "It's in the Start menu, and it waits in the tray next to the clock."
 msgstr "‏تجده في قائمة ابدأ، ويعمل في شريط المهام بجوار الساعة."
@@ -771,6 +816,9 @@ msgstr "‏المغادرة دون حفظ التغييرات؟"
 msgid "Left click"
 msgstr "‏نقرة يسرى"
 
+msgid "Let go to play it on {}"
+msgstr "‏‏أفلته ليعمل على {}"
+
 msgid "LETTERS"
 msgstr "‏الحروف"
 
@@ -804,6 +852,9 @@ msgstr "‏جارٍ البحث عن أجهزة الماوس…"
 msgid "Looking for open apps…"
 msgstr "‏جارٍ البحث عن التطبيقات المفتوحة…"
 
+msgid "Loud"
+msgstr "‏‏عالٍ"
+
 msgid "Lower the volume"
 msgstr "‏خفض مستوى الصوت"
 
@@ -827,6 +878,9 @@ msgstr "‏الماكرو"
 
 msgid "Made for turning speech into text: about 15 MB an hour, small enough for most sites."
 msgstr "‏مناسب للتفريغ النصي: نحو 15 ميجابايت في الساعة، وهو حجم تقبله معظم المواقع."
+
+msgid "Make default"
+msgstr "‏‏اجعله الافتراضي"
 
 msgid "Manage"
 msgstr "‏إدارة"
@@ -921,6 +975,9 @@ msgstr "‏إشعار الكتم"
 msgid "Mute or unmute the speakers"
 msgstr "‏كتم السماعات أو إلغاء كتمها"
 
+msgid "Mute the sound"
+msgstr "‏‏كتم الصوت"
+
 msgid "Muted"
 msgstr "‏مكتوم"
 
@@ -973,7 +1030,7 @@ msgid "No binding matches “{}”."
 msgstr "‏لا يوجد اختصار يطابق “{}”."
 
 msgid "No bindings yet. Add one, or click a mouse button on the right."
-msgstr "‏لا توجد اختصارات بعد. أضف واحدًا، أو انقر زر ماوس على اليمين."
+msgstr "‏لا توجد اختصارات بعد. أضف واحدًا، أو انقر زر ماوس على اليسار."
 
 msgid "No button was pressed. Start again when you're ready."
 msgstr "‏لم يُضغط أي زر. ابدأ من جديد عندما تكون مستعدًا."
@@ -1019,6 +1076,9 @@ msgstr "‏ملف التعريف هذا غير موجود."
 
 msgid "None of this kind."
 msgstr "‏لا يوجد شيء من هذا النوع."
+
+msgid "Not possible now"
+msgstr "‏‏غير متاح الآن"
 
 msgid "Nothing lost, and the biggest: about 700 MB an hour."
 msgstr "‏دون أي فقد في الصوت، وهو الأكبر حجمًا: نحو 700 ميجابايت في الساعة."
@@ -1071,6 +1131,9 @@ msgstr "‏نقرة واحدة عليها تحفظ آخر الدقائق."
 msgid "One click on it starts recording, and another stops and saves."
 msgstr "‏نقرة واحدة عليها تبدأ التسجيل، ونقرة أخرى توقفه وتحفظه."
 
+msgid "One click opens the mixer. The wheel over the icon changes the volume, and a click with it mutes."
+msgstr "‏‏ضغطة واحدة تفتح الأداة. وعجلة الماوس فوق الأيقونة تغيّر مستوى الصوت، والضغط بها يكتمه."
+
 msgid "One MP4 file with the sound in it."
 msgstr "‏ملف MP4 واحد والصوت بداخله."
 
@@ -1100,6 +1163,9 @@ msgstr "‏مع هذا النوع تُحفظ خطوات «عند الضغط» ف
 
 msgid "Open the folder"
 msgstr "‏فتح المجلد"
+
+msgid "Open the volume of every app and device"
+msgstr "‏‏فتح مستوى صوت كل برنامج وجهاز"
 
 msgid "Open"
 msgstr "‏فتح"
@@ -1200,6 +1266,12 @@ msgstr "‏تأخير عشوائي مستقل"
 msgid "own, not standard"
 msgstr "‏خاص، غير قياسي"
 
+msgid "Past 100% and automatic level"
+msgstr "‏‏ما فوق 100% والمستوى التلقائي"
+
+msgid "Past 100% makes a quiet app louder, up to 300%"
+msgstr "‏‏ما فوق 100% يرفع البرنامج المنخفض حتى 300%"
+
 msgid "Pause (Insert)"
 msgstr "‏إيقاف مؤقت (Insert)"
 
@@ -1235,6 +1307,9 @@ msgstr "‏اللقطات في الثانية"
 
 msgid "Play or pause"
 msgstr "‏تشغيل أو إيقاف مؤقت"
+
+msgid "Playback devices"
+msgstr "‏‏أجهزة التشغيل"
 
 msgid "press"
 msgstr "‏نقرة"
@@ -1337,6 +1412,9 @@ msgstr "‏تسجيل اللحظات الأخيرة (Game Bar)"
 
 msgid "Recorder"
 msgstr "‏المسجل"
+
+msgid "Recording devices"
+msgstr "‏‏أجهزة التسجيل"
 
 msgid "Recording now"
 msgstr "‏يسجّل الآن"
@@ -1542,6 +1620,9 @@ msgstr "‏إظهار الأوامر"
 msgid "Show more"
 msgstr "‏عرض المزيد"
 
+msgid "Show the icons on the taskbar"
+msgstr "‏إظهار الأيقونات على شريط المهام"
+
 msgid "Show the mouse pointer"
 msgstr "‏إظهار مؤشر الماوس"
 
@@ -1580,6 +1661,9 @@ msgstr "‏محاذاة النافذة إلى النصف الأيمن"
 
 msgid "Snip part of the screen"
 msgstr "‏قص جزء من الشاشة"
+
+msgid "Soft"
+msgstr "‏‏هادئ"
 
 msgid "Sound and screen recorder"
 msgstr "‏مسجل الصوت والشاشة"
@@ -1635,6 +1719,9 @@ msgstr "‏التبديل بين التطبيقات (اضغط باستمرار �
 msgid "SYMBOLS"
 msgstr "‏الرموز"
 
+msgid "System sounds"
+msgstr "‏‏أصوات النظام"
+
 msgid "Taking the sound out of the video…"
 msgstr "‏جارٍ استخراج الصوت من الفيديو…"
 
@@ -1679,6 +1766,9 @@ msgstr "‏تُحفظ آخر دقائق الشاشة الرئيسية مع ال�
 
 msgid "The macro needs a name."
 msgstr "‏يحتاج الماكرو إلى اسم."
+
+msgid "The mixer's options"
+msgstr "‏‏خيارات الأداة"
 
 msgid "The mouse didn't accept this DPI."
 msgstr "‏لم يقبل الماوس قيمة DPI هذه."
@@ -1733,6 +1823,9 @@ msgstr "‏ملف الفيديو."
 
 msgid "THE VIDEO"
 msgstr "‏الفيديو"
+
+msgid "The volume of every app and device in one place. Drag an app onto another device to play it there, and turn a quiet one up past 100%."
+msgstr "‏‏صوت كل برنامج وكل جهاز في مكان واحد. اسحب البرنامج إلى جهاز آخر ليعمل عليه، وارفع المنخفض منها فوق 100%."
 
 msgid "There was no sound in the last minutes."
 msgstr "‏لم يكن هناك صوت في آخر الدقائق."
@@ -1869,6 +1962,9 @@ msgstr "‏يُستخدم عندما لا يكون للتطبيق الظاهر �
 msgid "Uses up to {} MB of memory. Silence uses none."
 msgstr "‏يستخدم حتى {} ميجابايت من الذاكرة. الصمت لا يستخدم شيئًا."
 
+msgid "Usual"
+msgstr "‏‏معتاد"
+
 msgid "Version {} is already installed. Install it again? Your profiles and macros stay."
 msgstr "‏الإصدار {} مثبّت بالفعل. هل تريد تثبيته مرة أخرى؟ ستبقى ملفات التعريف والماكرو."
 
@@ -1886,6 +1982,9 @@ msgstr "‏خفيف جدًا"
 
 msgid "Video"
 msgstr "‏الفيديو"
+
+msgid "Volume mixer"
+msgstr "‏‏التحكم في الأصوات"
 
 msgid "Waiting for the answer"
 msgstr "‏انتظار الرد"
@@ -1962,6 +2061,12 @@ msgstr "‏عنوان النافذة «{}»"
 msgid "Windows has no microphone InputForge can use. If you plug one in, it joins the recording."
 msgstr "‏لا يوجد في ويندوز ميكروفون يمكن لـ InputForge استخدامه. إذا وصّلت واحدًا فسينضم إلى التسجيل."
 
+msgid "Windows sound settings"
+msgstr "‏‏إعدادات الصوت في ويندوز"
+
+msgid "Windows volume mixer"
+msgstr "‏‏التحكم في الأصوات في ويندوز"
+
 msgid "Windows"
 msgstr "‏Windows"
 
@@ -2000,6 +2105,9 @@ msgstr "‏{} اختصار"
 
 msgid "{} bindings"
 msgstr "‏{} اختصارات"
+
+msgid "{} dB automatic"
+msgstr "‏‏تلقائي {} ديسيبل"
 
 msgid "{} failed ({})"
 msgstr "‏فشل {} ({})"

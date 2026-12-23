@@ -7,7 +7,7 @@ import { State, Api, FindRow } from "state.slint";
 import { LineEdit } from "std-widgets.slint";
 import { HomePage, ProfilesPage, NewProfileDialog } from "pages/home.slint";
 import { ProfilePage, DetailsDialog, BindingDialog } from "pages/profile.slint";
-import { MacrosPage, NewMacroDialog, MacroPage, KeyPickDialog } from "pages/macros.slint";
+import { MacrosPage, NewMacroDialog, MacroPage, MacroMenu, KeyPickDialog } from "pages/macros.slint";
 import { LearnDialog, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/other.slint";
 import { ToolsPage } from "pages/tools.slint";
 import { GamepadPage, GpAddDialog } from "pages/gamepad.slint";
@@ -19,8 +19,9 @@ import { SetupWindow } from "setup.slint";
 import { ClipsWindow, ClipRow, ClipTab } from "clips.slint";
 import { TrayMenu, TrayItem } from "traymenu.slint";
 import { StatsPanel, StatItem } from "statsbar.slint";
+import { MixerPanel, MixDevice, MixApp } from "mixer.slint";
 import { BigWindow, BigRow, BigCard } from "big.slint";
-export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, TrayMenu, TrayItem, StatsPanel, StatItem, BigWindow, BigRow, BigCard }
+export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, TrayMenu, TrayItem, StatsPanel, StatItem, MixerPanel, MixDevice, MixApp, BigWindow, BigRow, BigCard }
 
 /// A side menu button: the icon with its name under it.
 component NavItem inherits Rectangle {
@@ -283,6 +284,7 @@ export component AppWindow inherits Window {
         }
     }
 
+    if State.page == "macro": MacroMenu { }
     if State.modal == "new-profile": NewProfileDialog { }
     if State.modal == "learn-button": LearnDialog { }
     if State.modal == "details": DetailsDialog { }
@@ -331,7 +333,7 @@ export component AppWindow inherits Window {
     }
     // The button being dragged from a profile's button list, under the pointer.
     if State.drag-on: Rectangle {
-        x: State.drag-x - main.absolute-position.x + 14px;
+        x: min(Theme.inside-x(main.absolute-position.x, State.drag-x) + 14px, parent.width - self.width - 6px);
         y: State.drag-y - main.absolute-position.y + 8px;
         width: gl.preferred-width;
         height: 34px;

@@ -1,12 +1,21 @@
 //! A small log file next to data.db (inputforge.log), trimmed when it grows.
 //! Crashes are written there too, and leave a note (crash.txt) so the next
-//! start can say what happened.
+//! start can say what happened. A thread of its own writes the lines: a disk
+//! that's busy for a moment never holds the window up.
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, OnceLock};
 
 static LOCK: Mutex<()> = Mutex::new(());
+static LINES: OnceLock<Sender<Line>> = OnceLock::new();
+
+enum Line {
+    Text(String),
+    /// Everything before it is on the disk: say so.
+    Done(Sender<()>),
+}
 
 pub fn path() -> PathBuf {
     crate::data::data_path().with_file_name("inputforge.log")
@@ -23,16 +32,47 @@ fn now() -> String {
 }
 
 fn write(level: &str, msg: &str) {
+    let lines = LINES.get_or_init(|| {
+        let (tx, rx) = channel();
+        let _ = std::thread::Builder::new().name("log".into()).spawn(move || {
+            for l in rx {
+                match l {
+                    Line::Text(l) => append(&l),
+                    Line::Done(tx) => drop(tx.send(())),
+                }
+            }
+        });
+        tx
+    });
+    let line = format!("{} {level} {msg}", now());
+    if let Err(e) = lines.send(Line::Text(line))
+        && let Line::Text(l) = e.0
+    {
+        append(&l);
+    }
+}
+
+/// Waits for the lines so far to be written (InputForge is closing).
+pub fn flush() {
+    if let Some(lines) = LINES.get() {
+        let (tx, rx) = channel();
+        if lines.send(Line::Done(tx)).is_ok() {
+            let _ = rx.recv_timeout(std::time::Duration::from_millis(800));
+        }
+    }
+}
+
+fn append(line: &str) {
     let _g = LOCK.lock();
     let path = path();
     if std::fs::metadata(&path).map(|m| m.len() > 512 * 1024).unwrap_or(false) {
         let _ = std::fs::rename(&path, path.with_extension("log.old"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(f, "{} {level} {msg}", now());
+        let _ = writeln!(f, "{line}");
     }
     if cfg!(debug_assertions) {
-        eprintln!("{level} {msg}");
+        eprintln!("{line}");
     }
 }
 
@@ -45,7 +85,8 @@ pub fn warn(msg: &str) {
 }
 
 fn crashed(what: &str) {
-    write("CRASH", what);
+    // At once: the process may not live long enough for the thread.
+    append(&format!("{} CRASH {what}", now()));
     let _ = std::fs::write(crash_note(), format!("{} {what}", now()));
 }
 

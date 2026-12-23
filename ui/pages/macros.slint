@@ -325,6 +325,25 @@ global StepFocus {
 }
 
 /// Selecting steps with a dragged box, as in File Explorer.
+/// The right-click menu (MacroMenu, drawn once over the window). It isn't part
+/// of the row it's opened on: picking that row draws the rows anew.
+export global RightMenu {
+    /// 0 closed, 1 a step's, 2 a section's.
+    in-out property <int> kind;
+    in-out property <string> sec;
+    /// The section has steps.
+    in-out property <bool> steps;
+    in-out property <length> x;
+    in-out property <length> y;
+    public function open(kind: int, sec: string, steps: bool, x: length, y: length) {
+        self.sec = sec;
+        self.steps = steps;
+        self.x = x;
+        self.y = y;
+        self.kind = kind;
+    }
+}
+
 global Band {
     public function begin(sec: string, x: length, y: length, keep: bool) {
         State.me-band-sec = sec;
@@ -363,7 +382,6 @@ component StepDrag inherits TouchArea {
     out property <bool> dragged;
     property <bool> banding;
     property <bool> keep;
-    callback menu(length, length);
     /// Grid: where the pointer is during a drag (the drop place is worked out from it).
     callback locate(length, length);
     enabled: !root.ro;
@@ -376,8 +394,8 @@ component StepDrag inherits TouchArea {
             StepFocus.gen += 1;
         }
         if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+            RightMenu.open(1, root.sec, true, Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
             Api.me-pick(root.id);
-            root.menu(self.mouse-x, self.mouse-y);
         }
         if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
             if (root.banding) {
@@ -397,14 +415,14 @@ component StepDrag inherits TouchArea {
     }
     moved => {
         if (root.banding) {
-            Band.to(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            Band.to(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
             return;
         }
         if (!State.me-drag-on && self.pressed-x > root.band-from && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px)) {
             root.dragged = true;
             root.banding = true;
-            Band.begin(root.sec, self.absolute-position.x + self.pressed-x, self.absolute-position.y + self.pressed-y, root.keep);
-            Band.to(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            Band.begin(root.sec, Theme.window-x(self.absolute-position.x, self.pressed-x), self.absolute-position.y + self.pressed-y, root.keep);
+            Band.to(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
             return;
         }
         if (!State.me-drag-on && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px)) {
@@ -433,7 +451,7 @@ component AddItem inherits Rectangle {
     border-radius: 8px * Theme.round;
     background: ita.has-hover && enabled ? #ffffff10 : #ffffff00;
     opacity: enabled ? 1 : 0.4;
-    ita := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ita := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { RightMenu.kind = 0; root.clicked(); } }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 12px;
@@ -469,6 +487,62 @@ component StepMenu inherits Rectangle {
         AddItem { text: @tr("Random or exact delay"); icon: Icons.timer; tint: StepLook.tint(2); clicked => { Api.me-random(); } }
         Rectangle { height: 1px; background: Theme.line; }
         AddItem { text: @tr("Select all"); icon: Icons.check; clicked => { Api.me-select-all(root.sec); } }
+    }
+}
+
+component SectionMenu inherits Rectangle {
+    width: 210px;
+    border-radius: 12px * Theme.round;
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line2;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #000000a0;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+        AddItem { text: @tr("Select all"); icon: Icons.check; enabled: RightMenu.steps; clicked => { Api.me-select-all(RightMenu.sec); } }
+        AddItem { text: @tr("Remove all steps"); icon: Icons.trash; tint: Theme.danger; enabled: RightMenu.steps; clicked => { Api.me-clear(); } }
+    }
+}
+
+/// The open right-click menu, over the whole window. A right-click beside it
+/// closes it and opens the one for what's there, in one go.
+export component MacroMenu inherits Rectangle {
+    property <length> px: max(6px, min(Theme.inside-x(self.absolute-position.x, RightMenu.x), self.width - 210px - 6px));
+    property <length> py: RightMenu.y - self.absolute-position.y;
+    if RightMenu.kind > 0: Rectangle {
+        init => { keys.focus(); }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape) {
+                    RightMenu.kind = 0;
+                    return accept;
+                }
+                reject
+            }
+        }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    RightMenu.kind = 0;
+                    if (e.button == PointerEventButton.right) {
+                        Api.right-again(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
+        }
+        if RightMenu.kind == 1: StepMenu {
+            sec: RightMenu.sec;
+            x: root.px;
+            y: root.py + self.height + 6px > root.height ? max(6px, root.py - self.height) : root.py;
+            height: self.preferred-height;
+        }
+        if RightMenu.kind == 2: SectionMenu {
+            x: root.px;
+            y: root.py + self.height + 6px > root.height ? max(6px, root.py - self.height) : root.py;
+            height: self.preferred-height;
+        }
     }
 }
 
@@ -550,10 +624,8 @@ component StepLine inherits Rise {
     property <length> pitch: 50px;
     property <bool> dragging: State.me-drag-on && State.me-drag-sec == root.sec;
     property <color> tint: StepLook.tint(s.kind);
-    property <bool> in-band: Band.hits(root.sec, self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+    property <bool> in-band: Band.hits(root.sec, self.absolute-position.x - (Theme.rtl ? self.width : 0px), self.absolute-position.y, self.width, self.height);
     property <bool> picked: s.selected || in-band;
-    property <length> menu-x;
-    property <length> menu-y;
     changed in-band => { if (State.me-band-on) { Api.me-band-hit(s.id, self.in-band); } }
     height: 46px;
     border-radius: 10px * Theme.round;
@@ -579,16 +651,6 @@ component StepLine inherits Rise {
         id: s.id;
         target: max(0, min(root.count, Math.round((root.y - 8px + self.mouse-y) / root.pitch)));
         band-from: 330px;
-        menu(x, y) => {
-            root.menu-x = x;
-            root.menu-y = y;
-            lmenu.show();
-        }
-    }
-    lmenu := PopupWindow {
-        x: (root.menu-x) + (Theme.rtl ? self.width : 0px);
-        y: root.menu-y;
-        StepMenu { sec: root.sec; transform-scale-x: Theme.flip; }
     }
     HorizontalLayout {
         padding-left: 6px;
@@ -682,10 +744,8 @@ component StepTile inherits Rise {
     in property <string> sec;
     property <bool> dragging: State.me-drag-on && State.me-drag-sec == root.sec;
     property <color> tint: StepLook.tint(s.kind);
-    property <bool> in-band: Band.hits(root.sec, self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+    property <bool> in-band: Band.hits(root.sec, self.absolute-position.x - (Theme.rtl ? self.width : 0px), self.absolute-position.y, self.width, self.height);
     property <bool> picked: s.selected || in-band;
-    property <length> menu-x;
-    property <length> menu-y;
     changed in-band => { if (State.me-band-on) { Api.me-band-hit(s.id, self.in-band); } }
     x: s.gx;
     y: s.gy;
@@ -705,16 +765,6 @@ component StepTile inherits Rise {
         id: s.id;
         target: State.me-drag-to;
         locate(x, y) => { Api.me-drag-at(root.sec, root.x + x, root.y + y); }
-        menu(x, y) => {
-            root.menu-x = x;
-            root.menu-y = y;
-            tmenu.show();
-        }
-    }
-    tmenu := PopupWindow {
-        x: (root.menu-x) + (Theme.rtl ? self.width : 0px);
-        y: root.menu-y;
-        StepMenu { sec: root.sec; transform-scale-x: Theme.flip; }
     }
     HorizontalLayout {
         padding-left: 9px;
@@ -955,8 +1005,6 @@ export component MacroPage inherits VerticalLayout {
                 secta := TouchArea {
                     property <bool> banding;
                     property <bool> keep;
-                    property <length> menu-x;
-                    property <length> menu-y;
                     enabled: !State.me-ro;
                     pointer-event(e) => {
                         if (e.kind == PointerEventKind.down) {
@@ -965,10 +1013,8 @@ export component MacroPage inherits VerticalLayout {
                             StepFocus.gen += 1;
                         }
                         if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                            RightMenu.open(2, sec.key, sec.steps.length > 0, Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
                             Api.me-section(sec.key);
-                            self.menu-x = self.mouse-x;
-                            self.menu-y = self.mouse-y;
-                            smenu.show();
                         }
                         if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
                             if (self.banding) {
@@ -982,30 +1028,10 @@ export component MacroPage inherits VerticalLayout {
                     moved => {
                         if (!self.banding && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
                             self.banding = true;
-                            Band.begin(sec.key, self.absolute-position.x + self.pressed-x, self.absolute-position.y + self.pressed-y, self.keep);
+                            Band.begin(sec.key, Theme.window-x(self.absolute-position.x, self.pressed-x), self.absolute-position.y + self.pressed-y, self.keep);
                         }
                         if (self.banding) {
-                            Band.to(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                        }
-                    }
-                    smenu := PopupWindow {
-                        x: (secta.menu-x) + (Theme.rtl ? self.width : 0px);
-                        y: secta.menu-y;
-                        Rectangle {
-            transform-scale-x: Theme.flip;
-                            width: 210px;
-                            border-radius: 12px * Theme.round;
-                            background: Theme.panel2;
-                            border-width: 1px;
-                            border-color: Theme.line2;
-                            drop-shadow-blur: 24px;
-                            drop-shadow-color: #000000a0;
-                            VerticalLayout {
-                                padding: 6px;
-                                spacing: 1px;
-                                AddItem { text: @tr("Select all"); icon: Icons.check; enabled: sec.steps.length > 0; clicked => { Api.me-select-all(sec.key); } }
-                                AddItem { text: @tr("Remove all steps"); icon: Icons.trash; tint: Theme.danger; enabled: sec.steps.length > 0; clicked => { Api.me-clear(); } }
-                            }
+                            Band.to(Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
                         }
                     }
                 }
@@ -1095,7 +1121,7 @@ export component MacroPage inherits VerticalLayout {
                     }
                 }
                 if State.me-band-on && State.me-band-sec == sec.key: Rectangle {
-                    x: min(State.me-band-x0, State.me-band-x1) - parent.absolute-position.x;
+                    x: Theme.inside-x(parent.absolute-position.x, Theme.rtl ? max(State.me-band-x0, State.me-band-x1) : min(State.me-band-x0, State.me-band-x1));
                     y: min(State.me-band-y0, State.me-band-y1) - parent.absolute-position.y;
                     width: abs(State.me-band-x1 - State.me-band-x0);
                     height: abs(State.me-band-y1 - State.me-band-y0);

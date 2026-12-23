@@ -12,6 +12,7 @@ mod hardware;
 mod home;
 pub(crate) mod keys;
 mod macros;
+pub(crate) mod mixer;
 mod monbar;
 mod storelogo;
 pub(crate) mod profiles;
@@ -37,7 +38,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use tray_icon::menu::{CheckMenuItem, MenuEvent};
-use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
@@ -259,7 +260,25 @@ fn take_shot() {
             u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
             let _ = u.win.show();
         });
-        traymenu::shot(out);
+        traymenu::shot(out, arg == "mixer");
+        return;
+    }
+    if page == "trayclicks" {
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        traymenu::ready();
+        traymenu::try_clicks(out);
+        return;
+    }
+    if page == "mixer" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(move |u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+            mixer::shot(u, out, &arg);
+        });
         return;
     }
     if page == "big" {
@@ -342,7 +361,11 @@ fn take_shot() {
             u.go(&page, &arg);
         }
     });
-    let wait = clicks(wait);
+    let wait = clicks(wait, |f| {
+        if let Some(w) = UI.with(|c| c.borrow().as_ref().map(|u| u.win.clone_strong())) {
+            f(w.window());
+        }
+    });
     slint::Timer::single_shot(std::time::Duration::from_millis(wait), move || {
         with(move |u| {
             u.render();
@@ -363,7 +386,7 @@ fn take_shot() {
 /// the picture, clicks and drags at these points of the hidden window, and
 /// typing over what a text box has, then Enter (the real pointer and keyboard
 /// aren't touched). Returns when the picture can be taken, in milliseconds.
-fn clicks(start: u64) -> u64 {
+fn clicks(start: u64, on: fn(&dyn Fn(&slint::Window))) -> u64 {
     use slint::platform::{PointerEventButton, WindowEvent};
     let Ok(list) = std::env::var("INPUTFORGE_CLICKS") else { return start };
     let point = |s: &str| s.split_once(',').and_then(|(x, y)| Some(slint::LogicalPosition::new(x.parse().ok()?, y.parse().ok()?)));
@@ -375,12 +398,11 @@ fn clicks(start: u64) -> u64 {
         }
         let later = |at: u64, events: Vec<WindowEvent>| {
             slint::Timer::single_shot(std::time::Duration::from_millis(at), move || {
-                let win = UI.with(|c| c.borrow().as_ref().map(|u| u.win.clone_strong()));
-                if let Some(w) = win {
-                    for e in events {
-                        let _ = w.window().try_dispatch_event(e);
+                on(&|w| {
+                    for e in &events {
+                        let _ = w.try_dispatch_event(e.clone());
                     }
-                }
+                });
             });
         };
         if let Some(text) = item.strip_prefix("type:") {
@@ -414,6 +436,29 @@ fn clicks(start: u64) -> u64 {
             at += 350;
             continue;
         }
+        // "wheel:120,300,-2": two steps down there.
+        if let Some((at_point, n)) = item.strip_prefix("wheel:").and_then(|w| w.rsplit_once(',')) {
+            if let (Some(position), Ok(n)) = (point(at_point), n.parse::<i32>()) {
+                later(at + 40, vec![WindowEvent::PointerMoved { position }]);
+                for i in 0..n.unsigned_abs() as u64 {
+                    later(at + 80 + i * 60, vec![WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: 60.0 * n.signum() as f32 }]);
+                }
+                at += 400 + n.unsigned_abs() as u64 * 60;
+            }
+            continue;
+        }
+        // "right:100,150": a right-click, as Windows sends it.
+        if let Some(position) = item.strip_prefix("right:").and_then(point) {
+            let button = PointerEventButton::Right;
+            for e in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
+                at += 40;
+                later(at, vec![e]);
+            }
+            at += 200;
+            continue;
+        }
+        // "hold:100,150>100,300": a drag that isn't let go.
+        let (item, held) = item.strip_prefix("hold:").map_or((item, false), |i| (i, true));
         let (from, to) = item.split_once('>').unwrap_or((item, item));
         let (Some(from), Some(to)) = (point(from), point(to)) else { continue };
         let button = PointerEventButton::Left;
@@ -424,7 +469,7 @@ fn clicks(start: u64) -> u64 {
             WindowEvent::PointerMoved { position: to },
             WindowEvent::PointerReleased { position: to, button },
         ];
-        for e in events {
+        for e in events.into_iter().take(if held { 4 } else { 5 }) {
             at += 40;
             later(at, vec![e]);
         }
@@ -435,6 +480,21 @@ fn clicks(start: u64) -> u64 {
 
 thread_local! {
     static NO_TASKBAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A right-click at a point of the page, as if by the mouse (`right-again`:
+/// the one that closed a menu goes on to what's under it).
+fn right_click(w: &slint::Window, x: f32, y: f32) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let (position, button) = (slint::LogicalPosition::new(x, y), PointerEventButton::Right);
+    for e in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
+        let _ = w.try_dispatch_event(e);
+    }
+}
+
+/// The wheel at this point of the screen turns the mixer's volume.
+pub(crate) fn wheel_here(x: i32, y: i32) -> bool {
+    traytools::wheel_here(x, y)
 }
 
 /// Makes windows that never get a taskbar button, not even for a moment as
@@ -586,17 +646,10 @@ pub fn run(start_hidden: bool) -> ! {
     })));
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
         match e {
-            TrayIconEvent::Click { id, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
-                let id = id.0;
-                let _ = slint::invoke_from_event_loop(move || {
-                    if !traytools::clicked(&id) {
-                        with(|u| u.show());
-                    }
-                });
-            }
-            TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, .. } => {
-                let _ = slint::invoke_from_event_loop(|| with(|u| traymenu::open(u)));
-            }
+            // The mixer's: the wheel over it (src/engine/hook.rs). Clicks come from
+            // `traytools::listen`.
+            TrayIconEvent::Enter { id, rect, .. } | TrayIconEvent::Move { id, rect, .. } => traytools::pointer_on(&id.0, Some(rect)),
+            TrayIconEvent::Leave { id, .. } => traytools::pointer_on(&id.0, None),
             _ => {}
         }
     }));
@@ -608,6 +661,15 @@ pub fn run(start_hidden: bool) -> ! {
         take_shot();
         let _ = slint::run_event_loop_until_quit();
         crate::end();
+    }
+    // The mixer's panel, ready before its first click. (A development build
+    // reads all its pages for that, a few seconds: before the window shows.)
+    if cfg!(feature = "live-ui") {
+        with(mixer::ready);
+        traymenu::ready();
+    } else {
+        slint::Timer::single_shot(std::time::Duration::from_millis(2500), || when_idle("tray menu", traymenu::ready));
+        slint::Timer::single_shot(std::time::Duration::from_secs(4), || when_idle("mixer panel", || with(mixer::ready)));
     }
     if !start_hidden {
         with(|u| u.show());
@@ -628,6 +690,14 @@ fn wire(win: &AppWindow) {
             });
         };
     }
+    api.on_right_again(|x, y| {
+        // Once the closed menu is out of the way.
+        slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
+            if let Some(w) = UI.with(|c| c.try_borrow().ok().and_then(|c| c.as_ref().map(|u| u.win.clone_strong()))) {
+                right_click(w.window(), x, y);
+            }
+        });
+    });
     on!(on_go, |u, page: SharedString, arg: SharedString| u.go(page.as_str(), arg.as_str()));
     on!(on_set_paused, |u, v: bool| {
         engine().set_paused(v);
@@ -732,13 +802,40 @@ impl Ui {
     }
 
     fn build_tray(&mut self) {
+        self.add_tray(true);
+    }
+
+    /// `fixed`: with an id of its own, so Windows keeps where the user put it.
+    fn add_tray(&mut self, fixed: bool) {
+        // The one before goes first: they have the same id.
+        self.tray = None;
         let mut b = TrayIconBuilder::new().with_tooltip(tooltip());
         if let Ok(icon) = tray_icon::Icon::from_resource(1, None) {
             b = b.with_icon(icon);
         }
+        if fixed {
+            b = b.with_guid(traytools::guid("app"));
+        }
         match b.build() {
-            Ok(t) => self.tray = Some(t),
+            Ok(t) => {
+                traytools::listen(t.window_handle() as isize, 0);
+                self.tray = Some(t);
+                traytools::settle();
+            }
             Err(e) => crate::log::warn(&format!("tray icon failed: {e}")),
+        }
+        if fixed {
+            // Windows can turn an id down (a copy that was just ended still
+            // has it), and nothing says so: the icon simply isn't there.
+            slint::Timer::single_shot(std::time::Duration::from_secs(3), || {
+                with(|u| {
+                    let taskbar = unsafe { windows::Win32::UI::WindowsAndMessaging::FindWindowW(windows::core::w!("Shell_TrayWnd"), None) }.is_ok();
+                    if taskbar && u.tray.as_ref().is_none_or(|t| t.rect().is_none()) {
+                        crate::log::warn("the taskbar icon didn't show with its own id: without it");
+                        u.add_tray(false);
+                    }
+                })
+            });
         }
     }
 
@@ -761,6 +858,7 @@ impl Ui {
         engine().set_paused(true);
         recorder::leave(self);
         crate::recorder::shutdown();
+        crate::mixer::shutdown();
         crate::hardware::shutdown();
         crate::gamepad::shutdown();
         crate::hardware::rgb::set_enabled(false);
@@ -1219,6 +1317,7 @@ impl Ui {
                 big::changed(self);
             }
             EngineEvent::Nav(n) => big::nav(self, n),
+            EngineEvent::Mixer => mixer::changed(self),
             EngineEvent::Recorder => {
                 self.push_status();
                 recorder::changed(self);
