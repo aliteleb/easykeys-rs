@@ -1,6 +1,6 @@
 [package]
 name = "inputforge"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 
 # Development (scripts/dev.ps1): the pages in ui/ are read when the app starts

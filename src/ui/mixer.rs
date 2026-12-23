@@ -83,6 +83,14 @@ fn build() -> bool {
         }
     });
     panel.on_main(|d| mixer::set_main(&d));
+    panel.on_call(|id, name, kind| {
+        let Some(d) = self::devices().into_iter().find(|d| d.id == id.as_str()) else { return };
+        // The mark that Arabic texts begin with isn't part of the name.
+        let name = name.trim_matches(|c: char| c.is_whitespace() || c == '\u{200f}');
+        let name = if name == d.given { "" } else { name };
+        mixer::call(&id, name, (!d.mic).then_some(kind == 1));
+        super::with(changed);
+    });
     panel.on_app_volume(|k, v| mixer::app_volume(&k, v as f32 / 100.0));
     panel.on_app_step(|k, n| {
         if let Some(a) = app(&k) {
@@ -99,7 +107,7 @@ fn build() -> bool {
             mixer::auto(&k, !a.auto);
         }
     });
-    panel.on_app_unpin(|k| mixer::unpin(&k));
+    panel.on_app_pin(|k, on| mixer::pin(&k, on));
     panel.on_app_move(|k, d| mixer::move_app(&k, &d));
     panel.on_settings(|| {
         close();
@@ -177,6 +185,7 @@ fn close() {
                 m.open = false;
                 m.opening = false;
                 m.closed = Some(Instant::now());
+                m.panel.set_naming(Default::default());
                 m.watch.stop();
                 let _ = m.panel.hide();
                 mixer::show(false);
@@ -218,6 +227,7 @@ pub fn devices() -> Vec<mixer::Device> {
     if let (Some((volume, mute)), Some(d)) = (DEMO_MAIN.with(|m| m.get()), v.iter_mut().find(|d| d.main && !d.mic)) {
         (d.volume, d.mute) = (volume, mute);
     }
+    v.iter_mut().for_each(mixer::dress);
     v
 }
 
@@ -279,6 +289,7 @@ fn fill(u: &mut Ui) {
                         auto: a.auto,
                         gain: if a.auto && a.playing && !a.mute { crate::trf!("{} dB automatic", format!("{:+.0}", a.gain).replace("-0", "0").replace("+0", "0")) } else { String::new() }.into(),
                         pinned: a.pinned,
+                        away: a.away,
                         playing: a.playing,
                         blocked: a.blocked,
                         system,
@@ -289,6 +300,7 @@ fn fill(u: &mut Ui) {
             let row = MixDevice {
                 id: d.id.into(),
                 name: d.name.into(),
+                given: d.given.into(),
                 about: d.about.into(),
                 kind: if d.mic { 2 } else { d.headphones as i32 },
                 main: d.main,
@@ -401,7 +413,7 @@ fn demo() -> Vec<mixer::Device> {
                 0.62,
                 0.3,
                 vec![
-                    app("b", "Microsoft Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 0.8, 0.35),
+                    mixer::App { pinned: true, ..app("b", "Microsoft Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", 0.8, 0.35) },
                     mixer::App { auto: true, gain: 6.2, ..app("c", "Notepad", r"C:\Windows\System32\notepad.exe", 1.0, 0.2) },
                     app("d", "A quiet game with a long name", r"C:\Windows\explorer.exe", 2.2, 0.5),
                     app(mixer::SYSTEM, "", "", 0.5, 0.0),
@@ -416,7 +428,7 @@ fn demo() -> Vec<mixer::Device> {
                 "USB Audio",
                 0.4,
                 0.1,
-                vec![mixer::App { pinned: true, mute: true, ..app("e", "Command Prompt", r"C:\Windows\System32\cmd.exe", 0.6, 0.0) }, mixer::App { blocked: true, ..app("f", "Launcher", r"C:\Windows\regedit.exe", 1.4, 0.0) }],
+                vec![mixer::App { pinned: true, away: true, mute: true, ..app("e", "Command Prompt", r"C:\Windows\System32\cmd.exe", 0.6, 0.0) }, mixer::App { blocked: true, ..app("f", "Launcher", r"C:\Windows\regedit.exe", 1.4, 0.0) }],
             )
         },
         mixer::Device { mic: true, main: true, ..dev("m", "Microphone", "BY-V", 0.9, 0.05, vec![]) },

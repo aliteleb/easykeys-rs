@@ -49,7 +49,10 @@ pub struct App {
     pub auto: bool,
     pub gain: f32,
     /// Has a device of its own (stays there when the default one changes).
+    /// Has a device of its own: it stays there whatever the default is.
     pub pinned: bool,
+    /// Isn't on the default device.
+    pub away: bool,
     pub playing: bool,
     /// Can't be turned up now: a program it started is playing too.
     pub blocked: bool,
@@ -58,8 +61,11 @@ pub struct App {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Device {
     pub id: String,
-    /// "Speakers", and what it belongs to: "Realtek(R) Audio".
+    /// "Speakers" (or what the user calls it), and what it belongs to:
+    /// "Realtek(R) Audio".
     pub name: String,
+    /// What Windows calls it.
+    pub given: String,
     pub about: String,
     pub mic: bool,
     pub headphones: bool,
@@ -83,8 +89,8 @@ enum Msg {
     AppMute(String, bool),
     Auto(String, bool),
     Move(String, String),
-    /// Follows the default device again.
-    Unpin(String),
+    /// Stays where it is from now on, or follows the default device again.
+    Pin(String, bool),
     Main(String),
     /// The default device, by the wheel over the icon.
     Wheel(i32),
@@ -95,6 +101,10 @@ enum Msg {
 
 static TX: OnceLock<Mutex<Sender<Msg>>> = OnceLock::new();
 static STATE: Mutex<Vec<Device>> = Mutex::new(Vec::new());
+/// What the user calls a device, by its id, and whether they're headphones.
+/// Windows can't tell what is plugged into a socket: the one at the back is
+/// "Speakers" with headphones in it too.
+static NAMED: Mutex<Vec<(String, String, Option<bool>)>> = Mutex::new(Vec::new());
 /// The apps being played by us, for the callback that must stop them at once.
 static LIVE: Mutex<Vec<(u32, Arc<Knobs>)>> = Mutex::new(Vec::new());
 /// The page was told of a change and hasn't looked yet: no need to tell again.
@@ -108,6 +118,37 @@ pub fn state() -> Vec<Device> {
 /// The default speakers' volume (percent) and whether they're muted.
 pub fn main_volume() -> Option<(i32, bool)> {
     STATE.lock().unwrap().iter().find(|d| d.main && !d.mic).map(|d| ((d.volume * 100.0).round() as i32, d.mute))
+}
+
+/// Gives a device the name and the picture the user chose for it.
+pub fn dress(d: &mut Device) {
+    d.given = d.name.clone();
+    if let Some((_, name, head)) = NAMED.lock().unwrap().iter().find(|n| n.0 == d.id) {
+        if !name.is_empty() {
+            d.name = name.clone();
+        }
+        d.headphones = head.unwrap_or(d.headphones);
+    }
+}
+
+/// `name`: "" for Windows' own. `head`: None as Windows has it.
+pub fn call(device: &str, name: &str, head: Option<bool>) {
+    let mut s = crate::app::app().store.lock().unwrap();
+    let mut all = s.settings().get("MixNames").and_then(Value::as_object).cloned().unwrap_or_default();
+    if name.is_empty() && head.is_none() {
+        all.remove(device);
+    } else {
+        all.insert(device.into(), json!({ "name": name, "head": head }));
+    }
+    *NAMED.lock().unwrap() = named(&all);
+    s.set_setting("MixNames", Value::Object(all));
+    s.save();
+    drop(s);
+    send(Msg::Look(false));
+}
+
+fn named(all: &serde_json::Map<String, Value>) -> Vec<(String, String, Option<bool>)> {
+    all.iter().map(|(id, v)| (id.clone(), v["name"].as_str().unwrap_or_default().to_string(), v["head"].as_bool())).collect()
 }
 
 fn send(m: Msg) {
@@ -147,8 +188,8 @@ pub fn auto(key: &str, on: bool) {
 pub fn move_app(key: &str, device: &str) {
     send(Msg::Move(key.into(), device.into()));
 }
-pub fn unpin(key: &str) {
-    send(Msg::Unpin(key.into()));
+pub fn pin(key: &str, on: bool) {
+    send(Msg::Pin(key.into(), on));
 }
 pub fn set_main(device: &str) {
     send(Msg::Main(device.into()));
@@ -318,6 +359,29 @@ impl Ses {
             }
         }
     }
+}
+
+impl Ses {
+    /// Its volume, and whether it's muted.
+    fn level(&self) -> (f32, bool) {
+        unsafe { (self.volume.GetMasterVolume().unwrap_or(1.0), self.volume.GetMute().is_ok_and(|m| m.as_bool())) }
+    }
+
+    fn set_level(&self, (v, mute): (f32, bool)) {
+        unsafe {
+            let _ = self.volume.SetMasterVolume(v, &OURS);
+            let _ = self.volume.SetMute(mute, &OURS);
+        }
+    }
+}
+
+/// The volume an app takes along to another device.
+#[derive(Clone)]
+struct Bring {
+    to: String,
+    level: (f32, bool),
+    /// When it first played there.
+    came: Option<Instant>,
 }
 
 impl Drop for Ses {
@@ -579,7 +643,7 @@ struct Mixer {
     /// Ones that didn't go by themselves: we play them there.
     carried: HashMap<String, String>,
     /// The volume an app had, for its sound on the new device.
-    bring: HashMap<String, (f32, bool, Instant)>,
+    bring: HashMap<String, Bring>,
     names: HashMap<String, (String, String)>,
     pinned: HashMap<String, Option<String>>,
     broken: HashSet<u32>,
@@ -684,6 +748,7 @@ impl Mixer {
         let s = crate::app::app().store.lock().unwrap();
         let st = s.settings();
         self.aim = AIMS[st.get("MixLevel").and_then(Value::as_i64).unwrap_or(1).clamp(0, 2) as usize];
+        *NAMED.lock().unwrap() = st.get("MixNames").and_then(Value::as_object).map(named).unwrap_or_default();
         if self.unsaved.is_none() {
             self.kept = st
                 .get("MixApps")
@@ -774,16 +839,23 @@ impl Mixer {
         }
         // Sounds that just started on a device their app was sent to keep the
         // volume it had, instead of whatever it once had there.
-        self.bring.retain(|_, (_, _, t)| t.elapsed() < Duration::from_secs(20));
+        // One that we play there meanwhile comes by itself when it's started
+        // again, with the volume it has by then.
+        for k in self.carried.keys() {
+            let now = self.sessions().find(|(_, s)| s.key == *k && s.state == AudioSessionStateActive).map(|(_, s)| s.level());
+            if let (Some(now), Some(b)) = (now, self.bring.get(k)) {
+                let b = Bring { level: now, ..b.clone() };
+                self.bring.insert(k.clone(), b);
+            }
+        }
+        self.bring.retain(|_, b| b.came.is_none_or(|t| t.elapsed() < Duration::from_secs(20)));
         for d in &self.devs {
             for s in d.sessions.iter().filter(|s| !before.contains(&s.id)) {
-                if let Some((v, m, _)) = self.bring.get(&s.key)
-                    && self.moved.get(&s.key).is_some_and(|(to, _)| *to == d.id)
+                if let Some(b) = self.bring.get_mut(&s.key)
+                    && b.to == d.id
                 {
-                    unsafe {
-                        let _ = s.volume.SetMasterVolume(*v, &OURS);
-                        let _ = s.volume.SetMute(*m, &OURS);
-                    }
+                    s.set_level(b.level);
+                    b.came.get_or_insert_with(Instant::now);
                 }
             }
         }
@@ -845,7 +917,7 @@ impl Mixer {
         match (on.first(), self.pinned.get(key)) {
             (Some((d, s)), _) if s.state == AudioSessionStateActive => d.id.clone(),
             (_, Some(Some(d))) => d.clone(),
-            (Some((d, _)), _) => d.id.clone(),
+            // A quiet one plays on the default next, wherever it was before.
             _ => self.main[0].clone(),
         }
     }
@@ -983,10 +1055,10 @@ impl Mixer {
                     let k = self.kept.get(&key).copied().unwrap_or(Kept { more: 1.0, auto: false });
                     self.keep(&key, Kept { auto: on, ..k });
                 }
-                Msg::Move(key, to) => self.go(&key, &to),
-                Msg::Unpin(key) => {
-                    let to = self.main[0].clone();
-                    self.go(&key, &to);
+                Msg::Move(key, to) => self.go(&key, &to, to != self.main[0]),
+                Msg::Pin(key, on) => {
+                    let to = if on { self.home(&key) } else { self.main[0].clone() };
+                    self.go(&key, &to, on);
                 }
                 Msg::Main(id) => {
                     if let Err(e) = policy::set_default(&id) {
@@ -1021,17 +1093,19 @@ impl Mixer {
         }
     }
 
-    /// Sends an app to a device. On the default one it follows the default
-    /// from then on; on any other it stays there.
-    fn go(&mut self, key: &str, to: &str) {
+    /// Sends an app to a device. `stay`: it's there from then on, whatever
+    /// the default is; otherwise it follows the default.
+    fn go(&mut self, key: &str, to: &str, stay: bool) {
         if key == SYSTEM || !self.devs.iter().any(|d| d.id == to && !d.mic) {
             return;
         }
-        let now = self.sessions().find(|(_, s)| s.key == key).map(|(_, s)| unsafe { (s.volume.GetMasterVolume().unwrap_or(1.0), s.volume.GetMute().is_ok_and(|m| m.as_bool())) });
-        if let Some((v, m)) = now {
-            self.bring.insert(key.to_string(), (v, m, Instant::now()));
+        if let Some(level) = self.front(key).map(Ses::level) {
+            for (_, s) in self.sessions().filter(|(d, s)| s.key == key && d.id == to) {
+                s.set_level(level);
+            }
+            self.bring.insert(key.to_string(), Bring { to: to.to_string(), level, came: None });
         }
-        let own = (to != self.main[0]).then_some(to);
+        let own = stay.then_some(to);
         if let Some(g) = &self.given {
             for p in self.pids(key) {
                 if let Err(e) = g.set(p, eRender, own) {
@@ -1055,6 +1129,7 @@ impl Mixer {
             unsafe {
                 out.push(Device {
                     id: d.id.clone(),
+                    given: String::new(),
                     name: if d.name.is_empty() { d.about.clone() } else { d.name.clone() },
                     about: d.about.clone(),
                     mic: d.mic,
@@ -1067,6 +1142,7 @@ impl Mixer {
                 });
             }
         }
+        out.iter_mut().for_each(dress);
         let mut keys: Vec<String> = self.sessions().map(|(_, s)| s.key.clone()).collect();
         keys.sort_unstable();
         keys.dedup();
@@ -1105,6 +1181,7 @@ impl Mixer {
                     auto: kept.auto,
                     gain: boosted.map_or(0.0, |b| b.1),
                     pinned: self.pinned.get(&k).is_some_and(|p| p.is_some()),
+                    away: home != self.main[0],
                     playing: mine.iter().any(|s| s.state == AudioSessionStateActive),
                     blocked: self.blocked.contains(&k),
                     key: k,
@@ -1151,5 +1228,27 @@ pub fn stand_guard(pid: u32) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_has_the_name_it_was_given() {
+        let all = json!({ "a": { "name": "My headset", "head": true }, "b": { "name": "", "head": true }, "c": { "name": "Desk", "head": null } });
+        *NAMED.lock().unwrap() = named(all.as_object().unwrap());
+        let look = |id: &str, headphones: bool| {
+            let mut d = Device { id: id.into(), name: "Speakers".into(), headphones, ..Default::default() };
+            dress(&mut d);
+            (d.name, d.given, d.headphones)
+        };
+        let own = "Speakers".to_string();
+        assert_eq!(look("a", false), ("My headset".into(), own.clone(), true));
+        assert_eq!(look("b", false), (own.clone(), own.clone(), true));
+        assert_eq!(look("c", true), ("Desk".into(), own.clone(), true));
+        assert_eq!(look("other", false), (own.clone(), own, false));
+        NAMED.lock().unwrap().clear();
     }
 }

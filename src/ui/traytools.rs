@@ -111,7 +111,7 @@ pub fn sync(u: &Ui) {
                 "mouse" => (ic.get_mouse(), None, None),
                 "mic" => {
                     let muted = u.mic.unwrap_or(false);
-                    (if muted { ic.get_mic_off() } else { ic.get_mic() }, muted.then_some("#ff5a6a"), Some(!muted))
+                    (if muted { ic.get_mic_off() } else { ic.get_mic() }, muted.then_some("#ff5a6a"), Some(muted))
                 }
                 "awake" => {
                     let on = crate::tools::awake();
@@ -150,8 +150,7 @@ pub fn sync(u: &Ui) {
                         }
                         sh.look = look;
                     }
-                    if sh.tip != tip {
-                        let _ = sh.icon.set_tooltip(Some(&tip));
+                    if sh.tip != tip && set_tip(&sh.icon, id, &tip) {
                         sh.tip = tip;
                     }
                 }
@@ -341,6 +340,23 @@ pub fn guid(id: &str) -> u128 {
     h
 }
 
+/// Changes the text of the icon of `id`, shown when it's pointed at. The tray
+/// library leaves the fixed id out of this one, and Windows then doesn't find
+/// the icon: it's asked again with the id.
+pub fn set_tip(icon: &TrayIcon, id: &str, tip: &str) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Shell::{NIF_GUID, NIF_TIP, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
+    if icon.set_tooltip(Some(tip)).is_ok() {
+        return true;
+    }
+    let mut nid = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: HWND(icon.window_handle() as _), uFlags: NIF_TIP | NIF_GUID, guidItem: windows::core::GUID::from_u128(guid(id)), ..Default::default() };
+    let room = nid.szTip.len() - 1;
+    let mut text = nid.szTip;
+    text.iter_mut().zip(tip.encode_utf16().take(room)).for_each(|(to, c)| *to = c);
+    nid.szTip = text;
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid).as_bool() }
+}
+
 /// An icon from its path. One that starts with a sign of Windows' own icon
 /// font is drawn with that, so it looks like the ones around it.
 fn draw(path: &str, color: &str, size: u32) -> Option<tray_icon::Icon> {
@@ -482,7 +498,18 @@ fn light_taskbar() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{same_program, system_sign};
+    use super::{guid, same_program, set_tip, system_sign};
+
+    /// Needs the taskbar: cargo test -- --ignored text_of_an_icon
+    #[test]
+    #[ignore]
+    fn text_of_an_icon_with_a_fixed_id_changes() {
+        let picture = tray_icon::Icon::from_rgba(vec![0x80; 16 * 16 * 4], 16, 16).unwrap();
+        let icon = tray_icon::TrayIconBuilder::new().with_tooltip("InputForge test").with_icon(picture).with_guid(guid("test")).build().unwrap();
+        println!("the library alone: {:?}", icon.set_tooltip(Some("other")).is_ok());
+        assert!(set_tip(&icon, "test", "InputForge test: 40%"));
+        assert!(!set_tip(&icon, "another", "never"));
+    }
 
     #[test]
     fn knows_its_own_icons() {

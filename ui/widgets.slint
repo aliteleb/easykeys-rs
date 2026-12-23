@@ -647,6 +647,7 @@ export component TextBox inherits Rectangle {
                 enabled: root.enabled;
                 input-type: root.input-type;
                 selection-background-color: Theme.accent.with-alpha(0.4);
+                selection-foreground-color: #ffffff;
                 edited => { root.edited(self.text); }
                 accepted => { root.accepted(self.text); }
             }

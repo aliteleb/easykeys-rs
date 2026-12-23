@@ -1109,7 +1109,7 @@ impl Ui {
         });
         s.set_compact(truthy(&self.doc["settings"]["AutoHideSideMenu"]));
         if let Some(t) = &self.tray {
-            let _ = t.set_tooltip(Some(tooltip()));
+            traytools::set_tip(t, "app", &tooltip());
         }
         if let Some(item) = &self.pause_item {
             item.set_checked(engine().is_paused());
