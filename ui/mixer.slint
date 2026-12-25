@@ -1,6 +1,7 @@
 // The volume mixer's panel, opened from its icon next to the clock: every
 // sound device with the apps that play on it. Rust (src/ui/mixer.rs) fills
-// and places it. An app is dragged onto another device to play there.
+// and places it. An app is dragged onto another device to play there, or
+// there as well.
 
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
@@ -26,6 +27,12 @@ export struct MixApp {
     playing: bool,
     blocked: bool,
     system: bool,
+    /// Here as well as on its own device.
+    copy: bool,
+    /// Plays on more than one.
+    shared: bool,
+    /// The device doesn't take its sound now.
+    fault: bool,
 }
 
 export struct MixDevice {
@@ -54,6 +61,17 @@ global Drag {
     in-out property <length> y;
     in-out property <int> from: -1;
     in-out property <int> target: -1;
+    /// Over the half that plays it there as well.
+    in-out property <bool> also;
+}
+
+/// The list of the devices an app plays on, open under its row.
+global Spread {
+    in-out property <string> key;
+    in-out property <string> name;
+    /// Where the row was, from the window's bottom: the window grows upwards.
+    in-out property <length> top;
+    in-out property <length> bottom;
 }
 
 /// What the control under the pointer does, for the line at the bottom.
@@ -192,6 +210,12 @@ component Volume inherits Rectangle {
 component AppRow inherits Rectangle {
     in property <MixApp> app;
     in property <int> device;
+    /// There are other devices to play on.
+    in property <bool> many;
+    /// The panel's height, for the list under the row.
+    in property <length> whole;
+    callback spread();
+    callback leave();
     callback volume(int);
     callback step(int);
     callback mute();
@@ -199,10 +223,11 @@ component AppRow inherits Rectangle {
     callback pin(bool);
     callback dropped();
     property <bool> linked: !root.app.system && (root.app.pinned || root.app.away);
+    property <bool> stuck: root.app.blocked || root.app.fault;
     height: 44px;
     border-radius: 8px * Theme.round;
     background: grip.has-hover && !Drag.on && !root.app.system ? Theme.panel3.with-alpha(0.55) : transparent;
-    opacity: Drag.on && Drag.key == root.app.key ? 0.4 : 1;
+    opacity: Drag.on && Drag.key == root.app.key && Drag.from == root.device ? 0.4 : 1;
     grip := TouchArea {
         enabled: !root.app.system;
         mouse-cursor: root.app.system ? default : self.pressed ? grabbing : grab;
@@ -227,7 +252,7 @@ component AppRow inherits Rectangle {
                 Drag.target = -1;
             }
         }
-        changed has-hover => { Hint.text = !self.has-hover || root.app.system ? "" : root.app.blocked ? @tr("It started another app that's playing now, and they can't be told apart") : @tr("Drag it onto another device to move it there"); }
+        changed has-hover => { Hint.text = !self.has-hover || root.app.system ? "" : root.app.blocked ? @tr("It started another app that's playing now, and they can't be told apart") : root.app.fault ? @tr("This device doesn't take its sound now. It's tried again every few seconds.") : @tr("Drag it onto another device to move it there"); }
     }
     HorizontalLayout {
         padding-left: 6px;
@@ -265,8 +290,25 @@ component AppRow inherits Rectangle {
                     }
                 }
             }
-            if !root.linked && root.app.blocked: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: @tr("Not possible now"); color: Theme.warn; font-size: 11px; overflow: elide; }
-            if !root.linked && !root.app.blocked && root.app.gain != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.app.gain; color: Theme.teal; font-size: 11px; font-weight: 600; overflow: elide; }
+            // Here as well: the way out, in words.
+            if root.app.copy && !root.stuck: HorizontalLayout {
+                alignment: start;
+                off := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Hint.text = "";
+                        root.leave();
+                    }
+                    changed has-hover => { Hint.text = self.has-hover ? @tr("It goes on playing on its other devices") : ""; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Icon { d: Icons.close; size: 11px; color: off.has-hover ? Theme.text : Theme.accent; }
+                        Text { transform-scale-x: Theme.flip; text: @tr("Stop here"); color: off.has-hover ? Theme.text : Theme.accent; font-size: 11px; font-weight: 600; overflow: elide; }
+                    }
+                }
+            }
+            if !root.linked && root.stuck: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: @tr("Not possible now"); color: Theme.warn; font-size: 11px; overflow: elide; }
+            if !root.linked && !root.app.copy && !root.app.blocked && root.app.gain != "": Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; text: root.app.gain; color: Theme.teal; font-size: 11px; font-weight: 600; overflow: elide; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -307,7 +349,24 @@ component AppRow inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 Small {
-                    visible: !root.app.system;
+                    visible: !root.app.system && root.many;
+                    icon: Icons.speakers;
+                    tint: root.app.shared ? Theme.accent : Theme.muted;
+                    on: root.app.shared;
+                    hint: @tr("Play it on more than one device");
+                    clicked => {
+                        Spread.name = root.app.name;
+                        Spread.top = root.whole - root.absolute-position.y;
+                        Spread.bottom = Spread.top - root.height;
+                        Spread.key = root.app.key;
+                        root.spread();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    visible: !root.app.system && !root.app.copy;
                     icon: Icons.pin;
                     tint: root.app.pinned ? Theme.accent : Theme.muted;
                     on: root.app.pinned;
@@ -367,12 +426,63 @@ component Naming inherits FocusScope {
     }
 }
 
+/// One device in the list of the ones an app plays on.
+component Tile inherits Rectangle {
+    in property <MixDevice> dev;
+    in property <bool> on;
+    callback toggled();
+    height: 34px;
+    border-radius: 8px * Theme.round;
+    background: root.on ? Theme.accent.with-alpha(0.16) : ta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent.with-alpha(0.6) : Theme.line2;
+    animate background { duration: 90ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+        changed has-hover => { Hint.text = self.has-hover ? @tr("They all play together, about 45 ms later. Each has its own volume.") : ""; }
+    }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 8px;
+        Icon { d: root.dev.kind == 1 ? Icons.headphones : Icons.speaker; size: 16px; color: root.on ? Theme.accent : Theme.text2; }
+        Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; horizontal-stretch: 1; text: root.dev.name; color: root.on ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+        Icon { d: root.on ? Icons.check : Icons.plus; size: 14px; color: root.on ? Theme.accent : Theme.muted; }
+    }
+}
+
+/// A half of the device an app is dragged over: what letting go there does.
+component Half inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> on;
+    /// The words are at the bottom: the app being dragged hides the top.
+    in property <bool> low;
+    border-radius: 10px * Theme.round;
+    background: root.on ? Theme.accent.with-alpha(0.3) : Theme.panel3.with-alpha(0.6);
+    border-width: root.on ? 2px : 1px;
+    border-color: root.on ? Theme.accent : Theme.line2;
+    HorizontalLayout {
+        y: root.low ? parent.height - 30px : 6px;
+        height: 24px;
+        alignment: center;
+        spacing: 8px;
+        Icon { d: root.icon; size: 18px; color: root.on ? Theme.text : Theme.muted; }
+        Text { transform-scale-x: Theme.flip; text: root.text; color: root.on ? Theme.text : Theme.muted; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+    }
+}
+
 component DeviceCard inherits Rectangle {
     in property <MixDevice> dev;
     in property <float> peak;
     in property <int> index;
     /// Its name is being changed.
     in property <bool> naming;
+    in property <bool> many;
+    in property <length> whole;
+    callback app-spread();
+    callback app-leave(string);
     callback rename();
     callback named(string, int);
     callback unnamed();
@@ -386,10 +496,12 @@ component DeviceCard inherits Rectangle {
     callback app-auto(string);
     callback app-pin(string, bool);
     callback dropped();
+    property <bool> also: root.over && Theme.inside-x(self.absolute-position.x, Drag.x) > self.width / 2;
+    changed also => { if self.over { Drag.also = self.also; } }
     property <bool> can-take: Drag.on && root.dev.kind != 2 && Drag.from != root.index;
     property <bool> over: root.can-take && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
     changed over => {
-        if self.over { Drag.target = root.index; } else if Drag.target == root.index { Drag.target = -1; }
+        if self.over { Drag.target = root.index; Drag.also = self.also; } else if Drag.target == root.index { Drag.target = -1; }
     }
     height: 84px + root.dev.apps.length * 44px + (root.dev.apps.length > 0 ? 9px : 0px);
     border-radius: 12px * Theme.round;
@@ -474,18 +586,33 @@ component DeviceCard inherits Rectangle {
                 }
             }
             // In line with the apps' buttons.
-            Rectangle { width: 60px - 8px; }
+            Rectangle { width: 90px - 8px; }
         }
         if root.dev.apps.length > 0: Rectangle { height: 1px; background: Theme.line2.with-alpha(0.7); }
         for a in root.dev.apps: AppRow {
             app: a;
             device: root.index;
+            many: root.many;
+            whole: root.whole;
+            spread => { root.app-spread(); }
+            leave => { root.app-leave(a.key); }
             volume(v) => { root.app-volume(a.key, v); }
             step(n) => { root.app-step(a.key, n); }
             mute => { root.app-mute(a.key); }
             auto => { root.app-auto(a.key); }
             pin(on) => { root.app-pin(a.key, on); }
             dropped => { root.dropped(); }
+        }
+    }
+    // An app over it: moved here, or here as well.
+    if root.over: Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.panel.with-alpha(0.95);
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+            Half { horizontal-stretch: 1; icon: Icons.back; text: @tr("Move it here"); on: !root.also; low: Drag.y - root.absolute-position.y < root.height / 2; }
+            Half { horizontal-stretch: 1; icon: Icons.speakers; text: @tr("Play it here too"); on: root.also; low: Drag.y - root.absolute-position.y < root.height / 2; }
         }
     }
 }
@@ -496,7 +623,7 @@ export component MixerPanel inherits Window {
     always-on-top: true;
     background: Theme.panel;
     default-font-family: Theme.font;
-    width: 540px;
+    width: 572px;
     in property <[MixDevice]> devices;
     /// How loud each one is now.
     in property <[float]> peaks;
@@ -509,12 +636,21 @@ export component MixerPanel inherits Window {
     callback step(string, int);
     callback mute(string);
     callback main(string);
-    callback app-volume(string, int);
-    callback app-step(string, int);
-    callback app-mute(string);
+    /// The app whose devices are listed, and which ones it plays on.
+    out property <string> spread-key: Spread.key;
+    in property <[bool]> spread-on;
+    /// The speakers and headphones there are: the first of the devices.
+    in property <int> speakers;
+    public function spread-close() { Spread.key = ""; }
+    callback spread();
+    /// The app on this device.
+    callback app-volume(string, string, int);
+    callback app-step(string, string, int);
+    callback app-mute(string, string);
     callback app-auto(string);
     callback app-pin(string, bool);
-    callback app-move(string, string);
+    callback app-move(string, string, string);
+    callback app-also(string, string, bool);
     callback settings();
     callback windows-settings();
     callback dismiss();
@@ -522,7 +658,7 @@ export component MixerPanel inherits Window {
     keys := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Escape) {
-                root.dismiss();
+                if Spread.key != "" { Spread.key = ""; } else { root.dismiss(); }
                 return accept;
             }
             reject
@@ -563,6 +699,10 @@ export component MixerPanel inherits Window {
                     peak: root.peaks[i];
                     index: i;
                     naming: d.id == root.naming;
+                    many: root.speakers > 1;
+                    whole: root.height;
+                    app-spread => { root.spread(); }
+                    app-leave(k) => { root.app-also(k, d.id, false); }
                     rename => { root.naming = d.id; }
                     named(name, kind) => {
                         root.naming = "";
@@ -577,12 +717,18 @@ export component MixerPanel inherits Window {
                     step(n) => { root.step(d.id, n); }
                     mute => { root.mute(d.id); }
                     main => { root.main(d.id); }
-                    app-volume(k, v) => { root.app-volume(k, v); }
-                    app-step(k, n) => { root.app-step(k, n); }
-                    app-mute(k) => { root.app-mute(k); }
+                    app-volume(k, v) => { root.app-volume(k, d.id, v); }
+                    app-step(k, n) => { root.app-step(k, d.id, n); }
+                    app-mute(k) => { root.app-mute(k, d.id); }
                     app-auto(k) => { root.app-auto(k); }
                     app-pin(k, on) => { root.app-pin(k, on); }
-                    dropped => { root.app-move(Drag.key, root.devices[Drag.target].id); }
+                    dropped => {
+                        if Drag.also {
+                            root.app-also(Drag.key, root.devices[Drag.target].id, true);
+                        } else {
+                            root.app-move(Drag.key, d.id, root.devices[Drag.target].id);
+                        }
+                    }
                 }
             }
         }
@@ -594,10 +740,44 @@ export component MixerPanel inherits Window {
             transform-scale-x: Theme.flip;
             horizontal-alignment: Theme.rtl ? right : left;
             vertical-alignment: center;
-            text: Drag.on ? (Drag.target >= 0 ? @tr("Let go to play it on {}", root.devices[Drag.target].name) : @tr("Drop it on a device")) : Hint.text != "" ? Hint.text : @tr("Drag an app onto another device to move it there");
+            text: Drag.on ? (Drag.target >= 0 ? (Drag.also ? @tr("Let go to play it on {} as well", root.devices[Drag.target].name) : @tr("Let go to play it on {}", root.devices[Drag.target].name)) : @tr("Drop it on a device")) : Hint.text != "" ? Hint.text : @tr("Drag an app onto another device to move it there");
             color: Drag.on && Drag.target >= 0 ? Theme.accent : Theme.muted;
             font-size: 12px;
             overflow: elide;
+        }
+        // The devices an app plays on, under its row (over it, with no room there).
+        if Spread.key != "": TouchArea {
+            clicked => { Spread.key = ""; }
+            scroll-event(e) => { accept }
+        }
+        if Spread.key != "": Rectangle {
+            property <length> under: all.height - Spread.bottom + 2px;
+            x: 24px;
+            width: all.width - 48px;
+            height: 50px + ceil(root.speakers / 2) * 40px;
+            y: self.under + self.height + 6px <= all.height ? self.under : max(6px, all.height - Spread.top - self.height - 2px);
+            border-radius: 12px * Theme.round;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.accent.with-alpha(0.7);
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #000000b0;
+            // Clicks beside the tiles stay in here.
+            TouchArea { }
+            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? right : left; x: 12px; y: 6px; width: parent.width - 56px; height: 30px; vertical-alignment: center; overflow: elide; text: @tr("Devices {} plays on", Spread.name); color: Theme.text; font-size: 13px; font-weight: 700; }
+            Small { x: parent.width - 36px; y: 7px; icon: Icons.close; hint: @tr("Close"); clicked => { Hint.text = ""; Spread.key = ""; } }
+            for d[i] in root.devices: Rectangle {
+                visible: d.kind != 2;
+                x: 10px + mod(i, 2) * (self.width + 6px);
+                y: 40px + floor(i / 2) * 40px;
+                width: (parent.width - 26px) / 2;
+                height: 34px;
+                if d.kind != 2: Tile {
+                    dev: d;
+                    on: root.spread-on[i];
+                    toggled => { root.app-also(Spread.key, d.id, !root.spread-on[i]); }
+                }
+            }
         }
         // The app being dragged, under the pointer.
         if Drag.on: Rectangle {

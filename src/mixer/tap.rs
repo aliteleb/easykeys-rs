@@ -7,11 +7,13 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::BLOB;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
 use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{IUnknown, Interface, Ref, Result, implement};
 
 pub const RATE: u32 = 48_000;
+/// Windows waits for no more things at once.
+const MOST: usize = 64;
 
 /// Stereo 32-bit float samples.
 pub fn format() -> WAVEFORMATEX {
@@ -26,6 +28,12 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Ready_Impl {
         let _ = self.0.send(());
         Ok(())
     }
+}
+
+pub enum Came {
+    Sound,
+    Other(usize),
+    Nothing,
 }
 
 pub struct Tap {
@@ -71,13 +79,20 @@ impl Tap {
         }
     }
 
-    /// Waits up to `ms` for sound, then adds all there is to `out`. False
-    /// when none came (the app is silent or ended).
-    pub fn read(&self, ms: u32, out: &mut Vec<f32>) -> Result<bool> {
+    /// Waits up to `ms` for sound, or for one of `others` (its number).
+    /// Nothing came: the app is silent or ended.
+    pub fn wait(&self, ms: u32, others: &[HANDLE]) -> Came {
+        let all: Vec<HANDLE> = std::iter::once(self.ready).chain(others.iter().copied()).take(MOST).collect();
+        match unsafe { WaitForMultipleObjects(&all, false, ms) }.0.wrapping_sub(WAIT_OBJECT_0.0) as usize {
+            0 => Came::Sound,
+            n if n < all.len() => Came::Other(n - 1),
+            _ => Came::Nothing,
+        }
+    }
+
+    /// Adds all the sound there is to `out`. False: there was none.
+    pub fn take(&self, out: &mut Vec<f32>) -> Result<bool> {
         unsafe {
-            if WaitForSingleObject(self.ready, ms) != WAIT_OBJECT_0 {
-                return Ok(false);
-            }
             let before = out.len();
             while self.capture.GetNextPacketSize()? > 0 {
                 let (mut data, mut n, mut flags) = (std::ptr::null_mut(), 0, 0);

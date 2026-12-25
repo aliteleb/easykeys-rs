@@ -17,6 +17,8 @@ struct Mx {
     devices: Rc<VecModel<MixDevice>>,
     /// Apart from the devices: changing one of those draws its apps anew.
     peaks: Rc<VecModel<f32>>,
+    /// The devices that the app whose list is open plays on.
+    on: Rc<VecModel<bool>>,
     open: bool,
     /// Asked for before the first reading was there.
     opening: bool,
@@ -31,7 +33,7 @@ thread_local! {
     static ICON: std::cell::Cell<Option<(i32, bool)>> = const { std::cell::Cell::new(None) };
 }
 
-const WIDTH: f32 = 540.0;
+const WIDTH: f32 = 572.0;
 
 fn with_mx<R>(f: impl FnOnce(&mut Mx) -> R) -> Option<R> {
     MX.with(|c| c.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
@@ -71,6 +73,9 @@ fn build() -> bool {
     panel.set_devices(ModelRc::from(devices.clone()));
     let peaks = Rc::new(VecModel::default());
     panel.set_peaks(ModelRc::from(peaks.clone()));
+    let on = Rc::new(VecModel::default());
+    panel.set_spread_on(ModelRc::from(on.clone()));
+    panel.on_spread(|| super::with(changed));
     panel.on_volume(|d, v| mixer::volume(&d, v as f32 / 100.0));
     panel.on_step(|d, n| {
         if let Some(x) = mixer::state().iter().find(|x| x.id == d.as_str()) {
@@ -91,30 +96,31 @@ fn build() -> bool {
         mixer::call(&id, name, (!d.mic).then_some(kind == 1));
         super::with(changed);
     });
-    panel.on_app_volume(|k, v| mixer::app_volume(&k, v as f32 / 100.0));
-    panel.on_app_step(|k, n| {
-        if let Some(a) = app(&k) {
-            mixer::app_volume(&k, stepped(a.volume, n));
+    panel.on_app_volume(|k, d, v| mixer::app_volume(&k, &d, v as f32 / 100.0));
+    panel.on_app_step(|k, d, n| {
+        if let Some(a) = app(&k, Some(&d)) {
+            mixer::app_volume(&k, &d, stepped(a.volume, n));
         }
     });
-    panel.on_app_mute(|k| {
-        if let Some(a) = app(&k) {
-            mixer::app_mute(&k, !a.mute);
+    panel.on_app_mute(|k, d| {
+        if let Some(a) = app(&k, Some(&d)) {
+            mixer::app_mute(&k, &d, !a.mute);
         }
     });
     panel.on_app_auto(|k| {
-        if let Some(a) = app(&k) {
+        if let Some(a) = app(&k, None) {
             mixer::auto(&k, !a.auto);
         }
     });
     panel.on_app_pin(|k, on| mixer::pin(&k, on));
-    panel.on_app_move(|k, d| mixer::move_app(&k, &d));
+    panel.on_app_move(|k, from, to| mixer::move_app(&k, &from, &to));
+    panel.on_app_also(|k, d, on| mixer::also(&k, &d, on));
     panel.on_settings(|| {
         close();
         options();
     });
     panel.on_dismiss(close);
-    MX.with(|c| *c.borrow_mut() = Some(Mx { panel, devices, peaks, open: false, opening: false, closed: None, height: 0.0, watch: slint::Timer::default() }));
+    MX.with(|c| *c.borrow_mut() = Some(Mx { panel, devices, peaks, on, open: false, opening: false, closed: None, height: 0.0, watch: slint::Timer::default() }));
     true
 }
 
@@ -127,8 +133,9 @@ pub fn options() {
     });
 }
 
-fn app(key: &str) -> Option<mixer::App> {
-    mixer::state().into_iter().flat_map(|d| d.apps).find(|a| a.key == key)
+/// An app as it is on this device, or on its own one.
+fn app(key: &str, device: Option<&str>) -> Option<mixer::App> {
+    mixer::state().into_iter().filter(|d| device.is_none_or(|x| d.id == x)).flat_map(|d| d.apps).find(|a| a.key == key && (device.is_some() || !a.copy))
 }
 
 /// One turn of the wheel: 2%, or 10% past 100, and a stop right at 100.
@@ -186,6 +193,7 @@ fn close() {
                 m.opening = false;
                 m.closed = Some(Instant::now());
                 m.panel.set_naming(Default::default());
+                m.panel.invoke_spread_close();
                 m.watch.stop();
                 let _ = m.panel.hide();
                 mixer::show(false);
@@ -269,6 +277,11 @@ fn fill(u: &mut Ui) {
             state.iter_mut().for_each(|d| d.apps.retain(|a| a.key.contains(o.borrow().as_str())));
         }
     });
+    // The list of one app's devices.
+    let listed = with_mx(|m| m.panel.get_spread_key()).unwrap_or_default();
+    let on: Vec<bool> = state.iter().map(|d| d.apps.iter().any(|a| a.key == listed.as_str())).collect();
+    let speakers = state.iter().filter(|d| !d.mic).count() as i32;
+    let keys: Vec<String> = state.iter().flat_map(|d| d.apps.iter().filter(|a| a.copy).map(|a| a.key.clone())).collect();
     let peaks: Vec<f32> = state.iter().map(|d| d.peak.min(1.0)).collect();
     let rows: Vec<(MixDevice, Vec<MixApp>)> = state
         .into_iter()
@@ -292,6 +305,9 @@ fn fill(u: &mut Ui) {
                         away: a.away,
                         playing: a.playing,
                         blocked: a.blocked,
+                        copy: a.copy,
+                        shared: keys.contains(&a.key),
+                        fault: a.fault,
                         system,
                         key: a.key.into(),
                     }
@@ -318,15 +334,13 @@ fn fill(u: &mut Ui) {
         if !same && m.panel.get_busy() {
             return;
         }
-        if m.peaks.row_count() != peaks.len() {
-            m.peaks.set_vec(peaks);
-        } else {
-            for (i, p) in peaks.into_iter().enumerate() {
-                if m.peaks.row_data(i) != Some(p) {
-                    m.peaks.set_row_data(i, p);
-                }
-            }
+        put(&m.peaks, peaks);
+        m.panel.set_speakers(speakers);
+        if !listed.is_empty() && !on.contains(&true) {
+            // The app has ended.
+            m.panel.invoke_spread_close();
         }
+        put(&m.on, on);
         while m.devices.row_count() > rows.len() {
             m.devices.remove(m.devices.row_count() - 1);
         }
@@ -355,6 +369,18 @@ fn fill(u: &mut Ui) {
             }
         }
     });
+}
+
+/// Changes only what is different: the rest isn't drawn again.
+fn put<T: Clone + PartialEq + 'static>(model: &VecModel<T>, now: Vec<T>) {
+    if model.row_count() != now.len() {
+        return model.set_vec(now);
+    }
+    for (i, x) in now.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&x) {
+            model.set_row_data(i, x);
+        }
+    }
 }
 
 /// Its height, and over the icon (or the clock), on the taskbar's edge.
@@ -428,9 +454,10 @@ fn demo() -> Vec<mixer::Device> {
                 "USB Audio",
                 0.4,
                 0.1,
-                vec![mixer::App { pinned: true, away: true, mute: true, ..app("e", "Command Prompt", r"C:\Windows\System32\cmd.exe", 0.6, 0.0) }, mixer::App { blocked: true, ..app("f", "Launcher", r"C:\Windows\regedit.exe", 1.4, 0.0) }],
+                vec![mixer::App { copy: true, ..app("c", "Notepad", r"C:\Windows\System32\notepad.exe", 0.45, 0.2) }, mixer::App { pinned: true, away: true, mute: true, ..app("e", "Command Prompt", r"C:\Windows\System32\cmd.exe", 0.6, 0.0) }, mixer::App { blocked: true, ..app("f", "Launcher", r"C:\Windows\regedit.exe", 1.4, 0.0) }],
             )
         },
+        dev("c", "Living room TV", "HDMI Audio", 0.5, 0.0, vec![]),
         mixer::Device { mic: true, main: true, ..dev("m", "Microphone", "BY-V", 0.9, 0.05, vec![]) },
     ]
 }
@@ -462,7 +489,7 @@ pub fn shot(u: &mut Ui, out: String, arg: &str) {
             for d in mixer::state() {
                 t += &format!("{}{} | {} | {}% mute {} peak {:.4}\n", if d.main { "* " } else { "  " }, d.name, d.about, percent(d.volume), d.mute, d.peak);
                 for a in d.apps.iter().filter(|a| ONLY.with(|o| a.key.contains(o.borrow().as_str()))) {
-                    t += &format!("      {} {}% mute {} peak {:.4} auto {} ({:+.1} dB) pinned {} playing {} blocked {}\n", a.name, percent(a.volume), a.mute, a.peak, a.auto, a.gain, a.pinned, a.playing, a.blocked);
+                    t += &format!("      {} {}% mute {} peak {:.4} auto {} ({:+.1} dB) pinned {} playing {} blocked {} copy {} fault {}\n", a.name, percent(a.volume), a.mute, a.peak, a.auto, a.gain, a.pinned, a.playing, a.blocked, a.copy, a.fault);
                 }
             }
             let _ = std::fs::write(out.replace(".png", ".txt"), t);

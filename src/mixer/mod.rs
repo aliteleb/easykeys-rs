@@ -1,6 +1,7 @@
 //! The sound mixer: the volume of every app and device, which device each app
-//! plays on, volumes above 100% and an even level for apps that jump between
-//! loud and quiet (boost.rs). The panel is src/ui/mixer.rs.
+//! plays on (more than one, if wanted), volumes above 100% and an even level
+//! for apps that jump between loud and quiet (boost.rs). The panel is
+//! src/ui/mixer.rs.
 //!
 //! One thread owns everything of Windows' audio here. It sleeps until Windows
 //! says something changed or the panel asks for something, and only while the
@@ -11,7 +12,7 @@ pub mod dsp;
 pub mod policy;
 pub mod tap;
 
-use boost::{Boost, Knobs, QUIET};
+use boost::{Boost, Knobs, Place, QUIET};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -31,6 +32,11 @@ const AIMS: [f32; 3] = [-24.0, -18.0, -14.0];
 /// Marks our own changes, so they aren't taken for someone else's.
 const OURS: GUID = GUID::from_u128(0x6a1f5d0e_9c1b_4b6e_8f0a_3f1d2c7b9e55);
 pub const SYSTEM: &str = "system";
+/// An app that plays on more than one device isn't turned further down than
+/// this in Windows, or there would be nothing left for the other ones.
+const LOW: f32 = 0.05;
+/// A device that didn't take the sound is tried again after this long.
+const AGAIN: Duration = Duration::from_secs(5);
 /// An app that was moved gets this long to go by itself.
 const GO: Duration = Duration::from_millis(1600);
 
@@ -48,7 +54,6 @@ pub struct App {
     /// The automatic level is on, and what it does now in dB.
     pub auto: bool,
     pub gain: f32,
-    /// Has a device of its own (stays there when the default one changes).
     /// Has a device of its own: it stays there whatever the default is.
     pub pinned: bool,
     /// Isn't on the default device.
@@ -56,6 +61,10 @@ pub struct App {
     pub playing: bool,
     /// Can't be turned up now: a program it started is playing too.
     pub blocked: bool,
+    /// Plays here as well as on its own device.
+    pub copy: bool,
+    /// This device doesn't take its sound now.
+    pub fault: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -85,10 +94,14 @@ enum Msg {
     Show(bool),
     Volume(String, f32),
     Mute(String, bool),
-    AppVolume(String, f32),
-    AppMute(String, bool),
+    /// The app, on this device.
+    AppVolume(String, String, f32),
+    AppMute(String, String, bool),
     Auto(String, bool),
-    Move(String, String),
+    /// From this device to that one.
+    Move(String, String, String),
+    /// Plays on this device as well, or no more.
+    Also(String, String, bool),
     /// Stays where it is from now on, or follows the default device again.
     Pin(String, bool),
     Main(String),
@@ -176,17 +189,20 @@ pub fn volume(device: &str, v: f32) {
 pub fn mute(device: &str, on: bool) {
     send(Msg::Mute(device.into(), on));
 }
-pub fn app_volume(key: &str, v: f32) {
-    send(Msg::AppVolume(key.into(), v));
+pub fn app_volume(key: &str, device: &str, v: f32) {
+    send(Msg::AppVolume(key.into(), device.into(), v));
 }
-pub fn app_mute(key: &str, on: bool) {
-    send(Msg::AppMute(key.into(), on));
+pub fn app_mute(key: &str, device: &str, on: bool) {
+    send(Msg::AppMute(key.into(), device.into(), on));
 }
 pub fn auto(key: &str, on: bool) {
     send(Msg::Auto(key.into(), on));
 }
-pub fn move_app(key: &str, device: &str) {
-    send(Msg::Move(key.into(), device.into()));
+pub fn move_app(key: &str, from: &str, to: &str) {
+    send(Msg::Move(key.into(), from.into(), to.into()));
+}
+pub fn also(key: &str, device: &str, on: bool) {
+    send(Msg::Also(key.into(), device.into(), on));
 }
 pub fn pin(key: &str, on: bool) {
     send(Msg::Pin(key.into(), on));
@@ -330,6 +346,24 @@ struct Ses {
     state: AudioSessionState,
     /// Its channels before we turned them down.
     before: Option<Vec<f32>>,
+    /// Its volume on its own device, while it plays on others too.
+    under: Option<Under>,
+}
+
+/// Muted or almost off on its own device only: Windows would turn it off on
+/// all of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Under {
+    mute: bool,
+    /// The volume, when it's below `LOW`.
+    low: Option<f32>,
+}
+
+impl Under {
+    /// What is left of the sound that Windows lets through.
+    fn part(&self) -> f32 {
+        if self.mute { 0.0 } else { self.low.map_or(1.0, |v| v / LOW) }
+    }
 }
 
 impl Ses {
@@ -353,6 +387,7 @@ impl Ses {
     /// Works on an app that has closed too: Windows remembers the volume for
     /// its next start.
     fn put_back(&mut self) {
+        self.alone();
         if let Some(b) = self.before.take() {
             unsafe {
                 let _ = self.channels.SetAllVolumes(&b, &OURS);
@@ -371,6 +406,38 @@ impl Ses {
         unsafe {
             let _ = self.volume.SetMasterVolume(v, &OURS);
             let _ = self.volume.SetMute(mute, &OURS);
+        }
+    }
+
+    /// The same on its own device, whatever Windows has for all of them.
+    fn own_level(&self) -> (f32, bool) {
+        let (v, mute) = self.level();
+        self.under.map_or((v, mute), |u| (u.low.unwrap_or(v), mute || u.mute))
+    }
+
+    fn set_own_level(&mut self, (v, mute): (f32, bool)) {
+        match &mut self.under {
+            Some(u) => {
+                *u = Under { mute, low: (v < LOW).then_some(v) };
+                self.set_level((v.max(LOW), false));
+            }
+            None => self.set_level((v, mute)),
+        }
+    }
+
+    /// It plays on other devices too from now on.
+    fn share(&mut self, now: (f32, bool)) {
+        if self.under.is_none() {
+            self.under = Some(Under::default());
+            self.set_own_level(now);
+        }
+    }
+
+    /// Only on its own device again.
+    fn alone(&mut self) {
+        let now = self.own_level();
+        if self.under.take().is_some() {
+            self.set_level(now);
         }
     }
 }
@@ -483,7 +550,7 @@ impl Dev {
                 let (Ok(volume), Ok(channels), Ok(meter)) = (control.cast(), control.cast(), control.cast()) else { continue };
                 let events: IAudioSessionEvents = Session(tx.clone()).into();
                 let _ = control.RegisterAudioSessionNotification(&events);
-                let mut s = Ses { id, pid, key, control, volume, channels, meter, events, state, before: None };
+                let mut s = Ses { id, pid, key, control, volume, channels, meter, events, state, before: None, under: None };
                 // Left turned down by a copy that didn't close properly.
                 if !system && s.channels().iter().all(|v| *v <= QUIET * 1.5) && !s.channels().is_empty() {
                     s.turn_down();
@@ -622,11 +689,75 @@ fn name_of(pid: u32, path: &str) -> String {
 // ---------------------------------------------------------------- the thread
 
 /// What was asked for an app, saved in "MixApps".
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Kept {
     /// Above 1.0 when it's turned up past 100%.
     more: f32,
     auto: bool,
+    /// The other devices it plays on, and its own one with them.
+    also: Vec<Also>,
+    home: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Also {
+    device: String,
+    volume: f32,
+    mute: bool,
+}
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept { more: 1.0, auto: false, also: Vec::new(), home: String::new() }
+    }
+}
+
+impl Kept {
+    fn read(v: &Value) -> Kept {
+        let volume = |v: &Value, least: f64| v.as_f64().unwrap_or(1.0).clamp(least, MOST as f64) as f32;
+        let also = v["also"].as_array().into_iter().flatten();
+        Kept {
+            more: volume(&v["more"], 1.0),
+            auto: v["auto"].as_bool().unwrap_or(false),
+            also: also.filter_map(|a| Some(Also { device: a["device"].as_str()?.to_string(), volume: volume(&a["volume"], 0.0), mute: a["mute"].as_bool().unwrap_or(false) })).collect(),
+            home: v["home"].as_str().unwrap_or_default().to_string(),
+        }
+    }
+
+    fn write(&self) -> Value {
+        let mut v = json!({ "more": self.more, "auto": self.auto });
+        if !self.also.is_empty() {
+            v["also"] = self.also.iter().map(|a| json!({ "device": a.device, "volume": a.volume, "mute": a.mute })).collect();
+            v["home"] = json!(self.home);
+        }
+        v
+    }
+
+    /// Its own device is `home` from now on. When that was one of the others,
+    /// the two trade places: it plays on the same devices as before. `was`:
+    /// its volume on the one before. Tells its volume on the new one then.
+    fn settle(&mut self, home: &str, was: Option<(f32, bool)>) -> Option<(f32, bool)> {
+        let before = std::mem::replace(&mut self.home, home.to_string());
+        if before == home || before.is_empty() {
+            self.also.retain(|a| a.device != home);
+            return None;
+        }
+        let a = self.also.iter_mut().find(|a| a.device == home)?;
+        let now = (a.volume, a.mute);
+        let (volume, mute) = was.unwrap_or(now);
+        *a = Also { device: before, volume, mute };
+        Some(now)
+    }
+}
+
+/// How one process of an app is to be played.
+struct Want {
+    key: String,
+    /// Its own device first.
+    home: String,
+    kept: Kept,
+    /// The other ones that are there and take the sound.
+    also: Vec<Also>,
 }
 
 struct Mixer {
@@ -648,6 +779,10 @@ struct Mixer {
     pinned: HashMap<String, Option<String>>,
     broken: HashSet<u32>,
     blocked: HashSet<String>,
+    /// Devices that didn't take an app's sound, and when.
+    faulty: HashMap<String, Instant>,
+    /// How loud apps on several devices were shown on their own one last.
+    heard: HashMap<String, (f32, bool)>,
     aim: f32,
     open: bool,
     /// The settings on disk are behind.
@@ -682,6 +817,8 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>) {
         pinned: HashMap::new(),
         broken: HashSet::new(),
         blocked: HashSet::new(),
+        faulty: HashMap::new(),
+        heard: HashMap::new(),
         aim: AIMS[1],
         open: false,
         unsaved: None,
@@ -695,7 +832,7 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>) {
     loop {
         // The meters 30 times a second while they're seen; otherwise only
         // what needs a second look (an app that moves, one that ended).
-        let busy = !m.boosts.is_empty() || !m.moved.is_empty() || m.unsaved.is_some();
+        let busy = !m.boosts.is_empty() || !m.moved.is_empty() || !m.faulty.is_empty() || m.unsaved.is_some();
         let wait = if m.open { 33 } else if busy { 700 } else { 3_600_000 };
         let mut msgs = match rx.recv_timeout(Duration::from_millis(wait)) {
             Ok(x) => vec![x],
@@ -755,7 +892,7 @@ impl Mixer {
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
-                .map(|(k, v)| (k.clone(), Kept { more: v["more"].as_f64().unwrap_or(1.0).clamp(1.0, MOST as f64) as f32, auto: v["auto"].as_bool().unwrap_or(false) }))
+                .map(|(k, v)| (k.clone(), Kept::read(v)))
                 .collect();
         }
     }
@@ -766,7 +903,7 @@ impl Mixer {
             return;
         }
         self.unsaved = None;
-        let map: serde_json::Map<String, Value> = self.kept.iter().map(|(k, v)| (k.clone(), json!({ "more": v.more, "auto": v.auto }))).collect();
+        let map: serde_json::Map<String, Value> = self.kept.iter().map(|(k, v)| (k.clone(), v.write())).collect();
         let mut s = crate::app::app().store.lock().unwrap();
         s.set_setting("MixApps", Value::Object(map));
         s.save();
@@ -810,11 +947,12 @@ impl Mixer {
         let there: Vec<&str> = self.devs.iter().map(|d| d.id.as_str()).collect();
         self.moved.retain(|_, (d, _)| there.contains(&d.as_str()));
         self.carried.retain(|_, d| there.contains(&d.as_str()));
-        let gone: Vec<u32> = self.boosts.iter().filter(|(_, b)| !there.contains(&b.device.as_str())).map(|(p, _)| *p).collect();
+        let gone: Vec<u32> = self.boosts.iter().filter(|(_, b)| !there.contains(&b.home.as_str())).map(|(p, _)| *p).collect();
         for p in gone {
             self.boosts.remove(&p);
         }
         self.broken.clear();
+        self.faulty.clear();
     }
 
     fn sessions(&self) -> impl Iterator<Item = (&Dev, &Ses)> {
@@ -842,7 +980,7 @@ impl Mixer {
         // One that we play there meanwhile comes by itself when it's started
         // again, with the volume it has by then.
         for k in self.carried.keys() {
-            let now = self.sessions().find(|(_, s)| s.key == *k && s.state == AudioSessionStateActive).map(|(_, s)| s.level());
+            let now = self.sessions().find(|(_, s)| s.key == *k && s.state == AudioSessionStateActive).map(|(_, s)| s.own_level());
             if let (Some(now), Some(b)) = (now, self.bring.get(k)) {
                 let b = Bring { level: now, ..b.clone() };
                 self.bring.insert(k.clone(), b);
@@ -893,15 +1031,51 @@ impl Mixer {
             }
         }
         self.carried.retain(|k, _| keys.contains(k));
+        for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()) {
+            // Changed in Windows' own mixer: that's its volume now.
+            let v = s.level().0;
+            if let Some(u) = &mut s.under
+                && (v - LOW).abs() > 0.004
+            {
+                u.low = None;
+            }
+        }
+        self.trade(&keys);
         // Turned down in Windows' own mixer: that's its volume now.
         let past: Vec<String> = self.kept.iter().filter(|(_, v)| v.more > 1.0).map(|(k, _)| k.clone()).collect();
         for k in past {
             if self.front(&k).is_some_and(|s| unsafe { s.volume.GetMasterVolume().is_ok_and(|v| v < 0.995) }) {
-                let auto = self.kept[&k].auto;
-                self.keep(&k, Kept { more: 1.0, auto });
+                self.keep(&k, Kept { more: 1.0, ..self.kept(&k) });
             }
         }
         self.tend();
+    }
+
+    /// An app that plays on several devices goes on playing on all of them
+    /// when its own one becomes one of the others (the default changed).
+    fn trade(&mut self, keys: &HashSet<String>) {
+        for k in keys {
+            let home = self.home(k);
+            let Some(mut v) = self.kept.get(k).filter(|v| !v.also.is_empty() && v.home != home).cloned() else { continue };
+            let now = v.settle(&home, self.heard.get(k).copied());
+            if let Some((volume, mute)) = now {
+                v.more = volume.max(1.0);
+                self.level_there(k, &home, (volume.min(1.0), mute));
+            }
+            self.keep(k, v);
+        }
+    }
+
+    /// An app's volume on a device, also if it only comes there.
+    fn level_there(&mut self, key: &str, device: &str, level: (f32, bool)) {
+        for s in self.devs.iter_mut().filter(|d| d.id == device).flat_map(|d| d.sessions.iter_mut()).filter(|s| s.key == key) {
+            s.set_own_level(level);
+        }
+        self.bring.insert(key.to_string(), Bring { to: device.to_string(), level, came: None });
+    }
+
+    fn kept(&self, key: &str) -> Kept {
+        self.kept.get(key).cloned().unwrap_or_default()
     }
 
     /// Where an app is shown, and played when we play it.
@@ -930,13 +1104,28 @@ impl Mixer {
 
     /// Starts, sets and stops the playing of apps in their place.
     fn tend(&mut self) {
-        let failed: Vec<u32> = self.boosts.iter().filter(|(_, b)| b.knobs.failed.load(Relaxed)).map(|(p, _)| *p).collect();
+        let failed: Vec<u32> = self.boosts.iter().filter(|(_, b)| b.failed()).map(|(p, _)| *p).collect();
         for p in failed {
             crate::log::warn(&format!("the mixer couldn't play the app of process {p} itself"));
             self.boosts.remove(&p);
             self.broken.insert(p);
         }
-        let mut want: HashMap<u32, (String, f32, f32)> = HashMap::new();
+        for b in self.boosts.values() {
+            for d in b.taken() {
+                self.faulty.remove(&d);
+            }
+        }
+        for d in self.boosts.values().flat_map(|b| b.refused()) {
+            match self.faulty.get_mut(&d) {
+                None => {
+                    crate::log::warn(&format!("the mixer couldn't play an app on {d} as well"));
+                    self.faulty.insert(d, Instant::now());
+                }
+                Some(t) if t.elapsed() > AGAIN => *t = Instant::now(),
+                _ => {}
+            }
+        }
+        let mut want: HashMap<u32, Want> = HashMap::new();
         self.blocked.clear();
         let mut keys: HashSet<String> = self.kept.keys().chain(self.carried.keys()).cloned().collect();
         // While the panel is open one that's played stays so: the sound isn't
@@ -945,8 +1134,13 @@ impl Mixer {
             keys.extend(self.sessions().filter(|(_, s)| self.boosts.contains_key(&s.pid)).map(|(_, s)| s.key.clone()));
         }
         for k in keys {
-            let kept = self.kept.get(&k).copied().unwrap_or(Kept { more: 1.0, auto: false });
-            let pids = self.pids(&k);
+            let (kept, home, pids) = (self.kept(&k), self.home(&k), self.pids(&k));
+            let also: Vec<Also> = kept.also.iter().filter(|a| a.device != home && self.devs.iter().any(|d| d.id == a.device && !d.mic)).cloned().collect();
+            let held = self.open && pids.iter().any(|p| self.boosts.contains_key(p));
+            if kept.more <= 1.0 && !kept.auto && also.is_empty() && !self.carried.contains_key(&k) && !held {
+                continue;
+            }
+            let also: Vec<Also> = also.into_iter().filter(|a| self.faulty.get(&a.device).is_none_or(|t| t.elapsed() > AGAIN)).collect();
             for p in &pids {
                 // One process of it covers the ones it started.
                 if self.broken.contains(p) || pids.iter().any(|q| q != p && descends(*p, *q)) {
@@ -955,15 +1149,16 @@ impl Mixer {
                 // Its capture has every program it started in it. Another one
                 // that plays (a game, from its launcher) can't be told apart.
                 let other = self.sessions().any(|(_, s)| s.key != k && s.pid != 0 && s.state == AudioSessionStateActive && descends(s.pid, *p));
-                if other {
+                // Nor can what InputForge plays itself.
+                if other || descends(std::process::id(), *p) {
                     self.blocked.insert(k.clone());
                     continue;
                 }
-                want.insert(*p, (self.home(&k), kept.more, if kept.auto { self.aim } else { 0.0 }));
+                want.insert(*p, Want { key: k.clone(), home: home.clone(), kept: kept.clone(), also: also.clone() });
             }
         }
         // First the ones that stop: silence, then their own volume back.
-        let stop: Vec<u32> = self.boosts.iter().filter(|(p, b)| want.get(p).is_none_or(|w| w.0 != b.device)).map(|(p, _)| *p).collect();
+        let stop: Vec<u32> = self.boosts.keys().filter(|p| !want.contains_key(p)).copied().collect();
         for p in stop {
             if let Some(b) = self.boosts.remove(&p) {
                 b.knobs.hold.store(true, Relaxed);
@@ -971,9 +1166,20 @@ impl Mixer {
         }
         // The processes whose sound each one brings along.
         let covered: HashSet<u32> = self.sessions().filter(|(_, s)| s.pid != 0).map(|(_, s)| s.pid).collect::<HashSet<_>>().into_iter().filter(|p| want.contains_key(p) || want.keys().any(|w| descends(*p, *w))).collect();
-        for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()) {
-            if !covered.contains(&s.pid) {
-                s.put_back();
+        // The apps that play on more than one device, with their volume on their own.
+        let shared: HashMap<String, (f32, bool)> = want.values().filter(|w| !w.also.is_empty()).filter_map(|w| Some((w.key.clone(), self.front(&w.key)?.own_level()))).collect();
+        let homes: HashMap<&str, &str> = want.values().map(|w| (w.key.as_str(), w.home.as_str())).collect();
+        for d in &mut self.devs {
+            for s in &mut d.sessions {
+                if !covered.contains(&s.pid) {
+                    s.put_back();
+                    continue;
+                }
+                match shared.get(&s.key) {
+                    Some(now) if homes[s.key.as_str()] == d.id => s.share(*now),
+                    Some(_) => s.share(s.level()),
+                    None => s.alone(),
+                }
             }
         }
         if !want.is_empty() {
@@ -982,10 +1188,18 @@ impl Mixer {
         for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()).filter(|s| covered.contains(&s.pid)) {
             s.turn_down();
         }
-        for (p, (dev, more, target)) in want {
-            let own = self.sessions().find(|(_, s)| s.pid == p).and_then(|(_, s)| unsafe { s.volume.GetMasterVolume().ok() }).unwrap_or(1.0);
-            let b = self.boosts.entry(p).or_insert_with(|| Boost::start(p, &dev, more, own, target));
-            b.set(more, own, target);
+        for (p, w) in want {
+            let (own, under) = {
+                let s = self.sessions().filter(|(_, s)| s.pid == p).min_by_key(|(d, s)| (s.state != AudioSessionStateActive, d.id != w.home)).map(|(_, s)| s);
+                (s.map_or(1.0, |s| s.level().0), s.and_then(|s| s.under).unwrap_or_default())
+            };
+            let mut places = vec![Place { device: w.home, gain: w.kept.more * under.part() }];
+            // The app's volume in Windows is the one on its own device: it's
+            // taken out of what the others get.
+            places.extend(w.also.into_iter().map(|a| Place { device: a.device, gain: if a.mute { 0.0 } else { a.volume / own.max(LOW) } }));
+            let target = if w.kept.auto { self.aim } else { 0.0 };
+            let b = self.boosts.entry(p).or_insert_with(|| Boost::start(p, &places, own, target));
+            b.set(&places, own, target);
             b.knobs.hold.store(false, Relaxed);
         }
         *LIVE.lock().unwrap() = self.boosts.iter().map(|(p, b)| (*p, b.knobs.clone())).collect();
@@ -1035,30 +1249,62 @@ impl Mixer {
                         let _ = d.volume.SetMute(!on, &OURS);
                     }
                 }
-                Msg::AppVolume(key, v) => {
+                Msg::AppVolume(key, device, v) => {
                     let v = if key == SYSTEM { v.clamp(0.0, 1.0) } else { v.clamp(0.0, MOST) };
-                    for (_, s) in self.sessions().filter(|(_, s)| s.key == key) {
-                        let _ = s.volume.SetMasterVolume(v.min(1.0), &OURS);
+                    let mut k = self.kept(&key);
+                    if let Some(a) = self.copy(&mut k, &key, &device) {
+                        a.volume = v;
+                        a.mute &= v == 0.0;
                         if v > 0.0 {
-                            let _ = s.volume.SetMute(false, &OURS);
+                            self.heard_again(&key);
                         }
+                        self.keep(&key, k);
+                        return false;
                     }
-                    let k = self.kept.get(&key).copied().unwrap_or(Kept { more: 1.0, auto: false });
+                    for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()).filter(|s| s.key == key) {
+                        let mute = v == 0.0 && s.own_level().1;
+                        s.set_own_level((v.min(1.0), mute));
+                    }
                     self.keep(&key, Kept { more: v.max(1.0), ..k });
                 }
-                Msg::AppMute(key, on) => {
-                    for (_, s) in self.sessions().filter(|(_, s)| s.key == key) {
-                        let _ = s.volume.SetMute(on, &OURS);
+                Msg::AppMute(key, device, on) => {
+                    let mut k = self.kept(&key);
+                    if let Some(a) = self.copy(&mut k, &key, &device) {
+                        // Muted in Windows' own mixer it's silent everywhere.
+                        a.mute = on;
+                        if !on {
+                            self.heard_again(&key);
+                        }
+                        self.keep(&key, k);
+                        return false;
+                    }
+                    for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()).filter(|s| s.key == key) {
+                        s.set_own_level((s.own_level().0, on));
+                    }
+                    if self.kept.contains_key(&key) {
+                        self.tend();
                     }
                 }
-                Msg::Auto(key, on) => {
-                    let k = self.kept.get(&key).copied().unwrap_or(Kept { more: 1.0, auto: false });
-                    self.keep(&key, Kept { auto: on, ..k });
+                Msg::Auto(key, on) => self.keep(&key, Kept { auto: on, ..self.kept(&key) }),
+                Msg::Move(key, from, to) => {
+                    let mut k = self.kept(&key);
+                    let home = self.home(&key);
+                    if self.copy(&mut k, &key, &from).is_none() {
+                        self.go(&key, &to, to != self.main[0], None);
+                    } else if to != from && self.devs.iter().any(|d| d.id == to && !d.mic) {
+                        // Only this one of its devices is another one now.
+                        if to == home || k.also.iter().any(|a| a.device == to) {
+                            k.also.retain(|a| a.device != from);
+                        } else if let Some(a) = k.also.iter_mut().find(|a| a.device == from) {
+                            a.device = to;
+                        }
+                        self.keep(&key, k);
+                    }
                 }
-                Msg::Move(key, to) => self.go(&key, &to, to != self.main[0]),
+                Msg::Also(key, device, on) => self.also(&key, &device, on),
                 Msg::Pin(key, on) => {
                     let to = if on { self.home(&key) } else { self.main[0].clone() };
-                    self.go(&key, &to, on);
+                    self.go(&key, &to, on, None);
                 }
                 Msg::Main(id) => {
                     if let Err(e) = policy::set_default(&id) {
@@ -1076,10 +1322,65 @@ impl Mixer {
         false
     }
 
+    /// The app on a device that isn't its own one.
+    fn copy<'a>(&self, k: &'a mut Kept, key: &str, device: &str) -> Option<&'a mut Also> {
+        if self.home(key) == device {
+            return None;
+        }
+        k.also.iter_mut().find(|a| a.device == device)
+    }
+
+    /// Muted in Windows' own mixer it's silent on all its devices: now only
+    /// on its own one, as another one is to be heard.
+    fn heard_again(&mut self, key: &str) {
+        for s in self.devs.iter_mut().flat_map(|d| d.sessions.iter_mut()).filter(|s| s.key == key && s.level().1) {
+            s.set_own_level(s.own_level());
+        }
+    }
+
+    /// Plays an app on a device as well, or no more.
+    fn also(&mut self, key: &str, device: &str, on: bool) {
+        let there = |m: &Mixer, id: &str| m.devs.iter().any(|d| d.id == id && !d.mic);
+        if key == SYSTEM || !there(self, device) {
+            return;
+        }
+        let home = self.home(key);
+        let mut k = self.kept(key);
+        if on {
+            if device == home || k.also.iter().any(|a| a.device == device) {
+                return;
+            }
+            // As loud as it is now.
+            let own = self.front(key).map_or(1.0, |s| s.own_level().0);
+            let volume = if own < 0.995 { own } else { k.more.max(own) };
+            k.also.push(Also { device: device.to_string(), volume, mute: false });
+            k.home = home;
+            self.faulty.remove(device);
+            self.keep(key, k);
+        } else if device != home {
+            k.also.retain(|a| a.device != device);
+            self.keep(key, k);
+        } else if let Some(at) = k.also.iter().position(|a| there(self, &a.device)) {
+            // Its own one: the next takes that place, as loud as it was.
+            let a = k.also.remove(at);
+            k.more = a.volume.max(1.0);
+            self.store(key, k);
+            self.go(key, &a.device, a.device != self.main[0], Some((a.volume.min(1.0), a.mute)));
+        }
+    }
+
     fn keep(&mut self, key: &str, k: Kept) {
-        let was = self.kept.get(key).copied();
+        if self.store(key, k) {
+            self.tend();
+        }
+    }
+
+    /// True: something of it is to be done, or was.
+    fn store(&mut self, key: &str, k: Kept) -> bool {
+        let was = self.kept.get(key).cloned();
         let k = Kept { more: if k.more < 1.005 { 1.0 } else { k.more }, ..k };
-        let new = (k.auto || k.more > 1.0).then_some(k);
+        let new = (k.auto || k.more > 1.0 || !k.also.is_empty()).then_some(k);
+        let any = new.is_some() || was.is_some();
         if was != new {
             match new {
                 Some(k) => self.kept.insert(key.to_string(), k),
@@ -1088,22 +1389,25 @@ impl Mixer {
             self.unsaved = Some(Instant::now());
             self.broken.clear();
         }
-        if new.is_some() || was.is_some() {
-            self.tend();
-        }
+        any
     }
 
     /// Sends an app to a device. `stay`: it's there from then on, whatever
     /// the default is; otherwise it follows the default.
-    fn go(&mut self, key: &str, to: &str, stay: bool) {
+    /// `level`: its volume there, if not the one it has.
+    fn go(&mut self, key: &str, to: &str, stay: bool, level: Option<(f32, bool)>) {
         if key == SYSTEM || !self.devs.iter().any(|d| d.id == to && !d.mic) {
             return;
         }
-        if let Some(level) = self.front(key).map(Ses::level) {
-            for (_, s) in self.sessions().filter(|(d, s)| s.key == key && d.id == to) {
-                s.set_level(level);
-            }
-            self.bring.insert(key.to_string(), Bring { to: to.to_string(), level, came: None });
+        if let Some(level) = level.or_else(|| self.front(key).map(Ses::own_level)) {
+            self.level_there(key, to, level);
+        }
+        // It may have been there already, as one of its other devices.
+        let mut k = self.kept(key);
+        if !k.also.is_empty() {
+            k.also.retain(|a| a.device != to);
+            k.home = to.to_string();
+            self.store(key, k);
         }
         let own = stay.then_some(to);
         if let Some(g) = &self.given {
@@ -1124,7 +1428,8 @@ impl Mixer {
         let mut out: Vec<Device> = Vec::new();
         let mut shown: Vec<(usize, App)> = Vec::new();
         let mut new: Vec<(String, (String, String))> = Vec::new();
-        let peaks: HashMap<u32, (f32, f32)> = self.boosts.iter().map(|(p, b)| (*p, (b.peak(), b.gain_db()))).collect();
+        let mut heard: Vec<(String, (f32, bool))> = Vec::new();
+        let peaks: HashMap<u32, (Vec<(String, f32)>, f32)> = self.boosts.iter().map(|(p, b)| (*p, (b.peaks(), b.gain_db()))).collect();
         for d in &self.devs {
             unsafe {
                 out.push(Device {
@@ -1151,13 +1456,14 @@ impl Mixer {
             let Some(at) = self.devs.iter().position(|d| d.id == home) else { continue };
             let mine: Vec<&Ses> = self.sessions().filter(|(_, s)| s.key == k).map(|(_, s)| s).collect();
             let Some(first) = self.front(&k) else { continue };
-            let own = unsafe { first.volume.GetMasterVolume().unwrap_or(1.0) };
-            let mute = unsafe { first.volume.GetMute().is_ok_and(|m| m.as_bool()) };
-            let kept = self.kept.get(&k).copied().unwrap_or(Kept { more: 1.0, auto: false });
-            let boosted = mine.iter().find_map(|s| peaks.get(&s.pid)).copied();
+            let (own, mute) = first.own_level();
+            let silent = first.level().1;
+            let kept = self.kept(&k);
+            let boosted = mine.iter().find_map(|s| peaks.get(&s.pid));
+            let loud = |device: &str| boosted.and_then(|b| b.0.iter().find(|p| p.0 == device)).map_or(0.0, |p| p.1);
             let peak = match boosted {
                 _ if !self.open => 0.0,
-                Some((p, _)) => p,
+                Some(_) => loud(&home),
                 None => mine.iter().map(|s| unsafe { s.meter.GetPeakValue().unwrap_or(0.0) }).fold(0.0, f32::max) * own,
             };
             let (name, path) = match self.names.get(&k) {
@@ -1169,26 +1475,58 @@ impl Mixer {
                     new.last().unwrap().1.clone()
                 }
             };
+            // Turned down from Windows' own mixer meanwhile: that counts.
+            let volume = if own < 0.995 { own } else { kept.more.max(own) };
+            let playing = mine.iter().any(|s| s.state == AudioSessionStateActive);
+            let blocked = self.blocked.contains(&k);
+            let broken = mine.iter().any(|s| self.broken.contains(&s.pid));
+            for a in kept.also.iter().filter(|a| a.device != home) {
+                let Some(at) = self.devs.iter().position(|d| d.id == a.device && !d.mic) else { continue };
+                let mute = a.mute || silent;
+                shown.push((
+                    at,
+                    App {
+                        key: k.clone(),
+                        name: name.clone(),
+                        path: path.clone(),
+                        volume: a.volume,
+                        mute,
+                        peak: if mute || !self.open { 0.0 } else { loud(&a.device) },
+                        auto: kept.auto,
+                        gain: boosted.map_or(0.0, |b| b.1),
+                        playing,
+                        blocked,
+                        copy: true,
+                        fault: !blocked && (broken || self.faulty.contains_key(&a.device)),
+                        ..Default::default()
+                    },
+                ));
+            }
+            if !kept.also.is_empty() {
+                heard.push((k.clone(), (volume, mute)));
+            }
             shown.push((
                 at,
                 App {
                     name,
                     path,
-                    // Turned down from Windows' own mixer meanwhile: that counts.
-                    volume: if own < 0.995 { own } else { kept.more.max(own) },
+                    volume,
                     mute,
                     peak: if mute { 0.0 } else { peak },
                     auto: kept.auto,
                     gain: boosted.map_or(0.0, |b| b.1),
                     pinned: self.pinned.get(&k).is_some_and(|p| p.is_some()),
                     away: home != self.main[0],
-                    playing: mine.iter().any(|s| s.state == AudioSessionStateActive),
-                    blocked: self.blocked.contains(&k),
+                    playing,
+                    blocked,
+                    copy: false,
+                    fault: false,
                     key: k,
                 },
             ));
         }
         self.names.extend(new);
+        self.heard = heard.into_iter().collect();
         // By name, the system's own sounds last.
         shown.sort_by_key(|(_, a)| (a.key == SYSTEM, a.name.to_lowercase()));
         for (at, a) in shown {
@@ -1250,5 +1588,39 @@ mod tests {
         assert_eq!(look("c", true), ("Desk".into(), own.clone(), true));
         assert_eq!(look("other", false), (own.clone(), own, false));
         NAMED.lock().unwrap().clear();
+    }
+
+    fn also(device: &str, volume: f32, mute: bool) -> Also {
+        Also { device: device.into(), volume, mute }
+    }
+
+    #[test]
+    fn devices_an_app_plays_on_are_kept() {
+        let k = Kept { more: 1.5, auto: true, also: vec![also("b", 0.25, false), also("c", 2.0, true)], home: "a".into() };
+        assert_eq!(Kept::read(&k.write()), k);
+        // As saved before there were several.
+        assert_eq!(Kept::read(&json!({ "more": 2.0, "auto": false })), Kept { more: 2.0, ..Kept::default() });
+        assert_eq!(Kept { more: 2.0, ..Kept::default() }.write(), json!({ "more": 2.0, "auto": false }));
+    }
+
+    #[test]
+    fn a_new_default_keeps_the_same_devices() {
+        let mut k = Kept { also: vec![also("b", 0.25, false), also("c", 1.0, true)], home: "a".into(), ..Kept::default() };
+        // To one of them: they trade places, each as loud as it was.
+        assert_eq!(k.settle("b", Some((0.75, false))), Some((0.25, false)));
+        assert_eq!(k.also, [also("a", 0.75, false), also("c", 1.0, true)]);
+        // To another one: that takes the place of its own.
+        assert_eq!(k.settle("d", Some((0.25, false))), None);
+        assert_eq!((k.also.len(), k.home.as_str()), (2, "d"));
+        // And back.
+        assert_eq!(k.settle("a", None), Some((0.75, false)));
+        assert_eq!(k.also, [also("d", 0.75, false), also("c", 1.0, true)]);
+    }
+
+    #[test]
+    fn muted_on_its_own_device_only() {
+        assert_eq!(Under { mute: true, low: None }.part(), 0.0);
+        assert_eq!(Under::default().part(), 1.0);
+        assert!((Under { mute: false, low: Some(0.02) }.part() * LOW - 0.02).abs() < 1e-6);
     }
 }

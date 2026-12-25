@@ -495,6 +495,9 @@ msgstr "‏التعرّف حسب"
 msgid "Device report · byte {}"
 msgstr "‏تقرير الجهاز · البايت {}"
 
+msgid "Devices {} plays on"
+msgstr "‏الأجهزة التي يعمل عليها {}"
+
 msgid "DEVICES"
 msgstr "‏الأجهزة"
 
@@ -777,6 +780,9 @@ msgstr "‏جارٍ التثبيت…"
 msgid "Installs in {}"
 msgstr "‏يُثبَّت في {}"
 
+msgid "It goes on playing on its other devices"
+msgstr "‏يستمر في العمل على أجهزته الأخرى"
+
 msgid "It keeps its own job, and your binding runs too"
 msgstr "‏يحتفظ بوظيفته الأصلية، ويعمل اختصارك أيضًا"
 
@@ -839,6 +845,9 @@ msgstr "‏المغادرة دون حفظ التغييرات؟"
 
 msgid "Left click"
 msgstr "‏نقرة يسرى"
+
+msgid "Let go to play it on {} as well"
+msgstr "‏أفلته ليعمل على {} أيضًا"
 
 msgid "Let go to play it on {}"
 msgstr "‏أفلته ليعمل على {}"
@@ -968,6 +977,9 @@ msgstr "‏تحريك الشارات بالماوس"
 
 msgid "Move down"
 msgstr "‏نقل لأسفل"
+
+msgid "Move it here"
+msgstr "‏انقله هنا"
 
 msgid "Move mouse"
 msgstr "‏تحريك الماوس"
@@ -1149,6 +1161,9 @@ msgstr "‏عند الإفلات"
 msgid "Once"
 msgstr "‏مرة واحدة"
 
+msgid "One app on several devices"
+msgstr "‏برنامج واحد على عدة أجهزة"
+
 msgid "One click on it saves the last minutes."
 msgstr "‏نقرة واحدة عليها تحفظ آخر الدقائق."
 
@@ -1329,6 +1344,12 @@ msgstr "‏مقفل على {}"
 msgid "Pictures a second"
 msgstr "‏اللقطات في الثانية"
 
+msgid "Play it here too"
+msgstr "‏شغّله هنا أيضًا"
+
+msgid "Play it on more than one device"
+msgstr "‏تشغيله على أكثر من جهاز"
+
 msgid "Play or pause"
 msgstr "‏تشغيل أو إيقاف مؤقت"
 
@@ -1337,6 +1358,9 @@ msgstr "‏أجهزة التشغيل"
 
 msgid "Plays on the default device from now on"
 msgstr "‏يعمل على الجهاز الافتراضي من الآن"
+
+msgid "Press the two speakers next to an app, or drag it onto a device and let go on “Play it here too”. It plays on all of them together, each with its own volume. Bluetooth headphones and TVs may still be a little late: they don't always tell Windows how much."
+msgstr "‏اضغط على السماعتين بجانب البرنامج، أو اسحبه إلى جهاز وأفلته على «شغّله هنا أيضًا». يعمل عليها كلها معًا، ولكل منها مستوى صوت خاص. قد تتأخر سماعات البلوتوث وشاشات التلفاز قليلًا، لأنها لا تخبر ويندوز دائمًا بمقدار تأخيرها."
 
 msgid "press"
 msgstr "‏نقرة"
@@ -1737,6 +1761,9 @@ msgstr "‏الخطوات (مكررة)"
 msgid "Stop and save"
 msgstr "‏إيقاف وحفظ"
 
+msgid "Stop here"
+msgstr "‏أوقفه هنا"
+
 msgid "Stop"
 msgstr "‏إيقاف"
 
@@ -1875,6 +1902,9 @@ msgstr "‏هذه المفاتيح مستخدمة بالفعل في ملف تع�
 msgid "These keys are already bound in {}."
 msgstr "‏هذه المفاتيح مستخدمة بالفعل في {}."
 
+msgid "They all play together, about 45 ms later. Each has its own volume."
+msgstr "‏تعمل كلها معًا، بعد نحو 45 مللي ثانية. ولكل منها مستوى صوت خاص."
+
 msgid "They go to the Recycle Bin, so you can still get them back."
 msgstr "‏تذهب إلى سلة المحذوفات، ويمكنك استعادتها منها."
 
@@ -1889,6 +1919,9 @@ msgstr "‏هذا الزر محفوظ بالفعل باسم \"{}\". استمع �
 
 msgid "This button's own job can't be changed."
 msgstr "‏لا يمكن تغيير الوظيفة الأصلية لهذا الزر."
+
+msgid "This device doesn't take its sound now. It's tried again every few seconds."
+msgstr "‏هذا الجهاز لا يستقبل صوته الآن. تُعاد المحاولة كل بضع ثوانٍ."
 
 msgid "This isn't an InputForge export."
 msgstr "‏هذا ليس ملف تصدير من InputForge."
