@@ -96,6 +96,7 @@ pub fn render(u: &mut Ui) {
     s.set_rec_quality(quality);
     s.set_rec_screen(c.screen);
     s.set_rec_keep_screen(c.keep_screen);
+    s.set_rec_keep_calm(c.calm);
     s.set_rec_vid_size(video.0);
     s.set_rec_vid_fps(video.1);
     s.set_rec_vid_quality(video.2);
@@ -130,6 +131,7 @@ pub fn set(u: &mut Ui, key: &str, v: i32) {
         "rec-keep" => ("RecKeep", json!(v != 0)),
         "rec-screen" => ("RecScreen", json!(v != 0)),
         "rec-keep-screen" => ("RecKeepScreen", json!(v != 0)),
+        "rec-keep-calm" => ("RecKeepCalm", json!(v != 0)),
         "rec-vid-size" => ("RecVidSize", json!(v.clamp(0, 2))),
         "rec-vid-fps" => ("RecVidFps", json!(v.clamp(0, 3))),
         "rec-vid-quality" => ("RecVidQuality", json!(v.clamp(0, 2))),

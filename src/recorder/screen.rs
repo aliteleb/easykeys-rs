@@ -8,7 +8,7 @@
 
 use super::capture::{Clock, RATE};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use windows::Foundation::TimeSpan;
@@ -99,6 +99,7 @@ pub struct Screen {
     pub monitor: isize,
     stop: Arc<AtomicBool>,
     key: Arc<AtomicBool>,
+    pace: Arc<AtomicU32>,
 }
 
 impl Drop for Screen {
@@ -133,15 +134,15 @@ pub fn size_of_screen(m: isize) -> (u32, u32) {
 
 impl Screen {
     pub fn start(quality: Quality, monitor: isize, clock: Clock, tx: Sender<Out>) -> Screen {
-        let s = Screen { quality, monitor, stop: Arc::new(AtomicBool::new(false)), key: Arc::new(AtomicBool::new(false)) };
-        let (stop, key) = (s.stop.clone(), s.key.clone());
+        let s = Screen { quality, monitor, stop: Arc::new(AtomicBool::new(false)), key: Arc::new(AtomicBool::new(false)), pace: Arc::new(AtomicU32::new(quality.fps)) };
+        let (stop, key, pace) = (s.stop.clone(), s.key.clone(), s.pace.clone());
         let _ = std::thread::Builder::new().name("screen recorder".into()).spawn(move || {
             super::files::start();
             let mut tries = 0;
             let mut any = false;
             while !stop.load(Relaxed) {
                 let began = Instant::now();
-                let Err(e) = capture(quality, HMONITOR(monitor as _), clock, &tx, &stop, &key, &mut any) else { return };
+                let Err(e) = capture(quality, HMONITOR(monitor as _), clock, &tx, &stop, &key, &pace, &mut any) else { return };
                 // The graphics driver started again, or a screen was unplugged:
                 // carry on, unless it never works.
                 tries = if began.elapsed() > Duration::from_secs(20) { 0 } else { tries + 1 };
@@ -158,6 +159,13 @@ impl Screen {
     /// The next picture is whole by itself, so a recording can start there.
     pub fn whole_picture(&self) {
         self.key.store(true, Relaxed);
+    }
+
+    /// Fewer pictures for a while, or as many as `quality` says: at once, in
+    /// the same video. Packing takes the same work for every picture, moving
+    /// much or little, so this is what the graphics card's work follows.
+    pub fn pace(&self, fps: u32) {
+        self.pace.store(fps.clamp(1, self.quality.fps), Relaxed);
     }
 }
 
@@ -566,8 +574,24 @@ impl Drop for Session {
     }
 }
 
+/// Pictures for the graphics card's encoder.
+fn pictures(g: &Gpu, k: &Kind) -> Res<IMFVideoSampleAllocatorEx> {
+    unsafe {
+        let mut p: Option<IMFVideoSampleAllocatorEx> = None;
+        MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut p as *mut _ as *mut _)?;
+        let p = p.unwrap();
+        p.SetDirectXManager(&g.manager)?;
+        let mut attrs = None;
+        MFCreateAttributes(&mut attrs, 1)?;
+        let attrs = attrs.unwrap();
+        attrs.SetUINT32(&MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET.0 as u32)?;
+        p.InitializeSampleAllocatorEx(4, 12, &attrs, &picture_type(&MFVideoFormat_NV12, k.w, k.h, k.fps)?)?;
+        Ok(p)
+    }
+}
+
 /// Captures until `stop`; `any` is set once a picture came out.
-fn capture(q: Quality, monitor: HMONITOR, clock: Clock, tx: &Sender<Out>, stop: &AtomicBool, key: &AtomicBool, any: &mut bool) -> Res<()> {
+fn capture(q: Quality, monitor: HMONITOR, clock: Clock, tx: &Sender<Out>, stop: &AtomicBool, key: &AtomicBool, pace: &AtomicU32, any: &mut bool) -> Res<()> {
     // The one asked for may be unplugged by now.
     let (monitor, item) = match item_for(monitor) {
         Ok(i) => (monitor, i),
@@ -593,22 +617,7 @@ fn capture(q: Quality, monitor: HMONITOR, clock: Clock, tx: &Sender<Out>, stop: 
     let mut said: Option<Arc<Kind>> = None;
 
     // Pictures for the encoder, used again and again.
-    let pool: Option<IMFVideoSampleAllocatorEx> = if hard {
-        unsafe {
-            let mut p: Option<IMFVideoSampleAllocatorEx> = None;
-            MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut p as *mut _ as *mut _)?;
-            let p = p.unwrap();
-            p.SetDirectXManager(&g.manager)?;
-            let mut attrs = None;
-            MFCreateAttributes(&mut attrs, 1)?;
-            let attrs = attrs.unwrap();
-            attrs.SetUINT32(&MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET.0 as u32)?;
-            p.InitializeSampleAllocatorEx(4, 12, &attrs, &picture_type(&MFVideoFormat_NV12, w, h, q.fps)?)?;
-            Some(p)
-        }
-    } else {
-        None
-    };
+    let pool = if hard { Some(pictures(&g, &kind)?) } else { None };
     // For the processor's encoder: a picture to draw on, and one it can read.
     let soft = if hard {
         None
@@ -628,9 +637,11 @@ fn capture(q: Quality, monitor: HMONITOR, clock: Clock, tx: &Sender<Out>, stop: 
         let _ = ask.join();
     }
     let _ = session.0.SetIsBorderRequired(false);
-    let step = Duration::from_secs(1) / q.fps;
+    let mut fps = pace.load(Relaxed);
+    let mut step = Duration::from_secs(1) / fps;
     // A fast screen isn't copied more often than it's used.
-    let _ = session.0.SetMinUpdateInterval(TimeSpan { Duration: (step.as_nanos() / 100) as i64 * 9 / 10 });
+    let no_faster = |step: Duration| session.0.SetMinUpdateInterval(TimeSpan { Duration: (step.as_nanos() / 100) as i64 * 9 / 10 });
+    let _ = no_faster(step);
     session.0.StartCapture()?;
 
     let screen_copy = |s: SizeInt32| g.texture(s.Width as u32, s.Height as u32, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_USAGE_DEFAULT, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32, 0);
@@ -641,6 +652,12 @@ fn capture(q: Quality, monitor: HMONITOR, clock: Clock, tx: &Sender<Out>, stop: 
     let mut whole_at: Option<Instant> = None;
     let mut next = Instant::now();
     while !stop.load(Relaxed) {
+        let want = pace.load(Relaxed);
+        if want != fps {
+            fps = want;
+            step = Duration::from_secs(1) / fps;
+            let _ = no_faster(step);
+        }
         // What's on the screen now.
         while let Ok(f) = frames.TryGetNextFrame() {
             let now = f.ContentSize()?;
@@ -774,5 +791,110 @@ mod tests {
         let d = [0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3, 0, 0, 1, 0x65, 9, 9];
         assert_eq!(header_in(&d), [0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3]);
         assert!(has(&d, 5) && !has(&d[..13], 5));
+    }
+
+    /// Private memory of this process, in MB.
+    fn taken() -> f64 {
+        crate::monitor::own_memory().0 as f64 / 1_048_576.0
+    }
+
+    /// The last minutes stop while nobody is at the PC and start again after:
+    /// many times a day, so nothing of it may stay in memory. (Uses the
+    /// graphics card; no screen is captured.)
+    #[test]
+    #[ignore]
+    fn the_encoder_leaves_nothing_behind() {
+        unsafe {
+            use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        }
+        let k = Kind { w: 1920, h: 1080, fps: 60, kbps: 3789, header: Vec::new() };
+        let mut seen = Vec::new();
+        for n in 0..16 {
+            {
+                let g = Gpu::new(HMONITOR(main_screen() as _)).unwrap();
+                let mut p = Packer::open(&g, &k, true).unwrap();
+                let _ = p.listen();
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            std::thread::sleep(Duration::from_millis(250));
+            seen.push(taken());
+            if n % 4 == 3 {
+                println!("{:2} times: {:.0} MB", n + 1, taken());
+            }
+        }
+        let each = (seen[15] - seen[5]) / 10.0;
+        println!("{each:.1} MB each time");
+        assert!(each < 1.0, "{each:.1} MB stay each time");
+    }
+
+    /// An hour of a game is 216,000 pictures. (Made-up pictures, packed as fast
+    /// as the graphics card can.)
+    #[test]
+    #[ignore]
+    fn packing_leaves_nothing_behind() {
+        unsafe {
+            use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        }
+        let k = Kind { w: 1920, h: 1080, fps: 60, kbps: 3789, header: Vec::new() };
+        let g = Gpu::new(HMONITOR(main_screen() as _)).unwrap();
+        let mut p = Packer::open(&g, &k, true).unwrap();
+        let pool = pictures(&g, &k).unwrap();
+        let from = g.texture(1920, 1080, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_USAGE_DEFAULT, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32, 0).unwrap();
+        let shrink = Shrink::new(&g, (1920, 1080), (1920, 1080), 60).unwrap();
+        let mut n = 0;
+        let mut one = || {
+            loop {
+                p.take().unwrap();
+                if p.free() && let Ok(s) = unsafe { pool.AllocateSample() } {
+                    let b: IMFDXGIBuffer = unsafe { s.GetBufferByIndex(0).unwrap().cast().unwrap() };
+                    let mut t: Option<ID3D11Texture2D> = None;
+                    unsafe { b.GetResource(&ID3D11Texture2D::IID, &mut t as *mut _ as *mut _).unwrap() };
+                    shrink.run(&g, &from, t.as_ref().unwrap(), unsafe { b.GetSubresourceIndex().unwrap() }).unwrap();
+                    unsafe {
+                        s.SetSampleTime(n as i64 * 166_667).unwrap();
+                        s.SetSampleDuration(166_667).unwrap();
+                    }
+                    p.put(&s, n % 240 == 0).unwrap();
+                    n += 1;
+                    return;
+                }
+                std::thread::sleep(Duration::from_micros(300));
+            }
+        };
+        let each = crate::ram::tests::stays("a picture of the video", 2400, &mut one);
+        assert!(each < 20.0, "{each} bytes");
+    }
+
+    /// The same with the screen captured (in memory only) for a moment.
+    #[test]
+    #[ignore]
+    fn the_capture_leaves_nothing_behind() {
+        let clock = Clock::new();
+        let q = Quality { lines: 1080, fps: 60, level: 1, pointer: true };
+        let mut seen = Vec::new();
+        for n in 0..16 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let s = Screen::start(q, main_screen(), clock, tx);
+            std::thread::sleep(Duration::from_millis(1400));
+            drop(s);
+            let (mut got, mut bytes) = (0, 0);
+            while let Ok(o) = rx.recv_timeout(Duration::from_millis(900)) {
+                match o {
+                    Out::Picture(p) => (got, bytes) = (got + 1, bytes + p.data.len()),
+                    Out::Failed(e) => panic!("{e}"),
+                }
+            }
+            seen.push(taken());
+            if n % 4 == 3 {
+                println!("{:2} times: {:.0} MB ({got} pictures, {} KB)", n + 1, taken(), bytes / 1024);
+            }
+        }
+        let each = (seen[15] - seen[5]) / 10.0;
+        println!("{each:.1} MB each time");
+        assert!(each < 1.0, "{each:.1} MB stay each time");
     }
 }

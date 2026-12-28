@@ -183,9 +183,23 @@ fn edge(m: &(u32, u32, Vec<u8>), r: i32) -> (u32, u32, Vec<u8>) {
 impl Words {
     /// Lays it out again, after any change.
     pub fn relay(&mut self, px: f32) {
+        self.lay_out(px, None);
+    }
+
+    /// The same lines, `f` times as big.
+    pub fn resize(&mut self, px: f32, f: f32) {
+        self.wrap = self.wrap.map(|w| w * f);
+        let lines = self.lay.lines.iter().map(|l| (l.from, l.to)).collect();
+        self.lay_out(px, Some(lines));
+    }
+
+    fn lay_out(&mut self, px: f32, lines: Option<Vec<(usize, usize)>>) {
         let (face, weight) = font(self);
         let p = Pencil::new(face, weight, px);
         let chars: Vec<char> = self.text.chars().collect();
+        if let Some(lines) = lines {
+            return self.set(&p, &chars, lines, px);
+        }
         let mut spans = Vec::new();
         let mut from = 0;
         loop {
@@ -199,8 +213,12 @@ impl Words {
             }
             from = to + 1;
         }
+        self.set(&p, &chars, spans, px);
+    }
+
+    fn set(&mut self, p: &Pencil, chars: &[char], spans: Vec<(usize, usize)>, px: f32) {
         let pad = (px * 0.3).ceil() as i32 + 2;
-        let lines: Vec<Line> = spans.into_iter().map(|(from, to)| line(&p, &chars[from..to], from, self.rtl, pad, px)).collect();
+        let lines: Vec<Line> = spans.into_iter().map(|(from, to)| line(p, &chars[from..to], from, self.rtl, pad, px)).collect();
         let w = self.wrap.unwrap_or_else(|| lines.iter().map(|l| l.w).fold(0.0, f32::max));
         // The font leaves more room between lines than a label needs.
         let high = (p.line_h / p.k) as f32;

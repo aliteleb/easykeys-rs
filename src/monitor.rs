@@ -240,6 +240,15 @@ pub struct Freed {
     pub programs: usize,
 }
 
+/// What this app takes itself: reserved for it alone, and in RAM now (bytes).
+pub fn own_memory() -> (usize, usize) {
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let mut m = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+    let _ = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut m, m.cb) };
+    (m.PagefileUsage, m.WorkingSetSize)
+}
+
 /// Asks programs to give back the memory they aren't using now (Windows keeps
 /// it as "standby", so they get it back quickly if they need it). Nothing is
 /// closed or lost. Left alone: the program in front (a game would stutter)
@@ -314,5 +323,16 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1000));
             println!("{:?}", c.read());
         }
+    }
+
+    /// Read every second, day and night.
+    #[test]
+    #[ignore]
+    fn reading_leaves_nothing_behind() {
+        let c = super::Counters::open().unwrap();
+        let each = crate::ram::tests::stays("system readings", 150, || {
+            c.read();
+        });
+        assert!(each < 200.0, "{each} bytes");
     }
 }

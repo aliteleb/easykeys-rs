@@ -28,28 +28,27 @@ export struct ClipRow {
     top: int,
 }
 
-/// A tab above the list: All, Pinned, or one of the groups.
+/// A line of the side list: All, Pinned, or one of the groups.
 export struct ClipTab {
     id: int,
     name: string,
     count: int,
 }
 
-component Chip inherits Rectangle {
+/// One line of the side list.
+component SideTab inherits Rectangle {
     in property <string> text;
     in property <string> icon;
     in property <int> count: -1;
     in property <bool> on;
     callback clicked;
     callback right-clicked(length, length);
-    height: 30px;
-    horizontal-stretch: 0;
-    border-radius: 15px;
-    background: root.on ? Theme.accent.with-alpha(0.18) : cta.has-hover ? Theme.panel3 : Theme.panel2;
-    border-width: 1px;
-    border-color: root.on ? Theme.accent.with-alpha(0.7) : Theme.line2;
-    animate background { duration: 120ms; }
-    cta := TouchArea {
+    height: 34px;
+    border-radius: 9px * Theme.round;
+    background: root.on ? Theme.accent.with-alpha(0.18) : sta.has-hover ? Theme.panel3 : transparent;
+    animate background { duration: 100ms; }
+    if root.on: Rectangle { x: 0px; y: 8px; width: 3px; height: parent.height - 16px; border-radius: 1.5px; background: Theme.accent; }
+    sta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         pointer-event(e) => {
@@ -59,17 +58,26 @@ component Chip inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 6px;
-        alignment: center;
-        if root.icon != "": Icon { d: root.icon; size: 14px; color: root.on ? Theme.accent : Theme.text2; }
-        Text { transform-scale-x: Theme.flip; text: root.text; color: root.on ? #ffffff : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        padding-left: 11px;
+        padding-right: 10px;
+        spacing: 9px;
+        Icon { d: root.icon; size: 15px; color: root.on ? Theme.accent : Theme.text2; }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.text;
+            color: root.on ? #ffffff : Theme.text2;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
         if root.count >= 0: Text { transform-scale-x: Theme.flip; text: root.count; color: root.on ? Theme.accent : Theme.muted; font-size: 11px; font-weight: 700; vertical-alignment: center; }
     }
 }
 
-component Hint inherits HorizontalLayout {
+export component Hint inherits HorizontalLayout {
     in property <string> key;
     in property <string> does;
     spacing: 5px;
@@ -189,7 +197,7 @@ export component ClipsWindow inherits Window {
     background: Theme.panel;
     default-font-family: Theme.font;
     default-font-size: 13px;
-    min-width: 460px;
+    min-width: 680px;
     min-height: 360px;
 
     in property <[ClipRow]> rows;
@@ -269,6 +277,19 @@ export component ClipsWindow inherits Window {
         search-box.grab();
     }
 
+    // The heading above the first group in the side list, and the picked
+    // line's place, which stays in view.
+    property <length> side-w: root.width >= 780px ? 176px : 150px;
+    property <length> side-h: 28px;
+    in property <int> tab-at;
+    changed tab-at => {
+        if (root.tab-at * 36px < -side.viewport-y) {
+            side.viewport-y = root.tab-at < 2 ? 0px : -root.tab-at * 36px;
+        } else if ((root.tab-at + 1) * 36px + root.side-h > -side.viewport-y + side.visible-height) {
+            side.viewport-y = min(0px, side.visible-height - (root.tab-at + 1) * 36px - root.side-h);
+        }
+    }
+
     property <length> row-h: 62px;
     // The day heading above the first clip of a day (src/ui/clips.rs: row_height).
     property <length> day-h: 30px;
@@ -306,6 +327,10 @@ export component ClipsWindow inherits Window {
         Rectangle {
             transform-scale-x: Theme.flip;
             VerticalLayout {
+                // Its size is the window's, not the other way round (what's
+                // in it follows the window's width).
+                x: 0px;
+                y: 0px;
                 // The bar: drag it to move the window.
                 Rectangle {
                     height: 50px;
@@ -340,273 +365,275 @@ export component ClipsWindow inherits Window {
                     }
                 }
                 Rectangle { height: 1px; background: Theme.line2; }
-                // Search and what kind.
-                HorizontalLayout {
-                    padding: 12px;
-                    padding-bottom: 8px;
-                    spacing: 10px;
-                    search-box := TextBox {
-                        horizontal-stretch: 1;
-                        icon: Icons.search; placeholder-text: @tr("Type to search, notes too");
-                        text <=> root.query;
-                        edited(t) => { root.search(t); }
-                    }
-                    Seg {
-                        items: [{ text: @tr("All"), icon: "" }, { text: "", icon: Icons.text-doc }, { text: "", icon: Icons.image }];
-                        current: root.kind;
-                        picked(i) => { root.set-kind(i); search-box.grab(); }
-                    }
-                    // Left out when the window is too narrow for it and the search.
-                    if root.width >= 620px: Seg {
-                        items: [{ text: @tr("Last used"), icon: "" }, { text: @tr("Date added"), icon: "" }];
-                        current: root.sort;
-                        picked(i) => { root.set-sort(i); search-box.grab(); }
-                    }
-                }
-                // All, pinned, and the groups: the wheel or the arrows scroll them.
-                tabs-box := Rectangle {
-                  height: 42px;
-                  property <length> room: max(0px, tabs-row.preferred-width - self.width);
-                  TouchArea {
-                    scroll-event(e) => {
-                        tabs-fl.viewport-x = max(-tabs-box.room, min(0px, tabs-fl.viewport-x + (abs(e.delta-y) > abs(e.delta-x) ? e.delta-y : e.delta-x)));
-                        accept
-                    }
-                  }
-                  tabs-fl := Flickable {
-                    interactive: false;
-                    viewport-width: tabs-row.preferred-width;
-                    animate viewport-x { duration: 160ms; easing: ease-out; }
-                    tabs-row := HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-bottom: 8px;
-                        spacing: 6px;
-                        alignment: start;
-                        for t in root.tabs: Chip {
-                            text: t.name;
-                            count: t.count;
-                            icon: t.id == -2 ? Icons.pin : t.id > 0 ? Icons.folder : Icons.history;
-                            on: root.tab == t.id;
-                            clicked => { root.set-tab(t.id); search-box.grab(); }
-                            right-clicked(x, y) => {
-                                if (t.id > 0) {
-                                    root.open-menu(2, t.id, x, y);
-                                }
-                            }
-                        }
-                        Chip { icon: Icons.folder-plus; text: @tr("New group"); clicked => { root.act("new-group"); } }
-                    }
-                  }
-                  // Arrows at the ends while there's more that way.
-                  if tabs-fl.viewport-x < 0px: Rectangle {
-                      x: 0px;
-                      width: 40px;
-                      height: 34px;
-                      y: 0px;
-                      background: @linear-gradient(90deg, Theme.panel 55%, Theme.panel.with-alpha(0));
-                      Icon { d: Theme.rtl ? Icons.chevron-right : Icons.chevron-left; size: 18px; color: la.has-hover ? Theme.text : Theme.muted; }
-                      la := TouchArea { clicked => { tabs-fl.viewport-x = min(0px, tabs-fl.viewport-x + tabs-box.width * 0.6); } }
-                  }
-                  if tabs-fl.viewport-x > -tabs-box.room + 1px: Rectangle {
-                      x: parent.width - 40px;
-                      width: 40px;
-                      height: 34px;
-                      y: 0px;
-                      background: @linear-gradient(90deg, Theme.panel.with-alpha(0), Theme.panel 45%);
-                      Icon { d: Theme.rtl ? Icons.chevron-left : Icons.chevron-right; size: 18px; color: ra.has-hover ? Theme.text : Theme.muted; }
-                      ra := TouchArea { clicked => { tabs-fl.viewport-x = max(-tabs-box.room, tabs-fl.viewport-x - tabs-box.width * 0.6); } }
-                  }
-                }
-                Rectangle { height: 1px; background: Theme.line; }
-                // The list, and the one picked on the side.
                 HorizontalLayout {
                     vertical-stretch: 1;
+                    // All, pinned, and the groups.
                     Rectangle {
-                        horizontal-stretch: 1;
-                        if root.rows.length == 0: VerticalLayout {
-                            alignment: center;
-                            spacing: 8px;
-                            Icon { d: Icons.clipboard; size: 34px; color: Theme.muted; }
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: center; text: root.query != "" ? @tr("Nothing matches your search.") : root.tab > 0 ? @tr("This group is empty. Right-click a clip to move it here.") : @tr("Nothing copied yet. Copy something and it shows here."); color: Theme.muted; wrap: word-wrap; }
-                        }
-                        list := ListView {
-                            changed viewport-y => {
-                                if (-self.viewport-y + self.visible-height > self.viewport-height - 6 * root.row-h) {
-                                    root.more();
-                                }
-                            }
-                            for r[i] in root.rows: Rectangle {
-                              height: root.row-h + (r.day != "" ? root.day-h : 0px);
-                              if r.day != "": HorizontalLayout {
-                                  y: 0px;
-                                  height: root.day-h;
-                                  padding-left: 16px;
-                                  padding-right: 16px;
-                                  padding-top: 10px;
-                                  spacing: 8px;
-                                  Text {
-                                      transform-scale-x: Theme.flip;
-                                      horizontal-stretch: 0;
-                                      text: r.day;
-                                      color: Theme.text2;
-                                      font-size: 11px;
-                                      font-weight: 700;
-                                      vertical-alignment: center;
-                                  }
-                                  VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.line; } }
-                              }
-                              Rectangle {
-                                y: r.day != "" ? root.day-h : 0px;
-                                height: root.row-h;
-                                Rectangle {
-                                    rta := TouchArea {
-                                        // Held with the left button, and not yet dragged out.
-                                        property <bool> left;
-                                        moved => {
-                                            if (self.left && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
-                                                self.left = false;
-                                                root.row-drag(i);
-                                            }
-                                        }
-                                        pointer-event(e) => {
-                                            if (e.kind != PointerEventKind.move) {
-                                                self.left = e.kind == PointerEventKind.down && e.button == PointerEventButton.left;
-                                            }
-                                            if (e.kind == PointerEventKind.down) {
-                                                root.row-press(i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
-                                                if (e.button == PointerEventButton.right) {
-                                                    root.open-menu(1, 0, Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
-                                                }
-                                            }
-                                        }
-                                        double-clicked => { root.row-double(i); }
+                        width: root.side-w;
+                        background: Theme.bg2;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+                            side := ListView {
+                                vertical-stretch: 1;
+                                for t[i] in root.tabs: Rectangle {
+                                    height: i == 2 ? 36px + root.side-h : 36px;
+                                    if i == 2: Text {
+                                        transform-scale-x: Theme.flip;
+                                        x: 11px;
+                                        y: 8px;
+                                        width: parent.width - 22px;
+                                        height: 18px;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        text: @tr("Groups");
+                                        color: Theme.muted;
+                                        font-size: 11px;
+                                        font-weight: 700;
                                     }
-                                    Rectangle {
-                                        x: 8px;
-                                        y: 3px;
-                                        width: parent.width - 16px;
-                                        height: parent.height - 6px;
-                                        border-radius: 10px * Theme.round;
-                                        background: r.selected ? Theme.accent.with-alpha(0.16) : rta.has-hover ? Theme.panel2 : transparent;
-                                        border-width: i == root.current ? 1px : 0px;
-                                        border-color: Theme.accent.with-alpha(0.75);
-                                        animate background { duration: 100ms; }
-                                        HorizontalLayout {
-                                            padding-left: 8px;
-                                            padding-right: 10px;
-                                            spacing: 10px;
-                                            // Its quick number.
-                                            Text {
-                                                transform-scale-x: Theme.flip;
-                                                width: 24px;
-                                                text: r.num;
-                                                color: i == root.current ? Theme.accent : Theme.muted;
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
+                                    SideTab {
+                                        y: parent.height - 35px;
+                                        text: t.name;
+                                        count: t.count;
+                                        icon: t.id == -2 ? Icons.pin : t.id > 0 ? Icons.folder : Icons.history;
+                                        on: root.tab == t.id;
+                                        clicked => { root.set-tab(t.id); search-box.grab(); }
+                                        right-clicked(x, y) => {
+                                            if (t.id > 0) {
+                                                root.open-menu(2, t.id, x, y);
                                             }
-                                            VerticalLayout {
-                                                alignment: center;
-                                                Rectangle {
-                                                    width: 42px;
-                                                    height: 42px;
-                                                    border-radius: 9px * Theme.round;
-                                                    background: Theme.panel3;
-                                                    clip: true;
-                                                    if r.has-thumb: Image { transform-scale-x: Theme.flip; source: r.thumb; width: parent.width; height: parent.height; image-fit: cover; }
-                                                    if !r.has-thumb: Icon {
-                                                        d: r.kind == 1 ? Icons.image : r.kind == 2 ? Icons.folder : Icons.text-doc;
-                                                        size: 20px;
-                                                        color: r.kind == 1 ? Theme.teal : r.kind == 2 ? #f2c14e : Theme.accent;
-                                                    }
-                                                }
-                                            }
-                                            VerticalLayout {
-                                                alignment: center;
-                                                horizontal-stretch: 1;
-                                                spacing: 3px;
-                                                Text {
-                                                    transform-scale-x: Theme.flip;
-                                                    text: r.title;
-                                                    color: Theme.text;
-                                                    font-size: 13px;
-                                                    font-weight: 600;
-                                                    overflow: elide;
-                                                    horizontal-alignment: r.rtl || Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                                                }
-                                                HorizontalLayout {
-                                                    spacing: 6px;
-                                                    if r.group != "": Rectangle {
-                                                        horizontal-stretch: 0;
-                                                        height: 17px;
-                                                        width: gt.preferred-width + 12px;
-                                                        border-radius: 8px;
-                                                        background: #f2c14e22;
-                                                        gt := Text { transform-scale-x: Theme.flip; text: r.group; color: #f2c14e; font-size: 10px; font-weight: 700; }
-                                                    }
-                                                    if r.note != "": Rectangle {
-                                                        horizontal-stretch: 0;
-                                                        height: 17px;
-                                                        width: min(nt.preferred-width + 12px, 180px);
-                                                        border-radius: 8px;
-                                                        background: Theme.violet.with-alpha(0.16);
-                                                        nt := Text { transform-scale-x: Theme.flip; width: parent.width - 12px; text: r.note; color: Theme.violet; font-size: 10px; font-weight: 700; overflow: elide; horizontal-alignment: center; }
-                                                    }
-                                                    Text {
-                                                        transform-scale-x: Theme.flip;
-                                                        horizontal-stretch: 1;
-                                                        text: r.detail;
-                                                        color: Theme.muted;
-                                                        font-size: 11px;
-                                                        overflow: elide;
-                                                        vertical-alignment: center;
-                                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                                                    }
-                                                }
-                                            }
-                                            if r.pinned: VerticalLayout { alignment: center; Icon { d: Icons.pin; size: 15px; color: Theme.accent; } }
                                         }
                                     }
                                 }
                             }
-                            }
+                            Rectangle { height: 1px; background: Theme.line2; }
+                            SideTab { icon: Icons.folder-plus; text: @tr("New group"); clicked => { root.act("new-group"); } }
                         }
                     }
-                    // The one picked, in full.
-                    if root.preview-on: Rectangle {
-                        width: min(parent.width * 44%, 420px);
-                        background: Theme.bg2;
-                        Rectangle { x: 0; width: 1px; background: Theme.line2; }
-                        if !root.pv-any: Text { transform-scale-x: Theme.flip; text: @tr("Pick a clip to see it in full."); color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
-                        if root.pv-any: VerticalLayout {
-                            padding: 14px;
+                    Rectangle { width: 1px; background: Theme.line2; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        // Search and what kind.
+                        HorizontalLayout {
+                            padding: 12px;
+                            padding-bottom: 8px;
                             spacing: 10px;
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-title; color: #ffffff; font-size: 13px; font-weight: 700; overflow: elide; }
-                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-info; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+                            search-box := TextBox {
+                                horizontal-stretch: 1;
+                                icon: Icons.search; placeholder-text: @tr("Type to search, notes too");
+                                text <=> root.query;
+                                edited(t) => { root.search(t); }
+                            }
+                            // Their names too where there's room.
+                            if root.width >= 900px: Seg {
+                                items: [{ text: @tr("All"), icon: "" }, { text: @tr("Text"), icon: Icons.text-doc }, { text: @tr("Pictures"), icon: Icons.image }];
+                                current: root.kind;
+                                picked(i) => { root.set-kind(i); search-box.grab(); }
+                            }
+                            if root.width < 900px: Seg {
+                                items: [{ text: @tr("All"), icon: "" }, { text: "", icon: Icons.text-doc }, { text: "", icon: Icons.image }];
+                                current: root.kind;
+                                picked(i) => { root.set-kind(i); search-box.grab(); }
+                            }
+                            // Left out when the window is too narrow for it and the search.
+                            if root.width >= 790px: Seg {
+                                items: [{ text: @tr("Last used"), icon: "" }, { text: @tr("Date added"), icon: "" }];
+                                current: root.sort;
+                                picked(i) => { root.set-sort(i); search-box.grab(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        // The list, and the one picked on the side.
+                        HorizontalLayout {
+                            vertical-stretch: 1;
                             Rectangle {
-                                vertical-stretch: 1;
-                                border-radius: 10px * Theme.round;
-                                background: Theme.panel;
-                                border-width: 1px;
-                                border-color: Theme.line;
-                                clip: true;
-                                if root.pv-is-image: Image {
-                                    transform-scale-x: Theme.flip;
-                                    x: 8px;
-                                    y: 8px;
-                                    width: parent.width - 16px;
-                                    height: parent.height - 16px;
-                                    source: root.pv-image;
-                                    image-fit: contain;
+                                horizontal-stretch: 1;
+                                if root.rows.length == 0: VerticalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    Icon { d: Icons.clipboard; size: 34px; color: Theme.muted; }
+                                    Text { transform-scale-x: Theme.flip; horizontal-alignment: center; text: root.query != "" ? @tr("Nothing matches your search.") : root.tab > 0 ? @tr("This group is empty. Right-click a clip to move it here.") : @tr("Nothing copied yet. Copy something and it shows here."); color: Theme.muted; wrap: word-wrap; }
                                 }
-                                if !root.pv-is-image: sv := ScrollView {
-                                    VerticalLayout {
-                                        width: sv.visible-width;
-                                        padding: 12px;
-                                        Text {
+                                list := ListView {
+                                    changed viewport-y => {
+                                        if (-self.viewport-y + self.visible-height > self.viewport-height - 6 * root.row-h) {
+                                            root.more();
+                                        }
+                                    }
+                                    for r[i] in root.rows: Rectangle {
+                                      height: root.row-h + (r.day != "" ? root.day-h : 0px);
+                                      if r.day != "": HorizontalLayout {
+                                          y: 0px;
+                                          height: root.day-h;
+                                          padding-left: 16px;
+                                          padding-right: 16px;
+                                          padding-top: 10px;
+                                          spacing: 8px;
+                                          Text {
+                                              transform-scale-x: Theme.flip;
+                                              horizontal-stretch: 0;
+                                              text: r.day;
+                                              color: Theme.text2;
+                                              font-size: 11px;
+                                              font-weight: 700;
+                                              vertical-alignment: center;
+                                          }
+                                          VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.line; } }
+                                      }
+                                      Rectangle {
+                                        y: r.day != "" ? root.day-h : 0px;
+                                        height: root.row-h;
+                                        Rectangle {
+                                            rta := TouchArea {
+                                                // Held with the left button, and not yet dragged out.
+                                                property <bool> left;
+                                                moved => {
+                                                    if (self.left && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
+                                                        self.left = false;
+                                                        root.row-drag(i);
+                                                    }
+                                                }
+                                                pointer-event(e) => {
+                                                    if (e.kind != PointerEventKind.move) {
+                                                        self.left = e.kind == PointerEventKind.down && e.button == PointerEventButton.left;
+                                                    }
+                                                    if (e.kind == PointerEventKind.down) {
+                                                        root.row-press(i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
+                                                        if (e.button == PointerEventButton.right) {
+                                                            root.open-menu(1, 0, Theme.window-x(self.absolute-position.x, self.mouse-x), self.absolute-position.y + self.mouse-y);
+                                                        }
+                                                    }
+                                                }
+                                                double-clicked => { root.row-double(i); }
+                                            }
+                                            Rectangle {
+                                                x: 8px;
+                                                y: 3px;
+                                                width: parent.width - 16px;
+                                                height: parent.height - 6px;
+                                                border-radius: 10px * Theme.round;
+                                                background: r.selected ? Theme.accent.with-alpha(0.16) : rta.has-hover ? Theme.panel2 : transparent;
+                                                border-width: i == root.current ? 1px : 0px;
+                                                border-color: Theme.accent.with-alpha(0.75);
+                                                animate background { duration: 100ms; }
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 10px;
+                                                    spacing: 10px;
+                                                    // Its quick number.
+                                                    Text {
+                                                        transform-scale-x: Theme.flip;
+                                                        width: 24px;
+                                                        text: r.num;
+                                                        color: i == root.current ? Theme.accent : Theme.muted;
+                                                        font-size: 11px;
+                                                        font-weight: 700;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        Rectangle {
+                                                            width: 42px;
+                                                            height: 42px;
+                                                            border-radius: 9px * Theme.round;
+                                                            background: Theme.panel3;
+                                                            clip: true;
+                                                            if r.has-thumb: Image { transform-scale-x: Theme.flip; source: r.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                                                            if !r.has-thumb: Icon {
+                                                                d: r.kind == 1 ? Icons.image : r.kind == 2 ? Icons.folder : Icons.text-doc;
+                                                                size: 20px;
+                                                                color: r.kind == 1 ? Theme.teal : r.kind == 2 ? #f2c14e : Theme.accent;
+                                                            }
+                                                        }
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        spacing: 3px;
+                                                        Text {
+                                                            transform-scale-x: Theme.flip;
+                                                            text: r.title;
+                                                            color: Theme.text;
+                                                            font-size: 13px;
+                                                            font-weight: 600;
+                                                            overflow: elide;
+                                                            horizontal-alignment: r.rtl || Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                                        }
+                                                        HorizontalLayout {
+                                                            spacing: 6px;
+                                                            if r.group != "": Rectangle {
+                                                                horizontal-stretch: 0;
+                                                                height: 17px;
+                                                                width: gt.preferred-width + 12px;
+                                                                border-radius: 8px;
+                                                                background: #f2c14e22;
+                                                                gt := Text { transform-scale-x: Theme.flip; text: r.group; color: #f2c14e; font-size: 10px; font-weight: 700; }
+                                                            }
+                                                            if r.note != "": Rectangle {
+                                                                horizontal-stretch: 0;
+                                                                height: 17px;
+                                                                width: min(nt.preferred-width + 12px, 180px);
+                                                                border-radius: 8px;
+                                                                background: Theme.violet.with-alpha(0.16);
+                                                                nt := Text { transform-scale-x: Theme.flip; width: parent.width - 12px; text: r.note; color: Theme.violet; font-size: 10px; font-weight: 700; overflow: elide; horizontal-alignment: center; }
+                                                            }
+                                                            Text {
+                                                                transform-scale-x: Theme.flip;
+                                                                horizontal-stretch: 1;
+                                                                text: r.detail;
+                                                                color: Theme.muted;
+                                                                font-size: 11px;
+                                                                overflow: elide;
+                                                                vertical-alignment: center;
+                                                                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                                            }
+                                                        }
+                                                    }
+                                                    if r.pinned: VerticalLayout { alignment: center; Icon { d: Icons.pin; size: 15px; color: Theme.accent; } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    }
+                                }
+                            }
+                            // The one picked, in full.
+                            if root.preview-on: Rectangle {
+                                width: max(250px, min((root.width - root.side-w) * 44%, 420px));
+                                background: Theme.bg2;
+                                Rectangle { x: 0; width: 1px; background: Theme.line2; }
+                                if !root.pv-any: Text { transform-scale-x: Theme.flip; text: @tr("Pick a clip to see it in full."); color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+                                if root.pv-any: VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+                                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-title; color: #ffffff; font-size: 13px; font-weight: 700; overflow: elide; }
+                                    Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-info; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+                                    Rectangle {
+                                        vertical-stretch: 1;
+                                        border-radius: 10px * Theme.round;
+                                        background: Theme.panel;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        clip: true;
+                                        if root.pv-is-image: Image {
                                             transform-scale-x: Theme.flip;
+                                            x: 8px;
+                                            y: 8px;
+                                            width: parent.width - 16px;
+                                            height: parent.height - 16px;
+                                            source: root.pv-image;
+                                            image-fit: contain;
+                                        }
+                                        if root.pv-is-image: TouchArea { double-clicked => { root.act("view"); } }
+                                    if !root.pv-is-image: sv := ScrollView {
+                                        viewport-width: self.visible-width;
+                                        viewport-height: max(self.visible-height, pt.preferred-height + 24px);
+                                        TouchArea { width: sv.viewport-width; height: sv.viewport-height; double-clicked => { root.act("view"); } }
+                                        pt := Text {
+                                            transform-scale-x: Theme.flip;
+                                            x: 12px;
+                                            y: 12px;
+                                            width: sv.viewport-width - 24px;
                                             text: root.pv-text;
                                             color: Theme.text;
                                             font-size: 12.5px;
@@ -615,24 +642,27 @@ export component ClipsWindow inherits Window {
                                         }
                                     }
                                 }
-                            }
-                            if root.pv-note != "": Rectangle {
-                                border-radius: 8px * Theme.round;
-                                background: Theme.violet.with-alpha(0.12);
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    spacing: 8px;
-                                    Icon { d: Icons.edit; size: 14px; color: Theme.violet; }
-                                    Text { transform-scale-x: Theme.flip; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-note; color: Theme.violet; font-size: 12px; wrap: word-wrap; }
+                                if root.pv-is-image: Btn { small: true; icon: Icons.pencil; text: @tr("Edit the picture"); clicked => { root.act("draw"); } }
+                                Btn { small: true; icon: Icons.expand; text: @tr("Open large"); clicked => { root.act("view"); } }
+                                if root.pv-note != "": Rectangle {
+                                        border-radius: 8px * Theme.round;
+                                        background: Theme.violet.with-alpha(0.12);
+                                        HorizontalLayout {
+                                            padding: 8px;
+                                            spacing: 8px;
+                                            Icon { d: Icons.edit; size: 14px; color: Theme.violet; }
+                                            Text { transform-scale-x: Theme.flip; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.pv-note; color: Theme.violet; font-size: 12px; wrap: word-wrap; }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Btn { kind: 1; small: true; icon: Icons.check; text: root.selected-count > 1 && root.width >= 820px ? @tr("Paste them together") : @tr("Paste"); clicked => { root.act("paste"); } }
+                                        Btn { small: true; icon: root.pv-is-image ? Icons.text-doc : Icons.edit; text: root.pv-is-image && root.width >= 820px ? @tr("Note") : ""; clicked => { root.act("edit"); } }
+                                        Btn { small: true; kind: root.pv-pinned ? 0 : 3; icon: Icons.pin; clicked => { root.act("pin"); } }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Btn { small: true; kind: 2; icon: Icons.trash; clicked => { root.act("delete"); } }
+                                    }
                                 }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Btn { kind: 1; small: true; icon: Icons.check; text: root.selected-count > 1 ? @tr("Paste them together") : @tr("Paste"); clicked => { root.act("paste"); } }
-                                Btn { small: true; icon: Icons.edit; clicked => { root.act("edit"); } }
-                                Btn { small: true; kind: root.pv-pinned ? 0 : 3; icon: Icons.pin; clicked => { root.act("pin"); } }
-                                Rectangle { horizontal-stretch: 1; }
-                                Btn { small: true; kind: 2; icon: Icons.trash; clicked => { root.act("delete"); } }
                             }
                         }
                     }
@@ -656,8 +686,8 @@ export component ClipsWindow inherits Window {
                     VerticalLayout { alignment: center; Hint { key: "Enter"; does: @tr("Paste"); } }
                     VerticalLayout { alignment: center; Hint { key: "Shift+Enter"; does: @tr("Plain text"); } }
                     VerticalLayout { alignment: center; Hint { key: "Ctrl+Click"; does: @tr("Pick more"); } }
-                    VerticalLayout { alignment: center; Hint { key: "F2"; does: @tr("Edit"); } }
-                    VerticalLayout { alignment: center; Hint { key: "F3"; does: @tr("Preview"); } }
+                    VerticalLayout { alignment: center; Hint { key: root.pv-is-image ? "Ctrl+E" : "F2"; does: @tr("Edit"); } }
+                    VerticalLayout { alignment: center; Hint { key: "F3"; does: @tr("Open large"); } }
                 }
             }
 
@@ -686,10 +716,12 @@ export component ClipsWindow inherits Window {
                         MenuRow { icon: Icons.check; text: root.selected-count > 1 ? @tr("Paste them together") : @tr("Paste"); hint: "Enter"; entered => { root.sub = 0; } clicked => { root.run("paste"); } }
                         MenuRow { icon: Icons.text-doc; text: @tr("Paste as plain text"); hint: "Shift+Enter"; entered => { root.sub = 0; } clicked => { root.run("plain"); } }
                         pc := MenuRow { icon: Icons.edit; text: @tr("Paste changed"); sub: true; on: root.sub == 1; entered => { root.sub = 1; root.sub-y = self.y; } clicked => { root.sub = 1; root.sub-y = self.y; } }
+                        MenuRow { icon: Icons.expand; text: @tr("Open large"); hint: "F3"; entered => { root.sub = 0; } clicked => { root.run("view"); } }
+                        if root.pv-is-image: MenuRow { icon: Icons.pencil; text: @tr("Edit the picture"); hint: "Ctrl+E"; entered => { root.sub = 0; } clicked => { root.run("draw"); } }
                         MenuRow { icon: Icons.copy; text: @tr("Copy"); entered => { root.sub = 0; } clicked => { root.run("copy"); } }
                         MenuLine { }
                         MenuRow { icon: Icons.pin; text: root.pv-pinned ? @tr("Unpin") : @tr("Pin to the top"); hint: "Ctrl+P"; entered => { root.sub = 0; } clicked => { root.run("pin"); } }
-                        MenuRow { icon: Icons.edit; text: @tr("Edit…"); hint: "F2"; entered => { root.sub = 0; } clicked => { root.run("edit"); } }
+                        MenuRow { icon: root.pv-is-image ? Icons.text-doc : Icons.edit; text: root.pv-is-image ? @tr("Note…") : @tr("Edit…"); hint: "F2"; entered => { root.sub = 0; } clicked => { root.run("edit"); } }
                         MenuRow { icon: Icons.folder; text: @tr("Move to group"); sub: true; on: root.sub == 2; entered => { root.sub = 2; root.sub-y = self.y; } clicked => { root.sub = 2; root.sub-y = self.y; } }
                         MenuLine { }
                         MenuRow { icon: Icons.trash; text: @tr("Delete"); hint: "Del"; danger: true; entered => { root.sub = 0; } clicked => { root.run("delete"); } }

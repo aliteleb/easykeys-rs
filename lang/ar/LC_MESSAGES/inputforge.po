@@ -33,6 +33,9 @@ msgstr "‏ملف لكل صوت"
 msgid "A key can't be bound to itself."
 msgstr "‏لا يمكن ربط مفتاح بنفسه."
 
+msgid "A key that stays down"
+msgstr "‏زر يبقى مضغوطًا"
+
 msgid "A macro named \"{}\" already exists."
 msgstr "‏يوجد ماكرو باسم \"{}\" بالفعل."
 
@@ -135,6 +138,9 @@ msgstr "‏يعمل على هذا الجهاز دائمًا. اضغط ليتبع
 msgid "Another program is using the clipboard. Try again."
 msgstr "‏برنامج آخر يستخدم الحافظة الآن. حاول مرة أخرى."
 
+msgid "Another program is using the clipboard."
+msgstr "‏برنامج آخر يستخدم الحافظة الآن."
+
 msgid "App profiles"
 msgstr "‏ملفات تعريف التطبيقات"
 
@@ -167,6 +173,9 @@ msgstr "‏المستوى التلقائي: يخفض الصوت العالي و�
 
 msgid "Back to default"
 msgstr "‏إرجاع للافتراضي"
+
+msgid "Back to the list"
+msgstr "‏العودة إلى القائمة"
 
 msgid "Back"
 msgstr "‏للخلف"
@@ -426,8 +435,14 @@ msgstr "‏تعذّر البحث عن تحديثات: {}"
 msgid "Couldn't copy InputForge into place: {}"
 msgstr "‏تعذّر نسخ InputForge إلى مكانه: {}"
 
+msgid "Couldn't copy the picture"
+msgstr "‏تعذّر نسخ الصورة"
+
 msgid "Couldn't delete it: {}"
 msgstr "‏تعذّر حذفه: {}"
+
+msgid "Couldn't open the picture"
+msgstr "‏تعذّر فتح الصورة"
 
 msgid "Couldn't reach GitHub: {}"
 msgstr "‏تعذّر الوصول إلى GitHub: {}"
@@ -440,6 +455,9 @@ msgstr "‏تعذّر تغيير اسمه: {}"
 
 msgid "Couldn't save the part: {}"
 msgstr "‏تعذّر حفظ الجزء: {}"
+
+msgid "Couldn't save the picture"
+msgstr "‏تعذّر حفظ الصورة"
 
 msgid "Couldn't save the recording"
 msgstr "‏تعذّر حفظ التسجيل"
@@ -552,6 +570,12 @@ msgstr "‏مثلًا: نسخ ولصق"
 msgid "Each app can have its own keys. The last matching profile wins."
 msgstr "‏لكل تطبيق مفاتيحه الخاصة. يُطبَّق آخر ملف تعريف مطابق."
 
+msgid "Edit the picture"
+msgstr "‏تعديل الصورة"
+
+msgid "Edited picture copied"
+msgstr "‏تم نسخ الصورة المعدّلة"
+
 msgid "Enough for lessons, meetings and work."
 msgstr "‏تكفي للدروس والاجتماعات والعمل."
 
@@ -567,6 +591,12 @@ msgstr "‏نوع الملف"
 msgid "Find mouse"
 msgstr "‏أين الماوس"
 
+msgid "FIRST PRESS"
+msgstr "‏الضغطة الأولى"
+
+msgid "Fit the screen"
+msgstr "‏ملء الشاشة"
+
 msgid "For speech to text"
 msgstr "‏للتفريغ النصي"
 
@@ -578,6 +608,9 @@ msgstr "‏للتفريغ النصي بأعلى دقة: نحو 115 ميجابا�
 
 msgid "Good"
 msgstr "‏جيدة"
+
+msgid "Groups"
+msgstr "‏المجموعات"
 
 msgid "Headphones"
 msgstr "‏سماعة رأس"
@@ -804,6 +837,9 @@ msgstr "‏وظيفته الأصلية متوقفة: ينفّذ فقط ما تر
 msgid "Its sound"
 msgstr "‏صوت الفيديو"
 
+msgid "Keep InputForge in RAM"
+msgstr "‏إبقاء InputForge في الذاكرة (RAM)"
+
 msgid "Keep InputForge"
 msgstr "‏الإبقاء على InputForge"
 
@@ -854,6 +890,9 @@ msgstr "‏أفلته ليعمل على {}"
 
 msgid "LETTERS"
 msgstr "‏الحروف"
+
+msgid "Lighter outside games"
+msgstr "‏أخفّ خارج الألعاب"
 
 msgid "Lighting"
 msgstr "‏الإضاءة"
@@ -1116,6 +1155,12 @@ msgstr "‏لا يوجد شيء من هذا النوع."
 msgid "Not possible now"
 msgstr "‏غير متاح الآن"
 
+msgid "Note"
+msgstr "‏ملاحظة"
+
+msgid "Note…"
+msgstr "‏ملاحظة…"
+
 msgid "Nothing lost, and the biggest: about 700 MB an hour."
 msgstr "‏دون أي فقد في الصوت، وهو الأكبر حجمًا: نحو 700 ميجابايت في الساعة."
 
@@ -1158,6 +1203,9 @@ msgstr "‏عند الضغط"
 msgid "ON RELEASE"
 msgstr "‏عند الإفلات"
 
+msgid "Once more closes it without what you drew"
+msgstr "‏مرة أخرى تغلقها دون حفظ ما رسمته"
+
 msgid "Once"
 msgstr "‏مرة واحدة"
 
@@ -1179,6 +1227,9 @@ msgstr "‏ملف MP4 واحد والصوت بداخله."
 msgid "One press starts repeating the steps, the next press stops them."
 msgstr "‏ضغطة تبدأ تكرار الخطوات، والضغطة التالية توقفها."
 
+msgid "One press turns it on and the next turns it off: a key stays down until then, or steps repeat."
+msgstr "‏ضغطة تشغّله والضغطة التالية توقفه: يبقى زر مضغوطًا حتى ذلك، أو تتكرر الخطوات."
+
 msgid "One wheel notch down"
 msgstr "‏درجة واحدة من العجلة لأسفل"
 
@@ -1199,6 +1250,9 @@ msgstr "‏يُسجَّل الصوت فقط."
 
 msgid "Only the “On press” steps are kept for this type."
 msgstr "‏مع هذا النوع تُحفظ خطوات «عند الضغط» فقط."
+
+msgid "Open large"
+msgstr "‏افتح بحجم كبير"
 
 msgid "Open the folder"
 msgstr "‏فتح المجلد"
@@ -1290,6 +1344,9 @@ msgstr "‏فتح {}"
 msgid "Opens everywhere. The usual choice."
 msgstr "‏يعمل في كل مكان. الاختيار المعتاد."
 
+msgid "Other clips"
+msgstr "‏التالي والسابق"
+
 msgid "Outlines the app in front when it has its own profile."
 msgstr "‏يحيط التطبيق الظاهر بإطار عندما يكون له ملف تعريف خاص."
 
@@ -1329,6 +1386,9 @@ msgstr "‏متوقف مؤقتًا — اضغط Insert للاستئناف"
 msgid "Pick a button to use while holding"
 msgstr "‏اختر زرًا لاستخدامه أثناء الضغط المستمر"
 
+msgid "Pick a key that stays down until the second press"
+msgstr "‏اختر زرًا يبقى مضغوطًا حتى الضغطة الثانية"
+
 msgid "Pick the program (.exe) this profile is for"
 msgstr "‏اختر البرنامج (.exe) الخاص بملف التعريف هذا"
 
@@ -1340,6 +1400,9 @@ msgstr "‏مقفل"
 
 msgid "Locked to {}"
 msgstr "‏مقفل على {}"
+
+msgid "Picture saved"
+msgstr "‏تم حفظ الصورة"
 
 msgid "Pictures a second"
 msgstr "‏اللقطات في الثانية"
@@ -1439,6 +1502,9 @@ msgstr "‏فشلت القراءة: {}"
 
 msgid "Ready-made shortcuts"
 msgstr "‏اختصارات جاهزة"
+
+msgid "Real size"
+msgstr "‏الحجم الحقيقي"
 
 msgid "Recommended"
 msgstr "‏موصى به"
@@ -1626,6 +1692,9 @@ msgstr "‏بحث في الماكرو"
 msgid "Search profiles"
 msgstr "‏البحث في ملفات التعريف"
 
+msgid "SECOND PRESS"
+msgstr "‏الضغطة الثانية"
+
 msgid "Select a delay first."
 msgstr "‏حدد تأخيرًا أولًا."
 
@@ -1661,6 +1730,9 @@ msgstr "‏اختصار"
 
 msgid "Shortcuts added. They work in every app."
 msgstr "‏أُضيف الاختصاران. يعملان في كل البرامج."
+
+msgid "Shortcuts open at once, even after hours in a game. When off, Windows may move it to the disk."
+msgstr "‏تُفتح الاختصارات فورًا حتى بعد ساعات من اللعب. عند الإيقاف قد ينقله Windows إلى القرص."
 
 msgid "Shortcuts"
 msgstr "‏الاختصارات"
@@ -1791,6 +1863,12 @@ msgstr "‏علِّم InputForge زرًا إضافيًا في الماوس"
 msgid "Test"
 msgstr "‏تجربة"
 
+msgid "Text size"
+msgstr "‏حجم الخط"
+
+msgid "Text"
+msgstr "‏النصوص"
+
 msgid "Thanks for using InputForge."
 msgstr "‏شكرًا لاستخدامك InputForge."
 
@@ -1802,6 +1880,9 @@ msgstr "‏يستمر الزر في أداء وظيفته الأصلية (رجو
 
 msgid "The button only does what you bind it to. Where nothing is bound, it works as before."
 msgstr "‏الزر ينفّذ فقط ما تربطه به. وحيث لا يوجد ربط، يعمل كما كان."
+
+msgid "The buttons pressed while holding aren't kept for this type."
+msgstr "‏الأزرار التي تُضغط أثناء الإمساك لا تُحفظ مع هذا النوع."
 
 msgid "The computer in one file and your microphone in another. When turned into text, you know who said what."
 msgstr "‏الكمبيوتر في ملف والميكروفون في ملف آخر. عند التفريغ النصي تعرف من قال ماذا."
@@ -2103,8 +2184,17 @@ msgstr "‏أثناء الضغط المستمر"
 msgid "WHILE HOLDING · {}"
 msgstr "‏أثناء الضغط المستمر · {}"
 
+msgid "While no game is running and nothing fills the screen, 15 pictures a second are kept, so the graphics card works far less. A recording you start yourself is always as smooth as you picked."
+msgstr "‏ما دامت لا توجد لعبة تعمل ولا شيء يملأ الشاشة، تُحفظ 15 لقطة في الثانية، فيقلّ عمل كارت الشاشة كثيرًا. أما التسجيل الذي تبدؤه بنفسك فيبقى دائمًا بالسلاسة التي اخترتها."
+
+msgid "WHILE ON (REPEATED)"
+msgstr "‏أثناء التشغيل (تتكرر)"
+
 msgid "Whoever watches sees where you point."
 msgstr "‏يرى المشاهد أين تشير."
+
+msgid "Whole picture  Ctrl+A"
+msgstr "‏الصورة كاملة  Ctrl+A"
 
 msgid "Whole recording"
 msgstr "‏التسجيل كاملًا"
@@ -2150,6 +2240,12 @@ msgstr "‏أنت على الإصدار {}. الإصدارات الجديدة ت
 
 msgid "Your recordings show here, to play, copy, cut and rename."
 msgstr "‏تظهر تسجيلاتك هنا لتشغيلها ونسخها وقصّها وتغيير أسمائها."
+
+msgid "Zoom in  Ctrl+Wheel"
+msgstr "‏تكبير العرض  Ctrl+العجلة"
+
+msgid "Zoom out  Ctrl+Wheel"
+msgstr "‏تصغير العرض  Ctrl+العجلة"
 
 msgid "Zoom the screen in"
 msgstr "‏تكبير الشاشة"

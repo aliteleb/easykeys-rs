@@ -452,24 +452,16 @@ unsafe fn bytes_of(fmt: u32) -> Option<Vec<u8>> {
     }
 }
 
-/// What is on the clipboard now, unless it's private or InputForge put it there.
-fn read() -> Option<Clip> {
+/// What is on the clipboard now, unless it's private or InputForge put it
+/// there. `Err`: another program still has it open.
+fn read() -> Result<Option<Clip>, ()> {
     unsafe {
-        // Another app may still have it open for a moment.
-        let mut open = false;
-        for _ in 0..10 {
-            if OpenClipboard(None).is_ok() {
-                open = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
-        }
-        if !open {
-            return None;
+        if !crate::snip::open_clipboard() {
+            return Err(());
         }
         let out = read_open();
         let _ = CloseClipboard();
-        out
+        Ok(out)
     }
 }
 
@@ -604,10 +596,20 @@ pub fn load_png(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     const WM_CLIPBOARDUPDATE: u32 = 0x031D;
-    if msg == WM_CLIPBOARDUPDATE {
-        if setting_bool("ClipOn", true)
-            && let Some(mut c) = read()
-        {
+    if msg == WM_CLIPBOARDUPDATE || msg == WM_TIMER {
+        if msg == WM_TIMER {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), wp.0);
+            }
+        }
+        let now = if setting_bool("ClipOn", true) { read() } else { Ok(None) };
+        // Kept open for long by another program: once more, a bit later.
+        if now.is_err() && msg == WM_CLIPBOARDUPDATE {
+            unsafe {
+                SetTimer(Some(hwnd), 1, 1000, None);
+            }
+        }
+        if let Ok(Some(mut c)) = now {
             // Pictures go to a file of their own (the PNG rode along in `html`).
             if c.kind == Kind::Image {
                 let png = c.html.take().unwrap_or_default();
@@ -656,7 +658,7 @@ pub fn put(c: &Clip, plain: bool) {
             if let Ok(bytes) = std::fs::read(image_path(c.id))
                 && let Some((w, h, rgba)) = load_png(&bytes)
             {
-                crate::snip::copy_image(w, h, &rgba);
+                let _ = crate::snip::copy_image(w, h, &rgba);
             }
         }
         Kind::Files if !plain => {

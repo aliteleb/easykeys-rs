@@ -47,6 +47,11 @@ pub fn main_hwnd() -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(MAIN_HWND.load(std::sync::atomic::Ordering::Relaxed) as _)
 }
 
+/// The main window is open.
+pub fn main_open() -> bool {
+    !main_hwnd().is_invalid()
+}
+
 thread_local! {
     static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
 }
@@ -263,6 +268,32 @@ fn take_shot() {
         traymenu::shot(out, arg == "mixer");
         return;
     }
+    // Started hidden, as with Windows: do the hooks see keys over its windows?
+    if page == "rawkeys" {
+        clips::open();
+        slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
+            let _ = std::fs::write(&out, format!("raw keyboard input: {}\n", if raw_keyboard() { "on" } else { "off" }));
+            crate::end();
+        });
+        return;
+    }
+    if page == "snipclips" {
+        clips::try_snip(out);
+        return;
+    }
+    if page == "memory" {
+        with(|u| {
+            u.win.window().set_size(slint::LogicalSize::new(1400.0, 860.0));
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        clips::try_memory(out);
+        return;
+    }
+    if page == "drawclips" {
+        clips::try_draw(out, arg);
+        return;
+    }
     if page == "trayclicks" {
         with(|u| {
             u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
@@ -297,7 +328,7 @@ fn take_shot() {
             u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
             let _ = u.win.show();
         });
-        clips::shot(out, arabic);
+        clips::shot(out, arabic, arg);
         return;
     }
     let wait = if page == "emulators" || page == "find" || page == "add-game" { 12000 } else if page == "game" { 6000 } else { 2500 };
@@ -457,6 +488,16 @@ fn clicks(start: u64, on: fn(&dyn Fn(&slint::Window))) -> u64 {
             at += 200;
             continue;
         }
+        // "double:100,150": a double-click.
+        if let Some(position) = item.strip_prefix("double:").and_then(point) {
+            let button = PointerEventButton::Left;
+            for e in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
+                at += 40;
+                later(at, vec![e]);
+            }
+            at += 200;
+            continue;
+        }
         // "hold:100,150>100,300": a drag that isn't let go.
         let (item, held) = item.strip_prefix("hold:").map_or((item, false), |i| (i, true));
         let (from, to) = item.split_once('>').unwrap_or((item, item));
@@ -520,6 +561,9 @@ pub fn run(start_hidden: bool) -> ! {
         }
     }
     let win = AppWindow::new().expect("window");
+    // Now, not when the main window first shows: started with Windows it may
+    // never show, and the clipboard history still opens.
+    stop_raw_keyboard();
     let lists = Lists {
         home_profiles: List::new(),
         profiles: List::new(),
@@ -764,6 +808,11 @@ impl Ui {
                 u.push_status();
             });
         }
+        if self.page == "game" {
+            // Its pictures went while the window was closed.
+            let id = self.arg.clone();
+            games::open_detail(self, &id);
+        }
         self.render();
     }
 
@@ -799,6 +848,13 @@ impl Ui {
             hardware::learn_stop(self);
         }
         self.close_modal();
+        // Up to 100 MB of backgrounds: not for a window nobody sees. (Not at
+        // once: opened again soon, it's as it was.)
+        slint::Timer::single_shot(std::time::Duration::from_secs(60), || {
+            if !main_open() {
+                with(games::put_away);
+            }
+        });
     }
 
     fn build_tray(&mut self) {
@@ -862,6 +918,7 @@ impl Ui {
         crate::hardware::shutdown();
         crate::gamepad::shutdown();
         crate::hardware::rgb::set_enabled(false);
+        crate::engine::macros::settle();
         let _ = slint::quit_event_loop();
     }
 
@@ -1346,14 +1403,24 @@ impl Ui {
 /// winit asks Windows for raw keyboard input. While a window of a process
 /// that does that is in front, Windows skips that process's own low-level
 /// keyboard hook, so InputForge couldn't block keys (Win+D minimized
-/// everything while recording a binding). Slint doesn't use raw keys, so
-/// they're turned off.
+/// everything while recording a binding), run shortcuts over its own windows
+/// (a screenshot of the clipboard history), or see Ctrl+` let go of after it
+/// opened that window. Slint doesn't use raw keys, so they're turned off.
 fn stop_raw_keyboard() {
     use windows::Win32::UI::Input::{RAWINPUTDEVICE, RIDEV_REMOVE, RegisterRawInputDevices};
     let dev = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_REMOVE, hwndTarget: Default::default() };
     if unsafe { RegisterRawInputDevices(&[dev], size_of::<RAWINPUTDEVICE>() as u32) }.is_err() {
         crate::log::warn("turning off raw keyboard input failed");
     }
+}
+
+/// Whether this process asks for raw keyboard input now.
+fn raw_keyboard() -> bool {
+    use windows::Win32::UI::Input::{GetRegisteredRawInputDevices, RAWINPUTDEVICE};
+    let mut n = 16u32;
+    let mut v = [RAWINPUTDEVICE::default(); 16];
+    let got = unsafe { GetRegisteredRawInputDevices(Some(v.as_mut_ptr()), &mut n, size_of::<RAWINPUTDEVICE>() as u32) };
+    got != u32::MAX && v[..(got as usize).min(16)].iter().any(|d| d.usUsagePage == 1 && d.usUsage == 6)
 }
 
 fn own_key(msg: *const windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
@@ -1379,7 +1446,7 @@ fn own_key(msg: *const windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
         return false;
     }
     // The hook sees every key first; if this one got past it, the hook is gone.
-    if down && !crate::engine::hook::saw(vk) {
+    if down && !crate::engine::hook::saw(m.time) {
         crate::engine::hook::missed(vk);
     }
     // Ctrl shortcuts on macro steps, by key code so any keyboard language works.

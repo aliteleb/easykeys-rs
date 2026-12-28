@@ -24,6 +24,7 @@ InputForge is a small, fast tray app written in Rust with a [Slint](https://slin
 - [Bindings](#bindings)
 - [Macros](#macros)
   - [Macro types](#macro-types)
+  - [A key that stays down until the next press](#a-key-that-stays-down-until-the-next-press)
   - [Advanced macros and buttons pressed while holding](#advanced-macros-and-buttons-pressed-while-holding)
   - [The step editor](#the-step-editor)
   - [Keyboard shortcuts in the editor](#keyboard-shortcuts-in-the-editor)
@@ -94,10 +95,14 @@ While a key is held it keeps the action it started with, even if the profile cha
 | **Once** | its steps once per press |
 | **Times** | its steps N times per press |
 | **Repeat** | its steps in a loop while the trigger is held |
-| **Toggle** | a press starts the loop, the next press stops it |
+| **Toggle** | a press turns it on, the next press turns it off: separate steps for the **first press** and the **second press**, and steps **repeated while on** |
 | **Advanced** | separate steps **on press**, **while holding** (looped), and **on release** |
 
 Steps can be: a key or mouse button (press, or down and up separately), a wheel notch, a mouse move (by an offset or to a screen point), a delay, opening an app or file (with arguments), and muting the microphone.
+
+### A key that stays down until the next press
+
+For push-to-talk, crouch or aim without keeping a finger on the button: make a **Toggle** macro, click **A key that stays down** in **FIRST PRESS** and pick the key. It goes down with the first press of the trigger and up with the second. It's also let go when you leave the app the profile is for, pause InputForge or close it.
 
 ### Advanced macros and buttons pressed while holding
 

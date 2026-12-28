@@ -1481,16 +1481,33 @@ mod loader {
 
 // ---------------------------------------------------------------- one game
 
-pub fn open_detail(u: &mut Ui, id: &str) {
-    if u.g.detail == id {
-        return;
-    }
-    u.g.detail = id.to_string();
+fn drop_pictures(u: &mut Ui) {
     u.g.hero = None;
     u.g.logo = None;
     u.g.slides.clear();
     u.g.mirrors.clear();
     u.g.cover_cut = None;
+}
+
+/// Lets go of the game page's pictures, also on the page itself (nobody sees
+/// it); `open_detail` reads them again.
+pub fn put_away(u: &mut Ui) {
+    u.g.detail.clear();
+    drop_pictures(u);
+    let s = u.st();
+    s.set_gd_slides(super::model(Vec::new()));
+    s.set_gd_mirrors(super::model(Vec::new()));
+    s.set_gd_hero(Image::default());
+    s.set_gd_logo(Image::default());
+    s.set_gd_cover_cut(Image::default());
+}
+
+pub fn open_detail(u: &mut Ui, id: &str) {
+    if u.g.detail == id {
+        return;
+    }
+    u.g.detail = id.to_string();
+    drop_pictures(u);
     u.g.error.clear();
     load_detail(id);
     if let Some(g) = library::get(id) {

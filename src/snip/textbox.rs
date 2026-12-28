@@ -36,6 +36,9 @@ impl Snip {
     pub(super) fn undo(&mut self) {
         if let Some(before) = self.undo.pop() {
             self.shapes = before;
+            // They're as they were, for the view of the picture then.
+            let view = self.view();
+            self.shapes.iter_mut().for_each(|s| s.see(view));
             self.shapes.retain(|s| s.tool != Tool::Text || !s.words.text.trim().is_empty());
         }
         (self.pick, self.typing, self.why) = (None, false, Why::One);
@@ -50,6 +53,12 @@ impl Snip {
         f(sh);
         sh.relay();
         self.annot_dirty = true;
+    }
+
+    /// The smallest and the biggest letters, in window pixels.
+    fn sizes(&self) -> (f32, f32) {
+        let s = self.s * self.closer();
+        (SIZES.0 * s, SIZES.1 * s)
     }
 
     /// Ends writing; an empty text goes.
@@ -82,7 +91,7 @@ impl Snip {
         // Its first letters belong to it, for undoing.
         self.why = Why::Type;
         let words = text::Words { rtl: text::keyboard_rtl(), bold: self.text_bold, back: self.text_back, ..Default::default() };
-        let mut sh = Shape { tool: Tool::Text, color: COLORS[self.color], size: self.text_size, pts: vec![(x, y)], words };
+        let mut sh = Shape { tool: Tool::Text, color: COLORS[self.color], size: self.text_size, pts: vec![(x, y)], words, view: self.view() };
         sh.relay();
         sh.pts[0].1 -= sh.words.lay.line_h / 2.0;
         self.shapes.push(sh);
@@ -328,7 +337,7 @@ impl Snip {
 
     pub(super) fn text_moved(&mut self, x: i32, y: i32) {
         let sel = self.sel.unwrap_or_default();
-        let sizes = (SIZES.0 * self.s, SIZES.1 * self.s);
+        let sizes = self.sizes();
         let (fx, fy) = (x as f32, y as f32);
         match self.drag {
             Drag::TextMove(grab, at, _) => {
@@ -404,7 +413,7 @@ impl Snip {
     }
 
     pub(super) fn text_wheel(&mut self, up: bool) {
-        let sizes = (SIZES.0 * self.s, SIZES.1 * self.s);
+        let sizes = self.sizes();
         self.change(Why::Size, |sh| {
             let by = (sh.size * 0.08).max(1.0).round();
             let to = (sh.size + if up { by } else { -by }).clamp(sizes.0, sizes.1);

@@ -1,0 +1,275 @@
+// One clip of the clipboard history, as large as the screen allows: a picture
+// to zoom into, or a text to read. Opened from its preview (src/ui/clips.rs).
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Btn, Icon } from "widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Hint } from "clips.slint";
+
+/// The arrow at either side: the clip before, or after.
+component SideArrow inherits Rectangle {
+    in property <string> icon;
+    callback clicked;
+    width: 46px;
+    height: 72px;
+    border-radius: 14px * Theme.round;
+    background: ata.has-hover ? Theme.panel3 : Theme.panel2.with-alpha(0.72);
+    border-width: 1px;
+    border-color: Theme.line2;
+    animate background { duration: 120ms; }
+    Icon { d: root.icon; size: 26px; color: ata.has-hover ? #ffffff : Theme.text2; }
+    ata := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component ClipView inherits Window {
+    title: @tr("Clipboard history");
+    no-frame: true;
+    always-on-top: true;
+    background: #08090b;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    in property <string> name;
+    in property <string> info;
+    in property <string> text;
+    in property <bool> text-rtl;
+    in property <image> picture;
+    in property <bool> is-image;
+    // Its place in the list, from 1, and how many there are.
+    in property <int> at;
+    in property <int> count;
+    // Counts up with every other clip shown.
+    in property <int> tick;
+
+    callback key(string, bool, bool) -> bool;
+    /// "close", "paste", "copy", "draw", "prev", "next".
+    callback act(string);
+
+    public function take-focus() {
+        fs.focus();
+    }
+
+    // A picture's own size: one of its pixels on one of the screen's.
+    property <length> pw: root.picture.width * 1phx;
+    property <length> ph: root.picture.height * 1phx;
+    // All of it on the screen; a small one at twice its size at most.
+    property <float> fit: root.pw > 0 && root.ph > 0 ? min(2, min((stage.width - 32px) / root.pw, (stage.height - 32px) / root.ph)) : 1;
+    // Zoomed by hand; 0: fitted.
+    property <float> own;
+    property <float> scale: root.own > 0 ? root.own : root.fit;
+    // How far it's moved from the middle.
+    property <length> ox;
+    property <length> oy;
+    property <length> text-size: 17px;
+
+    // Zooms, keeping what's at (mx, my) from the middle where it is.
+    function zoom(to: float, mx: length, my: length) {
+        root.zoom-by(max(min(0.1, root.fit), min(16, to)), root.scale, mx, my);
+    }
+    function zoom-by(to: float, from: float, mx: length, my: length) {
+        root.own = to;
+        root.move-to(mx - (mx - root.ox) * (to / from), my - (my - root.oy) * (to / from));
+    }
+    // Never further than its own edges.
+    function move-to(x: length, y: length) {
+        root.ox = max(-max(0px, (root.pw * root.scale - stage.width) / 2), min(max(0px, (root.pw * root.scale - stage.width) / 2), x));
+        root.oy = max(-max(0px, (root.ph * root.scale - stage.height) / 2), min(max(0px, (root.ph * root.scale - stage.height) / 2), y));
+    }
+    function fitted() {
+        root.own = 0;
+        root.ox = 0px;
+        root.oy = 0px;
+    }
+    function bigger(by: float) {
+        if (root.is-image) {
+            root.zoom(root.scale * by, 0px, 0px);
+        } else {
+            root.text-size = max(11px, min(48px, root.text-size * by));
+        }
+    }
+    changed tick => {
+        root.fitted();
+        tv.content-y = 0px;
+    }
+
+    fs := FocusScope {
+        capture-key-pressed(e) => {
+            if (e.text == "+" || e.text == "=") {
+                root.bigger(1.2);
+                return accept;
+            }
+            if (e.text == "-") {
+                root.bigger(1 / 1.2);
+                return accept;
+            }
+            if (e.text == "0") {
+                root.fitted();
+                root.text-size = 17px;
+                return accept;
+            }
+            if (!root.is-image && e.text == Key.PageDown) {
+                tv.content-y = max(tv.visible-height - tv.content-height, tv.content-y - tv.visible-height * 0.85);
+                return accept;
+            }
+            if (!root.is-image && e.text == Key.PageUp) {
+                tv.content-y = min(0px, tv.content-y + tv.visible-height * 0.85);
+                return accept;
+            }
+            // A part of the text that's marked: only that is copied.
+            if (!root.is-image && e.modifiers.control && e.text == "c" && tx.anchor-position-byte-offset != tx.cursor-position-byte-offset) {
+                tx.copy();
+                return accept;
+            }
+            return root.key(e.text, e.modifiers.control, e.modifiers.shift) ? accept : reject;
+        }
+
+        // The clip itself (not mirrored in Arabic: it's what it is).
+        stage := Rectangle {
+            x: 0px;
+            y: 54px;
+            width: root.width;
+            height: root.height - 54px - 36px;
+            clip: true;
+            pic := TouchArea {
+                visible: root.is-image;
+                property <length> from-x;
+                property <length> from-y;
+                property <bool> can-move: root.pw * root.scale > stage.width || root.ph * root.scale > stage.height;
+                mouse-cursor: self.can-move ? (self.pressed ? grabbing : grab) : default;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) {
+                        self.from-x = root.ox;
+                        self.from-y = root.oy;
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.move-to(self.from-x + self.mouse-x - self.pressed-x, self.from-y + self.mouse-y - self.pressed-y);
+                    }
+                }
+                scroll-event(e) => {
+                    if (e.delta-y != 0) {
+                        root.zoom(root.scale * (e.delta-y > 0 ? 1.2 : 1 / 1.2), self.mouse-x - self.width / 2, self.mouse-y - self.height / 2);
+                    }
+                    accept
+                }
+                double-clicked => { root.act("close"); }
+                Image {
+                    source: root.picture;
+                    width: root.pw * root.scale;
+                    height: root.ph * root.scale;
+                    x: (parent.width - self.width) / 2 + root.ox;
+                    y: (parent.height - self.height) / 2 + root.oy;
+                    image-fit: fill;
+                    // Up close its pixels are what one looks for.
+                    image-rendering: root.scale > 4 ? pixelated : smooth;
+                }
+            }
+            tv := ScrollView {
+                visible: !root.is-image;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, tx.preferred-height + 72px);
+                TouchArea {
+                    width: tv.content-width;
+                    height: tv.content-height;
+                    double-clicked => { root.act("close"); }
+                    scroll-event(e) => {
+                        if (e.modifiers.control && e.delta-y != 0) {
+                            root.bigger(e.delta-y > 0 ? 1.1 : 1 / 1.1);
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                tx := TextInput {
+                    x: (tv.content-width - self.width) / 2;
+                    y: 36px;
+                    width: min(1040px, tv.content-width - 160px);
+                    height: self.preferred-height;
+                    read-only: true;
+                    single-line: false;
+                    wrap: word-wrap;
+                    text: root.is-image ? "" : root.text;
+                    color: Theme.text;
+                    selection-background-color: Theme.accent.with-alpha(0.45);
+                    selection-foreground-color: #ffffff;
+                    font-size: root.text-size;
+                    horizontal-alignment: root.text-rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                }
+            }
+        }
+
+        // Around it, in the app's look.
+        Rectangle {
+            transform-scale-x: Theme.flip;
+            if root.at > 1: SideArrow {
+                x: 14px;
+                y: (parent.height - self.height) / 2;
+                icon: Icons.chevron-left;
+                clicked => { root.act("prev"); }
+            }
+            if root.at < root.count: SideArrow {
+                x: parent.width - self.width - 14px;
+                y: (parent.height - self.height) / 2;
+                icon: Icons.chevron-right;
+                clicked => { root.act("next"); }
+            }
+            Rectangle {
+                y: 0px;
+                height: 54px;
+                background: Theme.panel3;
+                TouchArea { }
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Icon { d: root.is-image ? Icons.image : Icons.text-doc; size: 19px; color: root.is-image ? Theme.teal : Theme.accent; }
+                    Text { transform-scale-x: Theme.flip; horizontal-stretch: 0; text: root.name; color: #ffffff; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                    Text { transform-scale-x: Theme.flip; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: root.info; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                    if root.is-image: VerticalLayout {
+                        alignment: center;
+                        Btn {
+                            small: true;
+                            icon: Icons.search;
+                            text: root.own > 0 ? @tr("Fit the screen") : @tr("Real size");
+                            clicked => {
+                                if (root.own > 0) {
+                                    root.fitted();
+                                } else {
+                                    root.zoom(1, 0px, 0px);
+                                }
+                                fs.focus();
+                            }
+                        }
+                    }
+                    if root.is-image: VerticalLayout { alignment: center; Btn { small: true; icon: Icons.pencil; text: @tr("Edit the picture"); clicked => { root.act("draw"); } } }
+                    VerticalLayout { alignment: center; Btn { small: true; icon: Icons.copy; text: @tr("Copy"); clicked => { root.act("copy"); } } }
+                    VerticalLayout { alignment: center; Btn { small: true; kind: 1; icon: Icons.check; text: @tr("Paste"); clicked => { root.act("paste"); } } }
+                    VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.close; text: @tr("Close"); clicked => { root.act("close"); } } }
+                }
+            }
+            Rectangle {
+                y: parent.height - self.height;
+                height: 36px;
+                background: Theme.panel;
+                TouchArea { }
+                Rectangle { y: 0px; height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 14px;
+                    Text { transform-scale-x: Theme.flip; text: root.at + " / " + root.count; color: Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { transform-scale-x: Theme.flip; visible: root.is-image; text: round(root.scale * 100) + "%"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Hint { key: "← →"; does: @tr("Other clips"); } }
+                    if root.is-image: VerticalLayout { alignment: center; Hint { key: "Wheel"; does: @tr("Zoom"); } }
+                    if root.is-image: VerticalLayout { alignment: center; Hint { key: "Ctrl+E"; does: @tr("Edit"); } }
+                    if !root.is-image: VerticalLayout { alignment: center; Hint { key: "Ctrl+Wheel"; does: @tr("Text size"); } }
+                    VerticalLayout { alignment: center; Hint { key: "Enter"; does: @tr("Paste"); } }
+                    VerticalLayout { alignment: center; Hint { key: "Esc"; does: @tr("Back to the list"); } }
+                }
+            }
+        }
+    }
+}

@@ -400,10 +400,17 @@ component Options inherits VerticalLayout {
                 }
             }
             Option {
-                last: true;
+                last: !State.rec-keep-screen || State.rec-vid-fps < 2;
                 title: @tr("The screen too");
                 desc: @tr("The last minutes of the main screen are kept with the sound. The graphics card packs them, with little work for the processor.");
                 Toggle { on: State.rec-keep-screen; toggled(v) => { Api.pk-set("rec-keep-screen", v ? 1 : 0); } }
+            }
+            // (15 pictures a second or fewer are few already.)
+            if State.rec-keep-screen && State.rec-vid-fps >= 2: Option {
+                last: true;
+                title: @tr("Lighter outside games");
+                desc: @tr("While no game is running and nothing fills the screen, 15 pictures a second are kept, so the graphics card works far less. A recording you start yourself is always as smooth as you picked.");
+                Toggle { on: State.rec-keep-calm; toggled(v) => { Api.pk-set("rec-keep-calm", v ? 1 : 0); } }
             }
         }
     }

@@ -499,7 +499,7 @@ fn text(d: &IMMDevice, key: &PROPERTYKEY) -> String {
 impl Dev {
     fn open(d: &IMMDevice, mic: bool, tx: &Sender<Msg>) -> Result<Dev> {
         unsafe {
-            let id = d.GetId()?.to_string().unwrap_or_default();
+            let id = crate::ram::take_text(d.GetId()?);
             let volume: IAudioEndpointVolume = d.Activate(CLSCTX_ALL, None)?;
             let on_volume: IAudioEndpointVolumeCallback = DeviceVolume(tx.clone()).into();
             volume.RegisterControlChangeNotify(&on_volume)?;
@@ -529,7 +529,7 @@ impl Dev {
             let Ok(all) = m.GetSessionEnumerator() else { return };
             for i in 0..all.GetCount().unwrap_or(0) {
                 let Ok(control) = all.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-                let id = control.GetSessionInstanceIdentifier().ok().and_then(|p| p.to_string().ok()).unwrap_or_default();
+                let id = control.GetSessionInstanceIdentifier().map(|p| crate::ram::take_text(p)).unwrap_or_default();
                 let state = control.GetState().unwrap_or(AudioSessionStateExpired);
                 if state == AudioSessionStateExpired || self.sessions.iter().any(|s| s.id == id) {
                     continue;
@@ -934,7 +934,7 @@ impl Mixer {
                 let Ok(list) = self.all.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE) else { continue };
                 for i in 0..list.GetCount().unwrap_or(0) {
                     let Ok(d) = list.Item(i) else { continue };
-                    let id = d.GetId().ok().and_then(|p| p.to_string().ok()).unwrap_or_default();
+                    let id = d.GetId().map(|p| crate::ram::take_text(p)).unwrap_or_default();
                     if let Some(at) = old.iter().position(|x| x.id == id) {
                         self.devs.push(old.swap_remove(at));
                     } else if let Ok(d) = Dev::open(&d, mic, &self.tx) {
@@ -968,7 +968,7 @@ impl Mixer {
 
     fn look(&mut self) {
         for (i, flow) in [eRender, eCapture].into_iter().enumerate() {
-            self.main[i] = unsafe { self.all.GetDefaultAudioEndpoint(flow, eMultimedia).and_then(|d| d.GetId()).ok().and_then(|p| p.to_string().ok()).unwrap_or_default() };
+            self.main[i] = unsafe { self.all.GetDefaultAudioEndpoint(flow, eMultimedia).and_then(|d| d.GetId()).map(|p| crate::ram::take_text(p)).unwrap_or_default() };
         }
         let before: HashSet<String> = self.sessions().map(|(_, s)| s.id.clone()).collect();
         let tx = self.tx.clone();
@@ -1622,5 +1622,36 @@ mod tests {
         assert_eq!(Under { mute: true, low: None }.part(), 0.0);
         assert_eq!(Under::default().part(), 1.0);
         assert!((Under { mute: false, low: Some(0.02) }.part() * LOW - 0.02).abs() < 1e-6);
+    }
+
+    /// Every app's sounds are looked at again all the time while one of them
+    /// is played by us. (Only looks: no volume is touched.)
+    #[test]
+    fn looking_leaves_nothing_behind() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let Ok(all) = (unsafe { CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) }) else { return };
+        let given = policy::AppDevices::new();
+        let mut n = 0;
+        let each = crate::ram::tests::stays("the apps' sounds", 100, || unsafe {
+            n = 0;
+            let Ok(list) = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else { return };
+            for i in 0..list.GetCount().unwrap_or(0) {
+                let Ok(d) = list.Item(i) else { continue };
+                let _ = d.GetId().map(|p| crate::ram::take_text(p));
+                let Ok(m) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+                let Ok(all) = m.GetSessionEnumerator() else { continue };
+                for i in 0..all.GetCount().unwrap_or(0) {
+                    let Ok(c) = all.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
+                    n += 1;
+                    let _ = c.GetSessionInstanceIdentifier().map(|p| crate::ram::take_text(p));
+                    let _ = c.GetState();
+                    let pid = c.GetProcessId().unwrap_or(0);
+                    let _ = (host(pid), given.as_ref().and_then(|g| g.get(pid, eRender)));
+                }
+            }
+        });
+        assert!(each < 100.0, "{each} bytes stay for {n} sounds");
     }
 }

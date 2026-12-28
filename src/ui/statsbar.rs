@@ -12,8 +12,8 @@ use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, SetForegroundWindow};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
 /// The readings, in the order they show (ids saved in "MonItems").
 pub const IDS: [&str; 7] = ["cpu", "ram", "gpu", "down", "up", "disk", "battery"];
@@ -304,7 +304,7 @@ fn update() {
     }
     let bar: Vec<monbar::Reading> = c.items.iter().filter_map(|id| item(id, &hist, 0.0, 0.0)).map(|i| reading(&i)).collect();
     let panel_open = with_sb(|s| s.panel_open).unwrap_or(false);
-    let full = c.hide_full && full_screen_in_front();
+    let full = c.hide_full && crate::sysinfo::full_screen().is_some();
     with_sb(|s| s.covered = full);
     if panel_open {
         // The panel is Slint: it waits while the main window moves.
@@ -410,30 +410,6 @@ pub(super) fn decorate(win: &slint::Window, focusable: bool) {
         let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
         let edge: u32 = if focusable { (look.line.2 as u32 + 0x18) << 16 | (look.line.1 as u32 + 0x18) << 8 | (look.line.0 as u32 + 0x18) } else { 0xFFFF_FFFE };
         let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &edge as *const _ as _, 4);
-    }
-}
-
-/// A game or video filling the screen it's on (not the desktop).
-fn full_screen_in_front() -> bool {
-    unsafe {
-        let fg = GetForegroundWindow();
-        if fg.is_invalid() {
-            return false;
-        }
-        let mut class = [0u16; 64];
-        let n = windows::Win32::UI::WindowsAndMessaging::GetClassNameW(fg, &mut class) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
-        if ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str()) {
-            return false;
-        }
-        let mut r = RECT::default();
-        if GetWindowRect(fg, &mut r).is_err() {
-            return false;
-        }
-        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut mi);
-        let m = mi.rcMonitor;
-        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
 

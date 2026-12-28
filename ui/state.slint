@@ -37,6 +37,8 @@ export struct StepRow {
 }
 export struct SectionRow {
     key: string, title: string, lines: int, steps: [StepRow], hold: bool, can-hold: bool,
+    /// The first press of a Toggle macro: a key can stay down until the second.
+    can-keep: bool,
     /// Grid view: height of the chips, and where "Add step" goes.
     gh: length, ax: length, ay: length,
 }
@@ -265,6 +267,8 @@ export global State {
     /// Record the screen too; keep it in the last minutes too.
     in property <bool> rec-screen;
     in property <bool> rec-keep-screen;
+    /// Fewer pictures of it outside games.
+    in property <bool> rec-keep-calm: true;
     /// The recording being made has the screen in it.
     in property <bool> rec-live-screen;
     in property <int> rec-vid-size: 1;
@@ -753,6 +757,7 @@ export global Api {
     callback me-add(string);
     callback me-add-at(string, string);
     callback me-hold-add();
+    callback me-keep-add();
     callback me-grid-width(length);
     callback me-drag-at(string, length, length);
     callback me-hold-remove(string);

@@ -13,7 +13,7 @@ export global MacroTypes {
         @tr("Runs the steps once every time you press the key."),
         @tr("Runs the steps a set number of times every time you press the key."),
         @tr("Keeps repeating the steps for as long as you hold the key."),
-        @tr("One press starts repeating the steps, the next press stops them."),
+        @tr("One press turns it on and the next turns it off: a key stays down until then, or steps repeat."),
         @tr("Separate steps for when the key goes down, while it's held, and when it's released.")];
 }
 
@@ -1051,20 +1051,21 @@ export component MacroPage inherits VerticalLayout {
                         }
                         Tag { text: Words.lines(sec.lines); }
                         // While holding: other buttons can do something else.
-                        if sec.can-hold && !State.me-ro: Rectangle {
+                        // First press: a key can stay down until the second.
+                        if (sec.can-hold || sec.can-keep) && !State.me-ro: Rectangle {
                             height: 26px;
                             width: hl.preferred-width;
                             border-radius: 13px;
                             background: hta.has-hover ? Theme.accent.with-alpha(0.16) : #ffffff0a;
                             border-width: 1px;
                             border-color: hta.has-hover ? Theme.accent.with-alpha(0.6) : Theme.line2;
-                            hta := TouchArea { mouse-cursor: pointer; clicked => { Api.me-hold-add(); } }
+                            hta := TouchArea { mouse-cursor: pointer; clicked => { if (sec.can-keep) { Api.me-keep-add(); } else { Api.me-hold-add(); } } }
                             hl := HorizontalLayout {
                                 padding-left: 9px;
                                 padding-right: 11px;
                                 spacing: 5px;
                                 Icon { d: Icons.plus; size: 13px; color: hta.has-hover ? Theme.accent : Theme.text2; }
-                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("A button pressed while holding"); color: hta.has-hover ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: sec.can-keep ? @tr("A key that stays down") : @tr("A button pressed while holding"); color: hta.has-hover ? Theme.text : Theme.text2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                             }
                         }
                         if sec.hold && !State.me-ro: Rectangle {

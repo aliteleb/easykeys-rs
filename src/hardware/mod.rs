@@ -11,7 +11,7 @@ use crate::api::Reply;
 use crate::app::app;
 use crate::data::Key;
 use hid::{Device, Info};
-use hidpp::{Lease, Link};
+use hidpp::{Heard as Hpp, Lease, Link};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -118,15 +118,6 @@ impl Map {
     }
 }
 
-/// What a Logitech HID++ report says about buttons.
-enum Hpp {
-    None,
-    /// A button spy report from this device index.
-    Spy(u8),
-    /// The diverted controls held now on this device index.
-    Controls(u8, Vec<u16>),
-}
-
 /// Logitech's HID++ collections: FF00 over USB and receivers, FF43 over Bluetooth.
 fn is_hidpp(i: &Info) -> bool {
     i.vid == LOGITECH && (i.usage_page == 0xFF00 || i.usage_page == 0xFF43)
@@ -224,7 +215,10 @@ fn apply_diversions(leases: &Mutex<Vec<Lease>>) {
 
 /// Starts reading the devices (call again after HardwareMaps changes).
 pub fn start() {
+    // One at a time: two would both take the devices, and one never let go.
+    static ONE: Mutex<()> = Mutex::new(());
     std::thread::spawn(|| {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         stop_manager();
         let maps = load_maps();
         let raw_mask = maps.iter().fold(0u8, |m, x| m | x.raw_button.map(raw::bit).unwrap_or(0));
@@ -266,14 +260,13 @@ pub fn start() {
             let stop = m.stop.clone();
             let failed = m.failed.clone();
             let link = m.links.iter().find(|l| l.key == o.transport).cloned();
-            let leases = m.leases.clone();
             m.readers.push(
                 std::thread::Builder::new()
                     .name("hid reader".into())
                     .spawn(move || {
                         while !stop.load(Ordering::Relaxed) {
                             match o.dev.read(250) {
-                                Ok(Some(data)) => on_report(&o, &data, link.as_deref(), &leases),
+                                Ok(Some(data)) => on_report(&o.dev.info, &data, link.as_deref()),
                                 Ok(None) => {}
                                 Err(()) => {
                                     if !stop.load(Ordering::Relaxed) {
@@ -302,12 +295,14 @@ pub fn start() {
         // Keep the devices in our mode; reload when they change.
         std::thread::spawn(move || {
             let mut round = 0u32;
+            let mut missing = true;
             while !stop.load(Ordering::Relaxed) {
                 round += 1;
                 // Every 3 s, or at once when the receiver says a mouse
-                // connected (switched on, or woke from sleep).
+                // connected (switched on, or woke from sleep). One that
+                // doesn't answer yet is asked every second at first.
                 let mut woke = false;
-                for _ in 0..30 {
+                for _ in 0..if missing && round <= 20 { 10 } else { 30 } {
                     std::thread::sleep(Duration::from_millis(100));
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -353,10 +348,10 @@ pub fn start() {
                 }
                 let leases = MANAGER.lock().unwrap().as_ref().map(|m| m.leases.clone());
                 // A mouse off or asleep when this started didn't answer: try
-                // again when it connects, often in the first minute, then now
-                // and then (only one with learned buttons).
-                if woke || round <= 20 || round % 10 == 0 {
-                    retry_missing();
+                // again, often at first, then every 10 s (only one with learned
+                // buttons).
+                if round <= 20 || round % 3 == 0 {
+                    missing = retry_missing();
                 }
                 if let Some(leases) = leases {
                     let mut lost = false;
@@ -391,22 +386,13 @@ pub fn shutdown() {
     stop_manager();
 }
 
-fn on_report(o: &Opened, data: &[u8], link: Option<&Link>, leases: &Mutex<Vec<Lease>>) {
+/// (Never waits for the leases: whoever sets a mouse up holds them until the
+/// replies come, and those come through here.)
+fn on_report(info: &Info, data: &[u8], link: Option<&Link>) {
     if let Some(link) = link {
         link.on_report(data);
     }
-    let info = &o.dev.info;
-    let hpp = if is_hidpp(info) {
-        leases
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|l| l.link.key == o.transport)
-            .find_map(|l| if l.buttons(data).is_some() { Some(Hpp::Spy(l.dev)) } else { l.held_controls(data).map(|c| Hpp::Controls(l.dev, c)) })
-            .unwrap_or(Hpp::None)
-    } else {
-        Hpp::None
-    };
+    let hpp = link.filter(|_| is_hidpp(info)).map_or(Hpp::None, |l| l.heard(data));
     if LEARN.lock().unwrap().is_some() {
         learn_report(info, data, &hpp);
         return;
@@ -1005,19 +991,22 @@ fn saved_lighting(doc: &Value) -> Option<u8> {
 }
 
 /// Takes over the Logitech mice that have learned buttons but no capture yet.
-fn retry_missing() {
+/// True while there's one that doesn't answer.
+fn retry_missing() -> bool {
     let (links, leases) = {
         let g = MANAGER.lock().unwrap();
-        let Some(m) = g.as_ref() else { return };
+        let Some(m) = g.as_ref() else { return false };
         (m.links.clone(), m.leases.clone())
     };
     let wanted: HashSet<u16> = MAPS.lock().unwrap().iter().filter(|m| m.vid == LOGITECH).map(|m| m.pid).collect();
     let have: HashSet<String> = leases.lock().unwrap().iter().map(|l| l.link.key.clone()).collect();
-    let mut found = false;
+    let (mut found, mut missing) = (false, false);
     for link in links.iter().filter(|l| wanted.contains(&l.pid) && !have.contains(&l.key)) {
         if let Some(lease) = Lease::prepare(link.clone()) {
             leases.lock().unwrap().push(lease);
             found = true;
+        } else {
+            missing = true;
         }
     }
     if found {
@@ -1026,6 +1015,7 @@ fn retry_missing() {
             restore_saved(m);
         }
     }
+    missing
 }
 
 fn restore_saved(m: &Manager) {

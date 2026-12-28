@@ -18,6 +18,7 @@ mod monitor;
 mod notify;
 mod overlay;
 mod picker;
+mod ram;
 mod recorder;
 mod tools;
 mod snip;
@@ -323,6 +324,8 @@ fn apply_startup_settings() {
             Ok(())
         });
     }
+    ram::start();
+    ram::set(setting("KeepInRam", true));
     std::thread::spawn(|| {
         mic::set_lock(setting("LockMicState", true));
         if setting("MicRgbSync", false) && !hardware::rgb::set_enabled(true) {
@@ -343,7 +346,8 @@ pub fn settings_changed(key: &str) -> Option<String> {
     match key {
         "ProfileSwitching" | "ActiveProfile" => app::app().apply(),
         "LockMicState" => mic::set_lock(setting(key, true)),
-        "RecKeep" | "RecMinutes" | "RecWhat" | "RecKeepScreen" | "RecVidSize" | "RecVidFps" | "RecVidQuality" | "RecVidPointer" => recorder::sync(),
+        "KeepInRam" => ram::set(setting(key, true)),
+        "RecKeep" | "RecMinutes" | "RecWhat" | "RecKeepScreen" | "RecKeepCalm" | "RecVidSize" | "RecVidFps" | "RecVidQuality" | "RecVidPointer" => recorder::sync(),
         "MixLevel" | "TrayTools" => mixer::sync(),
         "MicRgbSync" => {
             let on = setting(key, false);

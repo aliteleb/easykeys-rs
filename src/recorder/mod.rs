@@ -14,7 +14,7 @@ mod screen;
 pub mod shelf;
 
 pub use engine::{is_writing, levels, state};
-use engine::{Cmd, Note};
+use engine::{Cmd, Kept, Note};
 use mix::{Save, What};
 use screen::Quality;
 use std::path::{Path, PathBuf};
@@ -38,6 +38,8 @@ pub struct Cfg {
     /// Record the screen too; keep the screen of the last minutes too.
     pub screen: bool,
     pub keep_screen: bool,
+    /// Fewer pictures of it while no game or full screen is in front.
+    pub calm: bool,
     pub keep: bool,
     /// Index in `MINUTES`.
     pub minutes: usize,
@@ -103,6 +105,7 @@ pub fn cfg() -> Cfg {
         },
         screen: s.setting_bool("RecScreen", false),
         keep_screen: s.setting_bool("RecKeepScreen", false),
+        calm: s.setting_bool("RecKeepCalm", true),
         copy,
         copy_what,
         history: s.setting_bool("RecHistory", true),
@@ -175,7 +178,7 @@ pub fn save_last() {
 pub fn sync() {
     let c = cfg();
     if c.keep || state().keeping {
-        send(Cmd::Keep(c.keep.then_some((MINUTES[c.minutes] * 60, c.save.what, c.keep_screen.then_some(c.quality)))));
+        send(Cmd::Keep(c.keep.then_some((MINUTES[c.minutes] * 60, c.save.what, c.keep_screen.then_some(Kept { quality: c.quality, calm: c.calm })))));
     }
 }
 

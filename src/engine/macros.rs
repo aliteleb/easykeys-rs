@@ -3,8 +3,8 @@
 
 use crate::data::{Key, Macro, MacroKind, Step};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 /// The held Advanced macro with "pressed while holding" buttons, if any:
@@ -13,6 +13,17 @@ static HOLD: Mutex<Option<(u64, HashSet<Key>, Sender<Key>)>> = Mutex::new(None);
 /// Buttons whose press went to a held macro: their release is held back too.
 static TAKEN: Mutex<Option<HashSet<Key>>> = Mutex::new(None);
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+/// Toggle macros that are on, or still running the steps that turn them off.
+static ON: AtomicUsize = AtomicUsize::new(0);
+
+/// Waits (not for long) until the macros that were turned off have let go of
+/// what they held. InputForge is closing.
+pub fn settle() {
+    let end = Instant::now() + Duration::from_millis(500);
+    while ON.load(Ordering::Relaxed) > 0 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// Whether a held macro takes this button change (it then runs its steps).
 pub fn take_key(key: &Key, down: bool) -> bool {
@@ -38,7 +49,7 @@ use std::time::{Duration, Instant};
 pub struct Runner {
     kind: MacroKind,
     held: Arc<AtomicBool>,
-    /// Toggle macros: whether the loop is on.
+    /// Toggle macros: whether it's on.
     looping: Arc<AtomicBool>,
     tx: Sender<()>,
     id: u64,
@@ -72,7 +83,7 @@ impl Runner {
         let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), tx, id, hold });
         let name = format!("macro {}", m.name);
         let _ = std::thread::Builder::new().name(name).spawn(move || {
-            for () in rx {
+            while let Ok(()) = rx.recv() {
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
@@ -83,10 +94,21 @@ impl Runner {
                             run_loop_body(&m.on_press, &stop);
                         }
                     }
+                    // The press that turned it off sends word too, and may
+                    // have been seen already.
+                    MacroKind::Toggle if !looping.load(Ordering::Relaxed) => {}
                     MacroKind::Toggle => {
+                        ON.fetch_add(1, Ordering::Relaxed);
+                        run(&m.on_press, &stop);
                         while looping.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
-                            run_loop_body(&m.on_press, &stop);
+                            if !m.while_holding.is_empty() {
+                                run(&m.while_holding, &stop);
+                            } else if rx.recv_timeout(Duration::from_secs(1)) == Err(RecvTimeoutError::Disconnected) {
+                                break;
+                            }
                         }
+                        run(&m.on_release, &stop);
+                        ON.fetch_sub(1, Ordering::Relaxed);
                     }
                     MacroKind::Advanced => {
                         run(&m.on_press, &stop);
@@ -119,12 +141,16 @@ impl Runner {
             return;
         }
         if self.kind == MacroKind::Toggle {
-            let was = self.looping.fetch_xor(true, Ordering::Relaxed);
-            if was {
-                return; // this press turned it off
-            }
+            self.looping.fetch_xor(true, Ordering::Relaxed);
         }
         let _ = self.tx.send(());
+    }
+
+    /// Turns a Toggle macro off, as its second press does.
+    pub fn off(&self) {
+        if self.looping.swap(false, Ordering::Relaxed) {
+            let _ = self.tx.send(());
+        }
     }
 
     /// A one-shot press and release (mouse wheel notches).
@@ -142,8 +168,8 @@ impl Runner {
 }
 
 /// A runner that is no longer bound (profile change, reload) winds down the
-/// way a release would: loops end, and Advanced macros still run their
-/// release steps, so nothing it pressed stays held. Its thread ends once the
+/// way a release would: loops end, and Advanced and Toggle macros still run
+/// their last steps, so nothing it pressed stays held. Its thread ends once the
 /// work already queued is done.
 impl Drop for Runner {
     fn drop(&mut self) {
@@ -190,7 +216,16 @@ fn between(min: u64, max: u64) -> u64 {
     min + h.finish() % (max - min + 1)
 }
 
+/// What the tests' macros did, instead of doing it.
+#[cfg(test)]
+pub static DONE: Mutex<Vec<Step>> = Mutex::new(Vec::new());
+
 fn perform(step: &Step, stop: &AtomicBool) {
+    #[cfg(test)]
+    if !matches!(step, Step::Sleep(_) | Step::SleepBetween(..)) {
+        DONE.lock().unwrap().push(step.clone());
+        return;
+    }
     match step {
         Step::SleepBetween(min, max) => sleep_unless_stopped(between(*min, *max), stop),
         Step::OnlyIn(_) => {}

@@ -12,6 +12,8 @@ use crate::trf;
 
 const TYPES: [(&str, &str); 5] = [("NoRepeat", crate::i18n::mark("Once")), ("RepeatTimes", crate::i18n::mark("Times")), ("Repeat", crate::i18n::mark("Repeat")), ("Toggle", crate::i18n::mark("Toggle")), ("Advanced", crate::i18n::mark("Advanced"))];
 const SECTIONS: [(&str, &str); 3] = [("OnPress", crate::i18n::mark("ON PRESS")), ("WhileHolding", crate::i18n::mark("WHILE HOLDING")), ("OnRelease", crate::i18n::mark("ON RELEASE"))];
+/// A Toggle macro's steps. The repeated ones have always been its `OnPress`.
+const TOGGLE: [(&str, &str); 3] = [("OnStart", crate::i18n::mark("FIRST PRESS")), ("OnPress", crate::i18n::mark("WHILE ON (REPEATED)")), ("OnStop", crate::i18n::mark("SECOND PRESS"))];
 /// Draft keys of "a button pressed while holding" sections: `Hold|Mouse|WheelUp`.
 /// Saved as `WhileHoldingKeys: [{Device, Key, Steps}]`.
 const HOLD: &str = "Hold|";
@@ -32,8 +34,13 @@ fn hold_title(k: &str) -> String {
 /// The sections a draft shows, in order: key and title.
 fn sections_of(d: &Value) -> Vec<(String, String)> {
     let t = d["Type"].as_str().unwrap_or("Repeat");
+    if t == "Toggle" {
+        // A built-in one can't be edited: only what it has.
+        let all = d["Group"] != "BuiltIn";
+        return TOGGLE.iter().filter(|(k, _)| all || *k == "OnPress" || !lines(d, k).is_empty()).map(|(k, t)| (k.to_string(), tr(t))).collect();
+    }
     if t != "Advanced" {
-        return vec![("OnPress".into(), if t == "Repeat" || t == "Toggle" { tr("STEPS (REPEATED)") } else { tr("STEPS") })];
+        return vec![("OnPress".into(), if t == "Repeat" { tr("STEPS (REPEATED)") } else { tr("STEPS") })];
     }
     let mut v: Vec<(String, String)> = SECTIONS[..2].iter().map(|(k, t)| (k.to_string(), tr(t))).collect();
     v.extend(hold_keys(d).into_iter().map(|k| {
@@ -42,6 +49,86 @@ fn sections_of(d: &Value) -> Vec<(String, String)> {
     }));
     v.push((SECTIONS[2].0.into(), tr(SECTIONS[2].1)));
     v
+}
+
+/// The section new steps go to when none was picked.
+fn first_section(d: &Value) -> &'static str {
+    if d["Type"] == "Toggle" && lines(d, "OnPress").is_empty() { "OnStart" } else { "OnPress" }
+}
+
+/// Empties a Toggle macro's two presses, where there are any (they aren't
+/// added to every macro).
+fn no_presses(d: &mut Value) {
+    for k in ["OnStart", "OnStop"] {
+        if d.get(k).is_some() {
+            d[k] = json!([]);
+        }
+    }
+}
+
+/// Changes a draft's type, with its steps in the new type's sections.
+fn retype(d: &mut Value, to: &str) {
+    let was = d["Type"].as_str().unwrap_or("").to_string();
+    if was == to {
+        return;
+    }
+    let [start, on, stop] = ["OnStart", "OnPress", "OnStop"].map(|k| lines(d, k));
+    match (was.as_str(), to) {
+        // The same three parts: held, or on.
+        ("Toggle", "Advanced") => {
+            d["OnPress"] = json!(start);
+            d["WhileHolding"] = json!(on);
+            d["OnRelease"] = json!(stop);
+        }
+        ("Advanced", "Toggle") => {
+            d["OnStart"] = json!(on);
+            d["OnPress"] = json!(lines(d, "WhileHolding"));
+            d["OnStop"] = json!(lines(d, "OnRelease"));
+        }
+        // One after the other: a key held between the presses becomes a press.
+        ("Toggle", _) => {
+            let parts: Vec<Vec<String>> = [start, on, stop].into_iter().filter(|p| !p.is_empty()).collect();
+            d["OnPress"] = json!(parts.join(&Step::Sleep(25, 0).line()));
+        }
+        _ => {}
+    }
+    if to != "Toggle" {
+        no_presses(d);
+    }
+    if to != "Advanced" {
+        d["WhileHolding"] = json!([]);
+        d["OnRelease"] = json!([]);
+        for k in hold_keys(d) {
+            if let Some(o) = d.as_object_mut() {
+                o.remove(&k);
+            }
+        }
+    }
+    d["Type"] = json!(to);
+    if to == "RepeatTimes" && d["RepeatTimes"].as_i64().unwrap_or(1) < 2 {
+        d["RepeatTimes"] = json!(2);
+    }
+}
+
+/// Holds a key between the two presses: down at the end of the first one's
+/// steps, up before the second one's. `gap`: the delay between steps.
+fn keep_down(d: &mut Value, device: &str, key: &str, gap: u64) {
+    let step = |down| Step::Key { device: device.into(), key: key.into(), down }.line();
+    let sleep = Step::Sleep(gap, 0).line();
+    let (mut start, mut stop) = (lines(d, "OnStart"), lines(d, "OnStop"));
+    if start.contains(&step(true)) && stop.contains(&step(false)) {
+        return;
+    }
+    if !start.is_empty() {
+        start.push(sleep.clone());
+    }
+    start.push(step(true));
+    if !stop.is_empty() {
+        stop.insert(0, sleep);
+    }
+    stop.insert(0, step(false));
+    d["OnStart"] = json!(start);
+    d["OnStop"] = json!(stop);
 }
 
 /// Saved form → editor form.
@@ -104,6 +191,8 @@ pub struct State {
     kp_query: String,
     /// The key picker is choosing a button for a while-holding section.
     kp_hold: bool,
+    /// It's choosing a key that stays down between a Toggle macro's presses.
+    kp_keep: bool,
     /// Steps copied with Ctrl+C / Ctrl+X (macro lines).
     clip: Vec<String>,
     /// Grid view: the width the chips flow in, and each section's chip places
@@ -183,26 +272,23 @@ pub fn wire(api: &Api) {
         with(move |u| {
             let Some(e) = u.m.ed.as_ref() else { return };
             let t = TYPES[i.clamp(0, 4) as usize].0;
-            let extra = !lines(&e.draft, "WhileHolding").is_empty() || !lines(&e.draft, "OnRelease").is_empty() || !hold_keys(&e.draft).is_empty();
+            let holds = !hold_keys(&e.draft).is_empty();
+            let extra = !lines(&e.draft, "WhileHolding").is_empty() || !lines(&e.draft, "OnRelease").is_empty() || holds;
             let apply = move |u: &mut Ui| {
                 if let Some(e) = u.m.ed.as_mut() {
-                    if t != "Advanced" {
-                        e.draft["WhileHolding"] = json!([]);
-                        e.draft["OnRelease"] = json!([]);
-                        for k in hold_keys(&e.draft) {
-                            if let Some(o) = e.draft.as_object_mut() {
-                                o.remove(&k);
-                            }
-                        }
-                    }
-                    e.draft["Type"] = json!(t);
-                    if t == "RepeatTimes" && e.draft["RepeatTimes"].as_i64().unwrap_or(1) < 2 {
-                        e.draft["RepeatTimes"] = json!(2);
-                    }
+                    retype(&mut e.draft, t);
+                    e.active = first_section(&e.draft).into();
+                    e.sel.clear();
                 }
                 changed(u);
             };
-            if t != "Advanced" && extra {
+            if t == "Toggle" {
+                if holds {
+                    u.ask(&tr("The buttons pressed while holding aren't kept for this type."), &tr("Continue"), apply);
+                } else {
+                    apply(u);
+                }
+            } else if t != "Advanced" && extra {
                 u.ask(&tr("Only the “On press” steps are kept for this type."), &tr("Continue"), apply);
             } else {
                 apply(u);
@@ -501,8 +587,19 @@ pub fn wire(api: &Api) {
     api.on_me_hold_add(|| {
         with(|u| {
             u.m.kp_hold = true;
+            u.m.kp_keep = false;
             u.m.kp_query.clear();
             u.st().set_kp_title(tr("Pick a button to use while holding").into());
+            render_keys(u);
+            u.set_modal("keys");
+        })
+    });
+    api.on_me_keep_add(|| {
+        with(|u| {
+            u.m.kp_hold = false;
+            u.m.kp_keep = true;
+            u.m.kp_query.clear();
+            u.st().set_kp_title(tr("Pick a key that stays down until the second press").into());
             render_keys(u);
             u.set_modal("keys");
         })
@@ -548,6 +645,16 @@ pub fn wire(api: &Api) {
                     e.dirty = true;
                 }
                 render_editor(u);
+                return;
+            }
+            if std::mem::take(&mut u.m.kp_keep) {
+                let gap = load_std(u);
+                if let Some(e) = u.m.ed.as_mut() {
+                    keep_down(&mut e.draft, &d, &k, if gap.0 { gap.1.max(0) as u64 } else { 25 });
+                    e.active = "OnStart".into();
+                    e.sel.clear();
+                }
+                changed(u);
                 return;
             }
             let mut steps = vec![Step::Key { device: d.clone(), key: k.clone(), down: true }];
@@ -845,7 +952,7 @@ pub fn render_list(u: &mut Ui) {
 
 fn preview(m: &Value) -> String {
     let mut out = Vec::new();
-    for k in ["OnPress", "WhileHolding", "OnRelease"] {
+    for k in ["OnStart", "OnPress", "WhileHolding", "OnRelease", "OnStop"] {
         for l in lines(m, k) {
             match parse_step(&l) {
                 Step::Key { device, key, down: true } => out.push(keys::label(&device, &key, true)),
@@ -915,6 +1022,7 @@ pub fn open_editor(u: &mut Ui, name: &str) {
     let s = u.st();
     s.set_me_name(name.into());
     s.set_me_times(draft["RepeatTimes"].as_i64().or_else(|| draft["RepeatTimes"].as_str().and_then(|x| x.parse().ok())).unwrap_or(1) as i32);
+    let active = first_section(&draft).into();
     u.m.ed = Some(Editor {
         original: name.into(),
         history: vec![draft.clone()],
@@ -922,7 +1030,7 @@ pub fn open_editor(u: &mut Ui, name: &str) {
         draft,
         dirty: false,
         sel: HashSet::new(),
-        active: "OnPress".into(),
+        active,
         recording: false,
         last: None,
         band_base: HashSet::new(),
@@ -1054,7 +1162,7 @@ pub fn shortcut(u: &mut Ui, what: &str) {
             e.sel.clear();
             e.dirty = true;
             if !sections_of(&e.draft).iter().any(|(s, _)| *s == e.active) {
-                e.active = "OnPress".into();
+                e.active = first_section(&e.draft).into();
             }
             if let Some(name) = e.draft["Name"].as_str().map(str::to_string) {
                 u.st().set_me_name(name.into());
@@ -1079,7 +1187,7 @@ pub fn render_editor(u: &mut Ui) {
     let t = e.draft["Type"].as_str().unwrap_or("Repeat").to_string();
     let _ = &t;
     let secs = sections_of(&e.draft);
-    let active = if secs.iter().any(|(k, _)| *k == e.active) { e.active.clone() } else { "OnPress".into() };
+    let active = if secs.iter().any(|(k, _)| *k == e.active) { e.active.clone() } else { first_section(&e.draft).into() };
     let original = e.original.clone();
     let mut rows = Vec::new();
     let mut step_rows: Vec<Vec<StepRow>> = Vec::new();
@@ -1135,8 +1243,9 @@ pub fn render_editor(u: &mut Ui) {
         u.lists.me_steps[i].set(std::mem::take(&mut step_rows[i]));
         let hold = k.starts_with(HOLD);
         let can_hold = k == "WhileHolding";
+        let can_keep = k == "OnStart";
         let (gh, ax, ay) = flows[i];
-        sections.push(SectionRow { key: k.into(), title: title.into(), lines: n, steps: u.lists.me_steps[i].rc(), hold, can_hold, gh, ax, ay });
+        sections.push(SectionRow { key: k.into(), title: title.into(), lines: n, steps: u.lists.me_steps[i].rc(), hold, can_hold, can_keep, gh, ax, ay });
     }
     u.lists.me_sections.set(sections);
     let bindings = u.profiles().iter().map(|p| p["Configurations"].as_array().into_iter().flatten().filter(|c| c["Macro"].as_str() == Some(&original)).count()).sum::<usize>();
@@ -1528,7 +1637,7 @@ fn final_macro(u: &mut Ui) -> Value {
     let mut d = e.draft.clone();
     d["Name"] = json!(d["Name"].as_str().unwrap_or("").trim());
     if on {
-        let keys: Vec<String> = SECTIONS.iter().map(|(k, _)| k.to_string()).chain(hold_keys(&d)).collect();
+        let keys: Vec<String> = SECTIONS.iter().map(|(k, _)| k.to_string()).chain(hold_keys(&d)).chain(["OnStart", "OnStop"].iter().filter(|k| d.get(**k).is_some()).map(|k| k.to_string())).collect();
         for k in keys {
             d[&k] = json!(standardize(&lines(&d, &k), ms.max(0) as u64));
         }
@@ -1536,6 +1645,9 @@ fn final_macro(u: &mut Ui) -> Value {
     if d["Type"] != "Advanced" {
         d["WhileHolding"] = json!([]);
         d["OnRelease"] = json!([]);
+    }
+    if d["Type"] != "Toggle" {
+        no_presses(&mut d);
     }
     pack_holds(&mut d);
     if d["Type"] == "RepeatTimes" {
@@ -1609,6 +1721,7 @@ pub fn captured(u: &mut Ui, device: &str, key: &str, down: bool) {
 
 fn open_key_picker(u: &mut Ui) {
     u.m.kp_hold = false;
+    u.m.kp_keep = false;
     u.st().set_kp_title(tr("Add a key").into());
     u.m.kp_query.clear();
     render_keys(u);
@@ -1616,7 +1729,7 @@ fn open_key_picker(u: &mut Ui) {
 }
 
 fn render_keys(u: &mut Ui) {
-    let (items, rows) = super::profiles::key_items(&u.m.kp_query, 4, None, false);
+    let (items, rows) = super::profiles::key_items(&u.m.kp_query, 4, None, false, !u.m.kp_keep);
     u.lists.kp_items.set(items);
     u.st().set_kp_rows(rows);
 }
@@ -1624,6 +1737,59 @@ fn render_keys(u: &mut Ui) {
 #[allow(dead_code)]
 fn unused(_: Vec<i32>) -> slint::ModelRc<i32> {
     model(Vec::new())
+}
+
+#[cfg(test)]
+mod toggle_tests {
+    use super::*;
+
+    const DOWN: &str = "Keyboard; 86; Down;";
+    const UP: &str = "Keyboard; 86; Up;";
+    const GAP: &str = "Sleep; 25;";
+
+    /// Lines as they're read back (spaces aside).
+    fn same(d: &Value, key: &str, want: &[&str]) {
+        let read = |l: &str| crate::data::Step::parse(l).unwrap();
+        assert_eq!(lines(d, key).iter().map(|l| read(l)).collect::<Vec<_>>(), want.iter().map(|l| read(l)).collect::<Vec<_>>(), "{key}");
+    }
+
+    #[test]
+    fn a_key_stays_down_between_the_presses() {
+        let mut d = json!({ "Type": "Toggle", "OnPress": [] });
+        assert_eq!(first_section(&d), "OnStart");
+        keep_down(&mut d, "Keyboard", "86", 25);
+        keep_down(&mut d, "Keyboard", "86", 25);
+        same(&d, "OnStart", &[DOWN]);
+        same(&d, "OnStop", &[UP]);
+        keep_down(&mut d, "Mouse", "RButton", 25);
+        same(&d, "OnStart", &[DOWN, GAP, "Mouse; RButton; Down;"]);
+        same(&d, "OnStop", &["Mouse; RButton; Up;", GAP, UP]);
+    }
+
+    #[test]
+    fn steps_follow_the_type() {
+        let mut d = json!({ "Type": "Toggle", "OnStart": [DOWN], "OnPress": [], "OnStop": [UP] });
+        retype(&mut d, "Advanced");
+        same(&d, "OnPress", &[DOWN]);
+        same(&d, "OnRelease", &[UP]);
+        same(&d, "OnStart", &[]);
+        retype(&mut d, "Toggle");
+        same(&d, "OnStart", &[DOWN]);
+        same(&d, "OnStop", &[UP]);
+        same(&d, "OnRelease", &[]);
+        // A key held between two presses is a press of it.
+        retype(&mut d, "NoRepeat");
+        same(&d, "OnPress", &[DOWN, GAP, UP]);
+        same(&d, "OnStop", &[]);
+        // Steps of a macro that ran once are repeated, as they always were.
+        retype(&mut d, "Toggle");
+        same(&d, "OnPress", &[DOWN, GAP, UP]);
+        assert_eq!(first_section(&d), "OnPress");
+        // A macro with nothing to do with it gets nothing new.
+        let mut d = json!({ "Type": "Repeat", "OnPress": [DOWN] });
+        retype(&mut d, "NoRepeat");
+        assert!(d.get("OnStart").is_none());
+    }
 }
 
 #[cfg(test)]

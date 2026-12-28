@@ -96,7 +96,8 @@ pub enum MacroKind {
     RepeatTimes,
     /// Loops while the trigger is held.
     Repeat,
-    /// A press starts the loop, the next press stops it.
+    /// A press turns it on, the next press turns it off: steps for each of
+    /// the two, and steps repeated in between.
     Toggle,
     /// On press / while holding / on release.
     Advanced,
@@ -106,8 +107,11 @@ pub enum MacroKind {
 pub struct Macro {
     pub name: String,
     pub kind: MacroKind,
+    /// When the trigger goes down; for Toggle, the press that turns it on.
     pub on_press: Vec<Step>,
+    /// Repeated while it's held; for Toggle, while it's on.
     pub while_holding: Vec<Step>,
+    /// When it's let go; for Toggle, the press that turns it off.
     pub on_release: Vec<Step>,
     /// Advanced macros: other buttons pressed while the trigger is held run
     /// these steps instead of doing what they normally do.
@@ -151,6 +155,10 @@ impl Macro {
                 .filter_map(|h| Some((Key::parse(h["Device"].as_str()?, &value_text(&h["Key"]))?, parse_steps(&h["Steps"]))))
                 .collect();
             (parse_steps(&v["WhileHolding"]), parse_steps(&v["OnRelease"]), holds)
+        } else if kind == MacroKind::Toggle {
+            // `OnPress` has always been its repeated steps; the first and the
+            // second press came later, with names older versions pass over.
+            (std::mem::replace(&mut on_press, parse_steps(&v["OnStart"])), parse_steps(&v["OnStop"]), Vec::new())
         } else {
             (Vec::new(), Vec::new(), Vec::new())
         };
@@ -327,6 +335,17 @@ mod tests {
     fn a_bad_line_empties_the_script() {
         let m = Macro::from_json(&json!({"Name": "m", "Type": "NoRepeat", "OnPress": ["Sleep; 5;", "Nope;"]})).unwrap();
         assert!(m.on_press.is_empty());
+    }
+
+    #[test]
+    fn toggle_has_two_presses_and_a_loop() {
+        // As saved before there were steps for the two presses.
+        let old = Macro::from_json(&json!({"Name": "m", "Type": "Toggle", "OnPress": ["Sleep; 5;"]})).unwrap();
+        assert_eq!((old.on_press.len(), old.while_holding.len(), old.on_release.len()), (0, 1, 0));
+        let hold = Macro::from_json(&json!({"Name": "m", "Type": "Toggle", "OnPress": [], "OnStart": ["Keyboard; 86; Down;"], "OnStop": ["Keyboard; 86; Up;"]})).unwrap();
+        assert_eq!(hold.on_press, [Step::Key { vk: 86, down: true }]);
+        assert!(hold.while_holding.is_empty());
+        assert_eq!(hold.on_release, [Step::Key { vk: 86, down: false }]);
     }
 
     #[test]

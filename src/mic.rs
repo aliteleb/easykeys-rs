@@ -35,7 +35,7 @@ fn devices(fallback: bool) -> Vec<IMMDevice> {
         let roles: [ERole; 3] = [eConsole, eMultimedia, eCommunications];
         for role in roles {
             if let Ok(d) = enumerator.GetDefaultAudioEndpoint(eCapture, role) {
-                let id = d.GetId().ok().and_then(|p| p.to_string().ok()).unwrap_or_default();
+                let id = d.GetId().map(|p| crate::ram::take_text(p)).unwrap_or_default();
                 if !ids.contains(&id) {
                     ids.push(id);
                     out.push(d);
@@ -228,4 +228,18 @@ fn start_meter() {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// The lock looks three times a second, day and night.
+    #[test]
+    fn looking_leaves_nothing_behind() {
+        let each = crate::ram::tests::stays("mic", 300, || {
+            super::volumes().iter().for_each(|v| {
+                super::muted_of(v);
+            })
+        });
+        assert!(each < 20.0, "{each} bytes");
+    }
 }

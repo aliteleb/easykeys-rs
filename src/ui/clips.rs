@@ -6,9 +6,10 @@
 //! - Pick several (Ctrl / Shift) to paste them together, one per line.
 //! - Paste as plain text, or changed: upper / lower / title case, trimmed, one line.
 //! - Edit a clip's text, give it a note, pin it, put it in a group.
+//! - One of them as large as the screen: double-click its preview, or F3.
 //! - The window remembers its size; any click in another app closes it.
 
-use super::{ClipRow, ClipTab, ClipsWindow, Theme};
+use super::{ClipRow, ClipTab, ClipView, ClipsWindow, Theme};
 use crate::clips::{Clip, Kind};
 use crate::i18n::tr;
 use slint::platform::Key;
@@ -65,6 +66,15 @@ struct Cw {
     thumbs: HashMap<u64, SharedPixelBuffer<Rgba8Pixel>>,
     loading: bool,
     big: Option<(u64, Image)>,
+    /// One is being read.
+    big_loading: bool,
+    /// The window that shows one large (made the first time it's needed).
+    view: Option<ClipView>,
+    viewing: bool,
+    /// The clip it shows (0: none yet).
+    view_id: u64,
+    /// A picture was drawn on: what comes in next is that one, to pick.
+    edited: bool,
     model: Rc<VecModel<ClipRow>>,
     watch: slint::Timer,
     edit_id: u64,
@@ -101,7 +111,15 @@ pub fn open() {
     let target = unsafe { GetForegroundWindow() };
     let at = unsafe { anchor(target) };
     let target = target.0 as isize;
-    let _ = slint::invoke_from_event_loop(move || show(target, at));
+    let asked = std::time::Instant::now();
+    let _ = slint::invoke_from_event_loop(move || {
+        let began = std::time::Instant::now();
+        show(target, at);
+        let (all, waited) = (asked.elapsed().as_millis(), (began - asked).as_millis());
+        if all > 250 {
+            crate::log::warn(&format!("the clipboard took {all} ms to open ({waited} ms before it could begin)"));
+        }
+    });
 }
 
 /// Something new was copied: an open window shows it.
@@ -113,6 +131,12 @@ pub fn changed() {
             }
         })
     });
+}
+
+/// A picture opened from here (`draw_on`) was drawn on and is copied now: the
+/// new one is picked when it comes in.
+pub fn edited() {
+    let _ = slint::invoke_from_event_loop(|| with(|c| c.edited = c.open));
 }
 
 /// Under the text cursor of the app in front, else at the mouse pointer.
@@ -150,9 +174,9 @@ fn bring_front(hwnd: isize) {
     }
 }
 
-fn hwnd_of(win: &ClipsWindow) -> isize {
+fn hwnd_of(win: &slint::Window) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match win.window().window_handle().window_handle().map(|h| h.as_raw()) {
+    match win.window_handle().window_handle().map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
         _ => 0,
     }
@@ -161,11 +185,16 @@ fn hwnd_of(win: &ClipsWindow) -> isize {
 /// "width,height[,x,y]": its size (logical), and where it was put (screen
 /// pixels) once moved by hand.
 fn saved_place() -> ((f32, f32), Option<POINT>) {
-    let v = crate::app::app().store.lock().unwrap().setting_str("ClipWindow");
+    let (v, side) = {
+        let s = crate::app::app().store.lock().unwrap();
+        (s.setting_str("ClipWindow"), s.setting_bool("ClipSide", false))
+    };
     let n: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse::<f32>().ok()).collect();
     let size = match n.get(0..2) {
-        Some([w, h]) if *w >= 460.0 && *h >= 360.0 => (*w, *h),
-        _ => (780.0, 540.0),
+        // From before the groups were on the side: as much wider as they are.
+        Some([w, h]) if !side && *w >= 460.0 && *h >= 360.0 => (*w + 176.0, *h),
+        Some([w, h]) if *w >= 680.0 && *h >= 360.0 => (*w, *h),
+        _ => (960.0, 560.0),
     };
     let at = match n.get(2..4) {
         Some([x, y]) => Some(POINT { x: *x as i32, y: *y as i32 }),
@@ -203,6 +232,11 @@ fn show(target: isize, at: POINT) {
             thumbs: HashMap::new(),
             loading: false,
             big: None,
+            big_loading: false,
+            view: None,
+            viewing: false,
+            view_id: 0,
+            edited: false,
             model,
             watch: slint::Timer::default(),
             edit_id: 0,
@@ -233,6 +267,7 @@ impl Cw {
         theme.set_style(style);
         theme.set_rtl(rtl);
         self.query.clear();
+        self.edited = false;
         self.tab = ALL;
         self.kind = 0;
         self.by_added = crate::app::app().store.lock().unwrap().setting_str("ClipSort") == "Added";
@@ -276,7 +311,7 @@ impl Cw {
         self.win.window().set_position(slint::PhysicalPosition::new(x, y));
         let _ = self.win.show();
         self.open = true;
-        self.hwnd = hwnd_of(&self.win);
+        self.hwnd = hwnd_of(self.win.window());
         if SHOOTING.with(|s| s.get()) {
             return;
         }
@@ -296,14 +331,16 @@ impl Cw {
                 if !c.open {
                     return;
                 }
-                if ours(unsafe { GetForegroundWindow() }) {
+                let front = unsafe { GetForegroundWindow() };
+                // A screenshot of it (or over it): it stays as it is.
+                if ours(front) || crate::snip::is_open() {
                     c.front_seen = true;
                     return;
                 }
                 if !c.front_seen && c.front_tries < 8 {
                     c.front_tries += 1;
                     if c.hwnd == 0 {
-                        c.hwnd = hwnd_of(&c.win);
+                        c.hwnd = hwnd_of(c.win.window());
                         if c.hwnd != 0 {
                             c.decorate();
                         }
@@ -312,7 +349,10 @@ impl Cw {
                     c.win.invoke_focus_search();
                     return;
                 }
-                c.hide();
+                // None for a moment, while the focus goes from one to another.
+                if !front.is_invalid() {
+                    c.hide();
+                }
             })
         });
     }
@@ -339,6 +379,7 @@ impl Cw {
         }
         self.open = false;
         self.watch.stop();
+        self.drop_view();
         // Its size, and where it is once moved by hand, for next time.
         let sz = self.win.window().size();
         let k = self.win.window().scale_factor().max(0.5);
@@ -352,6 +393,7 @@ impl Cw {
         if crate::app::app().store.lock().unwrap().setting_str("ClipWindow") != size {
             let _ = crate::api::edit(|doc| {
                 doc["Settings"]["ClipWindow"] = serde_json::json!(size);
+                doc["Settings"]["ClipSide"] = serde_json::json!(true);
                 Ok(())
             });
         }
@@ -364,6 +406,20 @@ impl Cw {
         self.all = crate::clips::list(self.by_added);
         let ids: HashSet<u64> = self.all.iter().map(|c| c.id).collect();
         self.sel.retain(|id| ids.contains(id));
+        if std::mem::take(&mut self.edited)
+            && let Some(id) = crate::clips::newest().first().map(|c| c.id)
+        {
+            // Wherever the list was: to the picture as it is now.
+            (self.tab, self.kind) = (ALL, 0);
+            self.query.clear();
+            self.win.set_query(SharedString::new());
+            self.filter();
+            self.render();
+            let at = self.shown.iter().position(|&k| self.all[k].id == id).unwrap_or(0);
+            self.pick(at, false, false);
+            self.load_thumbs();
+            return;
+        }
         self.filter();
         if let Some(i) = cur_id.and_then(|id| self.shown.iter().position(|&k| self.all[k].id == id)) {
             self.cur = i;
@@ -504,8 +560,10 @@ impl Cw {
         for g in crate::clips::groups() {
             tabs.push(ClipTab { id: g.id as i32, name: g.name.into(), count: self.all.iter().filter(|c| c.group == g.id).count() as i32 });
         }
+        let at = tabs.iter().position(|t| t.id == self.tab as i32).unwrap_or(0);
         self.win.set_tabs(Rc::new(VecModel::from(tabs)).into());
         self.win.set_tab(self.tab as i32);
+        self.win.set_tab_at(at as i32);
         self.win.set_kind(self.kind);
         self.win.set_total(self.all.len() as i32);
         self.marks();
@@ -530,6 +588,7 @@ impl Cw {
     fn preview(&mut self) {
         let Some(c) = self.current().cloned() else {
             self.win.set_pv_any(false);
+            self.close_view();
             return;
         };
         let w = &self.win;
@@ -559,20 +618,44 @@ impl Cw {
             }
             Kind::Image => {
                 w.set_pv_title(crate::trf!("Picture · {} × {}", c.w, c.h).into());
-                if self.preview && self.big.as_ref().map(|b| b.0) != Some(c.id) {
-                    let img = std::fs::read(crate::clips::image_path(c.id))
-                        .ok()
-                        .and_then(|b| crate::clips::load_png(&b))
-                        .map(|(iw, ih, rgba)| Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&rgba, iw, ih)))
-                        .unwrap_or_default();
-                    self.big = Some((c.id, img));
+                let ready = self.big.as_ref().is_some_and(|b| b.0 == c.id);
+                let coming = !ready && (self.preview || self.viewing);
+                if coming {
+                    self.load_big(c.id);
                 }
                 let w = &self.win;
-                w.set_pv_image(self.big.as_ref().filter(|b| b.0 == c.id).map(|b| b.1.clone()).unwrap_or_default());
+                // From picture to picture the one before stays until the next
+                // is read: nothing flashes.
+                let stays = ready || (coming && w.get_pv_is_image());
+                w.set_pv_image(self.big.as_ref().filter(|_| stays).map(|b| b.1.clone()).unwrap_or_default());
                 w.set_pv_is_image(true);
             }
         }
         self.win.set_pv_info(format!("{from}{when}").into());
+        self.fill_view();
+    }
+
+    /// Reads the current picture on another thread: a large one takes a
+    /// while, and the window doesn't wait for it to open or to move on.
+    fn load_big(&mut self, id: u64) {
+        // The one being read looks at what's current when it's done.
+        if std::mem::replace(&mut self.big_loading, true) {
+            return;
+        }
+        std::thread::spawn(move || {
+            let px = std::fs::read(crate::clips::image_path(id)).ok().and_then(|b| crate::clips::load_png(&b)).map(|(w, h, rgba)| SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h));
+            let _ = slint::invoke_from_event_loop(move || {
+                with(move |c| {
+                    c.big_loading = false;
+                    if c.open {
+                        c.big = Some((id, px.map(Image::from_rgba8).unwrap_or_default()));
+                        if c.current().is_some_and(|x| x.kind == Kind::Image) {
+                            c.preview();
+                        }
+                    }
+                })
+            });
+        });
     }
 
     /// Small pictures for the list, made on another thread.
@@ -690,7 +773,7 @@ impl Cw {
         } else if is(Key::F2) {
             self.edit();
         } else if is(Key::F3) {
-            self.toggle_preview();
+            if shift { self.toggle_preview() } else { self.open_view() }
         } else if is(Key::F7) {
             self.new_group();
         } else if is(Key::Tab) && ctrl {
@@ -700,6 +783,7 @@ impl Cw {
             match ch {
                 'p' => self.pin(),
                 'g' => self.new_group(),
+                'e' => self.draw_on(),
                 'a' if empty => {
                     self.sel = self.shown.iter().map(|&i| self.all[i].id).collect();
                     self.marks();
@@ -753,6 +837,114 @@ impl Cw {
             doc["Settings"]["ClipPreview"] = serde_json::json!(on);
             Ok(())
         });
+    }
+
+    // ---------------------------------------------------------------- one, large
+
+    /// The current clip over the whole screen the window is on (not the taskbar).
+    fn open_view(&mut self) {
+        if self.viewing || self.current().is_none() {
+            return;
+        }
+        if self.view.is_none() {
+            let Ok(v) = super::without_taskbar(ClipView::new) else { return };
+            v.on_key(|t, ctrl, shift| {
+                let t = t.to_string();
+                CW.with(|c| c.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(|c| c.view_key(&t, ctrl, shift))).unwrap_or(false))
+            });
+            v.on_act(|a| {
+                let a = a.to_string();
+                with(move |c| match a.as_str() {
+                    "prev" => c.step(-1, false),
+                    "next" => c.step(1, false),
+                    "paste" | "copy" => c.paste(&a),
+                    "draw" => c.draw_on(),
+                    _ => c.close_view(),
+                })
+            });
+            self.view = Some(v);
+        }
+        self.viewing = true;
+        // Fills it too, with the picture read if the preview is off.
+        self.preview();
+        let Some(v) = &self.view else { return };
+        let (from, to) = (self.win.global::<Theme>(), v.global::<Theme>());
+        to.set_style(from.get_style());
+        to.set_rtl(from.get_rtl());
+        if SHOOTING.with(|s| s.get()) {
+            v.window().set_size(slint::LogicalSize::new(1280.0, 760.0));
+            v.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = v.show();
+            return;
+        }
+        place_view(v, self.hwnd);
+        let _ = v.show();
+        front_view(8);
+    }
+
+    fn fill_view(&mut self) {
+        let (true, Some(v)) = (self.viewing, &self.view) else { return };
+        let w = &self.win;
+        v.set_name(w.get_pv_title());
+        v.set_info(w.get_pv_info());
+        v.set_text(w.get_pv_text());
+        v.set_text_rtl(w.get_pv_rtl());
+        v.set_is_image(w.get_pv_is_image());
+        v.set_picture(if w.get_pv_is_image() { w.get_pv_image() } else { Image::default() });
+        v.set_at(self.cur as i32 + 1);
+        v.set_count(self.shown.len() as i32);
+        // Another one starts from the top, and fitted; the same one stays as it is.
+        let id = self.current().map_or(0, |c| c.id);
+        if std::mem::replace(&mut self.view_id, id) != id {
+            self.view.as_ref().unwrap().set_tick(self.view.as_ref().unwrap().get_tick() + 1);
+        }
+    }
+
+    /// Takes it off the screen (and the picture out of memory).
+    fn drop_view(&mut self) {
+        if std::mem::take(&mut self.viewing)
+            && let Some(v) = &self.view
+        {
+            let _ = v.hide();
+            self.view_id = 0;
+            v.set_picture(Image::default());
+            v.set_text(SharedString::new());
+        }
+    }
+
+    /// Back to the list.
+    fn close_view(&mut self) {
+        if !self.viewing {
+            return;
+        }
+        // The list first: hiding the window in front gives the focus to any other.
+        if !SHOOTING.with(|s| s.get()) {
+            bring_front(self.hwnd);
+        }
+        self.drop_view();
+        self.win.invoke_focus_search();
+    }
+
+    fn view_key(&mut self, text: &str, ctrl: bool, shift: bool) -> bool {
+        let is = |k: Key| text == SharedString::from(k).as_str();
+        // The next one is to the left in Arabic, as its arrow is.
+        let (back, on) = if crate::i18n::is_arabic() { (Key::RightArrow, Key::LeftArrow) } else { (Key::LeftArrow, Key::RightArrow) };
+        if is(back) || is(Key::UpArrow) {
+            self.step(-1, false);
+        } else if is(on) || is(Key::DownArrow) {
+            self.step(1, false);
+        } else if is(Key::Return) {
+            self.paste(if shift { "plain" } else { "paste" });
+        } else if is(Key::Escape) || is(Key::F3) || text == " " {
+            self.close_view();
+        } else if ctrl && text.eq_ignore_ascii_case("c") {
+            self.paste("copy");
+        } else if ctrl && text.eq_ignore_ascii_case("e") {
+            self.draw_on();
+        } else {
+            return false;
+        }
+        true
     }
 
     // ---------------------------------------------------------------- doing
@@ -853,6 +1045,17 @@ impl Cw {
         self.pick(at, false, false);
     }
 
+    /// The current picture in the screenshot's tools, over the screen this
+    /// window is on. What comes out of it is a clip of its own.
+    fn draw_on(&mut self) {
+        let Some(c) = self.current().filter(|c| c.kind == Kind::Image) else { return };
+        let near = match &self.view {
+            Some(v) if self.viewing => hwnd_of(v.window()),
+            _ => self.hwnd,
+        };
+        crate::snip::edit(crate::clips::image_path(c.id), near);
+    }
+
     fn edit(&mut self) {
         let Some(c) = self.current().cloned() else { return };
         self.edit_id = c.id;
@@ -907,7 +1110,9 @@ impl Cw {
             "pin" => self.pin(),
             "delete" => self.delete(),
             "edit" => self.edit(),
+            "draw" => self.draw_on(),
             "preview" => self.toggle_preview(),
+            "view" => self.open_view(),
             "close" => self.hide(),
             "settings" => {
                 self.hide();
@@ -1028,6 +1233,40 @@ fn wire(win: &ClipsWindow) {
             c.win.window().with_winit_window(|w| {
                 let _ = w.drag_resize_window(dir);
             });
+        })
+    });
+}
+
+/// Over the screen that window `near` is on, without the taskbar.
+fn place_view(v: &ClipView, near: isize) {
+    use windows::Win32::Graphics::Gdi::MonitorFromWindow;
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe {
+        let _ = GetMonitorInfoW(MonitorFromWindow(HWND(near as _), MONITOR_DEFAULTTONEAREST), &mut mi);
+    }
+    let r = mi.rcWork;
+    v.window().set_position(slint::PhysicalPosition::new(r.left, r.top));
+    v.window().set_size(slint::PhysicalSize::new((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32));
+}
+
+/// Gives the large one the focus; the first time its window is still being
+/// made, so a few times over.
+fn front_view(tries: u8) {
+    slint::Timer::single_shot(std::time::Duration::from_millis(if tries == 8 { 1 } else { 60 }), move || {
+        with(move |c| {
+            let (true, Some(v)) = (c.viewing, &c.view) else { return };
+            let h = hwnd_of(v.window());
+            if h != 0 {
+                place_view(v, c.hwnd);
+                bring_front(h);
+                v.invoke_take_focus();
+                if unsafe { GetForegroundWindow() }.0 as isize == h {
+                    return;
+                }
+            }
+            if tries > 0 {
+                front_view(tries - 1);
+            }
         })
     });
 }
@@ -1317,13 +1556,344 @@ mod tests {
     }
 }
 
-/// Development: the window with made-up clips, saved as a picture (`--shot clips <png> [ar]`).
-pub fn shot(out: String, arabic: bool) {
+/// A development test (`--shot snipclips <txt> en`): the screenshot tool over
+/// the open history, then a clip large. Both must be above it, and leave it open.
+pub fn try_snip(out: String) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GW_HWNDNEXT, GetWindow, PostMessageW, WM_KEYDOWN};
+    use windows::core::w;
+    open();
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        let state = || {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = slint::invoke_from_event_loop(move || with(move |c| drop(tx.send((c.open, c.hwnd)))));
+            rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap_or_default()
+        };
+        let snip = || unsafe { FindWindowW(w!("InputForgeScreenshot"), None) }.unwrap_or_default();
+        wait(2500);
+        let mut text = format!("history open: {}\n", state().0);
+        for round in 1..=3 {
+            crate::snip::open(false);
+            wait(900);
+            let (is_open, clips) = state();
+            let (over, mut h, mut above) = (snip(), snip(), false);
+            while !h.is_invalid() && !above {
+                h = unsafe { GetWindow(h, GW_HWNDNEXT) }.unwrap_or_default();
+                above = h.0 as isize == clips;
+            }
+            text += &format!("{round}: screenshot up {}, above the history {above}, history open {is_open}", !over.is_invalid());
+            unsafe {
+                let _ = PostMessageW(Some(over), WM_KEYDOWN, WPARAM(0x1B), LPARAM(0));
+            }
+            wait(700);
+            text += &format!("; closed {}, history open {}\n", snip().is_invalid(), state().0);
+        }
+        // One large: over the history and as large as the screen, and back.
+        for (round, how) in ["Escape", "F3", "hiding it all"].into_iter().enumerate() {
+            let ask = |f: fn(&mut Cw) -> String| {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let _ = slint::invoke_from_event_loop(move || with(move |c| drop(tx.send(f(c)))));
+                rx.recv_timeout(std::time::Duration::from_secs(8)).unwrap_or_else(|_| "no answer".into())
+            };
+            ask(|c| {
+                if c.all.is_empty() {
+                    c.all = vec![Clip { id: 1, kind: Kind::Text, text: "One\nTwo".into(), html: None, rtf: None, w: 0, h: 0, time: now(), created: now(), pinned: false, app: "test".into(), hash: 0, note: String::new(), group: 0 }];
+                    c.filter();
+                    c.render();
+                }
+                c.key(SharedString::from(Key::F3).as_str(), false, false, false);
+                String::new()
+            });
+            wait(1200);
+            let up = ask(|c| {
+                let v = c.view.as_ref().unwrap();
+                let h = hwnd_of(v.window());
+                let mut next = HWND(h as _);
+                let mut above = false;
+                while h != 0 && !next.is_invalid() && !above {
+                    next = unsafe { GetWindow(next, GW_HWNDNEXT) }.unwrap_or_default();
+                    above = next.0 as isize == c.hwnd;
+                }
+                let s = v.window().size();
+                format!("large: made {}, above the history {above}, {} × {}, viewing {}", h != 0, s.width, s.height, c.viewing)
+            });
+            let after = match round {
+                0 => ask(|c| format!("{} {}", c.view_key(SharedString::from(Key::Escape).as_str(), false, false), c.viewing)),
+                1 => ask(|c| format!("{} {}", c.view_key(SharedString::from(Key::F3).as_str(), false, false), c.viewing)),
+                _ => ask(|c| {
+                    c.hide();
+                    format!("true {}", c.viewing)
+                }),
+            };
+            wait(400);
+            text += &format!("{up}; {how}: taken and still large: {after}, history open {}\n", state().0);
+        }
+        let _ = std::fs::write(&out, text);
+        crate::end();
+    });
+}
+
+/// Development: how much memory each part of the app takes and gives back
+/// (`--shot memory <out.txt>`), over a copy of the user's data.
+pub fn try_memory(out: String) {
+    fn ask(f: impl FnOnce(&mut super::Ui) + Send + 'static) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = slint::invoke_from_event_loop(move || {
+            super::with(move |u| {
+                f(u);
+                drop(tx.send(()));
+            })
+        });
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
+    }
+    fn list(f: impl FnOnce(&mut Cw) + Send + 'static) {
+        let _ = slint::invoke_from_event_loop(move || with(f));
+    }
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        let mut text = String::new();
+        let mut last = 0.0;
+        let mut note = |what: &str| {
+            let (private, ram) = crate::monitor::own_memory();
+            let (private, ram) = (private as f64 / 1_048_576.0, ram as f64 / 1_048_576.0);
+            text += &format!("{what:<44} private {private:6.0} ({:+5.0})  in RAM {ram:6.0}\n", private - last);
+            last = private;
+            let _ = std::fs::write(&out, &text);
+        };
+        wait(2500);
+        note("main window, home");
+        let ids: Vec<String> = crate::library::games().iter().filter(|g| crate::library::art::path(g, crate::library::art::Pic::Hero).is_some()).map(|g| g.id.clone()).take(14).collect();
+        ask(|u| u.go("games", ""));
+        wait(2500);
+        note("games page");
+        for (n, id) in ids.into_iter().enumerate() {
+            ask(move |u| u.go("game", &id));
+            wait(1300);
+            if n == 0 || n == 6 || n == 13 {
+                note(&format!("a game's page, number {}", n + 1));
+            }
+        }
+        ask(|u| u.go("home", ""));
+        wait(800);
+        note("back to home");
+        ask(|u| {
+            u.on_hide();
+            let _ = u.win.hide();
+        });
+        wait(1200);
+        note("main window closed");
+        for n in 1..=16 {
+            open();
+            wait(if n == 1 { 1500 } else { 350 });
+            // (Its own watch closes it when another window is in front.)
+            if n == 1 {
+                note("clipboard open the first time");
+                for _ in 0..12 {
+                    list(|c| c.step(1, false));
+                    wait(120);
+                }
+                note("  12 clips further");
+            }
+            list(|c| c.hide());
+            wait(250);
+            if n == 1 || n == 16 {
+                note(&format!("clipboard closed, {n} times"));
+            }
+        }
+        open();
+        wait(400);
+        for n in 1..=6 {
+            list(|c| c.open_view());
+            wait(500);
+            list(|c| c.close_view());
+            wait(250);
+            if n == 1 || n == 6 {
+                note(&format!("large view closed, {n} times"));
+            }
+        }
+        list(|c| c.hide());
+        ask(super::mixer::ready);
+        wait(1200);
+        note("mixer panel ready");
+        let _ = slint::invoke_from_event_loop(super::traymenu::ready);
+        wait(1200);
+        note("tray menu ready");
+        wait(6000);
+        note("6 seconds with nothing");
+        crate::end();
+    });
+}
+
+/// A development test (`--shot drawclips <txt> en`), to run apart from the
+/// user's clipboard: a picture of the history is drawn on and copied. It must
+/// come in as a new clip, picked, with the first one as it was. With `save`
+/// only the window to save it in is tried, and nothing is copied.
+pub fn try_draw(out: String, arg: String) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetClientRect, GetWindow, PostMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+    use windows::core::w;
+    fn ask(f: impl FnOnce(&mut Cw) -> String + Send + 'static) -> String {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = slint::invoke_from_event_loop(move || with(move |c| drop(tx.send(f(c)))));
+        rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| "no answer".into())
+    }
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        let snip = || unsafe { FindWindowW(w!("InputForgeScreenshot"), None) }.unwrap_or_default();
+        let until = |on: bool| (0..60).any(|_| { wait(50); snip().is_invalid() != on });
+        if arg != "save" {
+            crate::clips::start();
+        }
+        wait(700);
+        // A picture bigger than the screen, copied as any app would.
+        let (pw, ph) = (2400u32, 1500u32);
+        let px: Vec<u8> = (0..ph).flat_map(|y| (0..pw).flat_map(move |x| [(x % 200) as u8, (y % 200) as u8, 90, 255])).collect();
+        let saving = arg == "save";
+        let copied = !saving && crate::snip::copy_image(pw, ph, &px);
+        wait(if saving { 0 } else { 1500 });
+        open();
+        wait(2000);
+        if saving {
+            // On the user's own clipboard: nothing is copied, only shown.
+            let _ = std::fs::write(crate::clips::image_path(1), crate::sysinfo::encode_png(pw, ph, &px));
+            ask(|c| {
+                c.all = vec![Clip { id: 1, kind: Kind::Image, text: "2400 × 1500".into(), html: None, rtf: None, w: 2400, h: 1500, time: now(), created: now(), pinned: false, app: "test".into(), hash: 0, note: String::new(), group: 0 }];
+                c.filter();
+                c.render();
+                String::new()
+            });
+        }
+        let state = |c: &mut Cw| format!("open {}, {} clips, at {}: {} (viewing {})", c.open, c.all.len(), c.cur, c.current().map_or(String::new(), |x| format!("#{} {}", x.id, x.text)), c.viewing);
+        let mut text = format!("copied {copied}; start: {}\n", ask(state));
+        let first = ask(|c| c.current().map_or(0, |x| x.id).to_string());
+        for (round, how) in ["from the list", "from the large view", "closed without copying"].into_iter().enumerate().skip(if saving { 3 } else { 0 }) {
+            let taken = ask(move |c| {
+                if round == 1 {
+                    c.open_view();
+                }
+                // Somewhere else in the list: the new one must still be found.
+                c.tab = PINNED;
+                c.key("e", true, false, false).to_string()
+            });
+            let up = until(true);
+            wait(500);
+            let h = snip();
+            let mut r = windows::Win32::Foundation::RECT::default();
+            unsafe {
+                let _ = GetClientRect(h, &mut r);
+            }
+            let post = |m: u32, wp: usize, x: i32, y: i32| {
+                unsafe {
+                    let _ = PostMessageW(Some(h), m, WPARAM(wp), LPARAM((y << 16 | x & 0xFFFF) as isize));
+                }
+                wait(40);
+            };
+            let (x, y) = (r.right / 2, r.bottom / 2);
+            // P, then a stroke across the middle.
+            post(WM_KEYDOWN, 0x50, 0, 0);
+            post(WM_LBUTTONDOWN, 1, x - 100, y);
+            for i in 1..=10 {
+                post(WM_MOUSEMOVE, 1, x - 100 + i * 20, y + round as i32 * 30);
+            }
+            post(WM_LBUTTONUP, 0, x + 100, y + round as i32 * 30);
+            let still = !snip().is_invalid();
+            let first_try = if round == 2 {
+                post(WM_KEYDOWN, 0x1B, 0, 0);
+                wait(300);
+                let up = !snip().is_invalid();
+                post(WM_KEYDOWN, 0x1B, 0, 0);
+                format!(", up after the first Esc {up}")
+            } else {
+                post(WM_KEYDOWN, 0x0D, 0, 0);
+                String::new()
+            };
+            let gone = until(false);
+            wait(2000);
+            text += &format!("{how}: key taken {taken}, opened {up} ({} × {}), still there after drawing {still}{first_try}, closed {gone}\n   then {}\n", r.right, r.bottom, ask(state));
+        }
+        // The window to save it in: over the drawing, which stays when it's cancelled.
+        ask(|c| {
+            c.draw_on();
+            String::new()
+        });
+        until(true);
+        wait(500);
+        let h = snip();
+        let mut r = windows::Win32::Foundation::RECT::default();
+        unsafe {
+            let _ = GetClientRect(h, &mut r);
+            let k = windows::Win32::UI::HiDpi::GetDpiForWindow(h) as f32 / 96.0;
+            let at = LPARAM((((r.bottom as f32 - 39.0 * k) as i32) << 16 | (r.right as f32 / 2.0 + 307.0 * k) as i32) as isize);
+            let _ = PostMessageW(Some(h), WM_LBUTTONDOWN, WPARAM(1), at);
+        }
+        let dialog = (0..80).find_map(|_| {
+            wait(50);
+            unsafe { FindWindowW(w!("#32770"), None) }.ok().filter(|d| !d.is_invalid())
+        });
+        wait(1500);
+        if let Some(d) = dialog {
+            use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, WM_CLOSE};
+            let mut above = d;
+            while !above.is_invalid() && above != h {
+                above = unsafe { GetWindow(above, windows::Win32::UI::WindowsAndMessaging::GW_HWNDNEXT) }.unwrap_or_default();
+            }
+            let owner = unsafe { GetWindow(d, GW_OWNER) }.unwrap_or_default();
+            unsafe {
+                let _ = PostMessageW(Some(d), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+            wait(1200);
+            text += &format!("save: its window is this one's {}, over it {}; cancelled: back to the drawing {}\n", owner == h, above == h, !snip().is_invalid());
+        } else {
+            text += "save: no window\n";
+        }
+        unsafe {
+            let _ = PostMessageW(Some(snip()), WM_KEYDOWN, WPARAM(0x1B), LPARAM(0));
+        }
+        text += &format!("Esc with nothing drawn: closed {}\n", until(false));
+        let changed = |id: u64| {
+            let read = std::fs::read(crate::clips::image_path(id)).ok().and_then(|b| crate::clips::load_png(&b));
+            read.map_or("no file".into(), |(w, h, now)| format!("{w} × {h}, {} pixels unlike the first", if now.len() == px.len() { now.chunks_exact(4).zip(px.chunks_exact(4)).filter(|(a, b)| a != b).count().to_string() } else { "?".into() }))
+        };
+        for c in crate::clips::newest().iter().filter(|c| c.kind == Kind::Image) {
+            text += &format!("#{}{}: {}\n", c.id, if c.id.to_string() == first { " (the first)" } else { "" }, changed(c.id));
+        }
+        let _ = std::fs::write(&out, text);
+        crate::end();
+    });
+}
+
+/// Development: the window with made-up clips, saved as a picture
+/// (`--shot clips <png> <lang> [list|picture|text]`): with its menu open, as it
+/// opens, or one of the clips large; `real`: what's in the data folder, as it
+/// opens for the user.
+pub fn shot(out: String, arabic: bool, what: String) {
     SHOOTING.with(|s| s.set(true));
-    show(0, POINT { x: 100, y: 100 });
+    for _ in 0..2 {
+        let t = std::time::Instant::now();
+        show(0, POINT { x: 100, y: 100 });
+        println!("opened in {} ms", t.elapsed().as_millis());
+        if what != "real" {
+            break;
+        }
+        // Closed and opened again: that's how it's mostly opened.
+        if CW.with(|c| c.borrow().as_ref().is_some_and(|c| c.all.len() > 1 && c.view_id == 0)) {
+            with(|c| {
+                c.view_id = 1;
+                c.hide();
+            });
+        }
+    }
     slint::Timer::single_shot(std::time::Duration::from_millis(300), move || {
         with(move |c| {
             c.watch.stop();
+            if what == "real" {
+                c.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+                let t = std::time::Instant::now();
+                let read = c.current().and_then(|x| std::fs::read(crate::clips::image_path(x.id)).ok()).and_then(|b| crate::clips::load_png(&b)).map(|p| (p.0, p.1));
+                println!("its picture {read:?} takes {} ms to read; {} clips", t.elapsed().as_millis(), c.all.len());
+                return;
+            }
             let t = now();
             let clip = |id: u64, kind: Kind, text: &str, app: &str, ago: i64, pinned: bool, note: &str, group: u64| Clip {
                 id,
@@ -1361,22 +1931,42 @@ pub fn shot(out: String, arabic: bool) {
             c.cur = 2;
             c.marks();
             c.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
-            // With the right-click menu open, and a submenu.
-            c.win.set_menu_x(160.0);
-            c.win.set_menu_y(250.0);
-            c.win.set_menu(1);
-            c.win.set_sub(2);
-            c.win.set_sub_y(203.0);
+            // A made-up picture: colors both ways, with a white frame.
+            let (w, h) = (1600u32, 900u32);
+            let px: Vec<u8> = (0..h).flat_map(|y| (0..w).flat_map(move |x| if x < 6 || y < 6 || x >= w - 6 || y >= h - 6 { [255, 255, 255, 255] } else { [(x * 255 / w) as u8, (y * 255 / h) as u8, 160, 255] })).collect();
+            c.big = Some((5, Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&px, w, h))));
+            match what.as_str() {
+                "list" | "text" => {}
+                "picture" => c.pick(3, false, false),
+                _ => {
+                    // With the right-click menu open, and a submenu.
+                    c.win.set_menu_x(360.0);
+                    c.win.set_menu_y(190.0);
+                    c.win.set_menu(1);
+                    c.win.set_sub(2);
+                    c.win.set_sub_y(236.0);
+                }
+            }
+            if matches!(what.as_str(), "picture" | "text") {
+                c.open_view();
+            }
         });
         // INPUTFORGE_CLICKS: used by hand first.
         let wait = super::clicks(700, |f| {
-            if let Some(w) = CW.with(|c| c.borrow().as_ref().map(|c| c.win.clone_strong())) {
-                f(w.window());
+            enum W {
+                List(ClipsWindow),
+                Large(ClipView),
+            }
+            match CW.with(|c| c.borrow().as_ref().map(|c| if c.viewing { W::Large(c.view.as_ref().unwrap().clone_strong()) } else { W::List(c.win.clone_strong()) })) {
+                Some(W::List(w)) => f(w.window()),
+                Some(W::Large(w)) => f(w.window()),
+                None => {}
             }
         });
         slint::Timer::single_shot(std::time::Duration::from_millis(wait.max(1200)), move || {
             with(move |c| {
-                if let Ok(img) = c.win.window().take_snapshot() {
+                let w = if let (true, Some(v)) = (c.viewing, &c.view) { v.window() } else { c.win.window() };
+                if let Ok(img) = w.take_snapshot() {
                     let png = crate::sysinfo::encode_png(img.width(), img.height(), img.as_bytes());
                     let _ = std::fs::write(&out, png);
                 }

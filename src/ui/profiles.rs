@@ -950,7 +950,8 @@ fn header(text: &str, row: i32) -> PickItem {
 
 /// Key items laid out in `cols` columns under their group headers.
 /// `pads`: gamepad buttons too (bindings; macros can't press them).
-pub fn key_items(query: &str, cols: i32, selected: Option<(&str, &str)>, pads: bool) -> (Vec<PickItem>, i32) {
+/// `wheel`: with the mouse wheel's notches (they can't be held).
+pub fn key_items(query: &str, cols: i32, selected: Option<(&str, &str)>, pads: bool, wheel: bool) -> (Vec<PickItem>, i32) {
     let q = query.trim().to_lowercase();
     let mut out = Vec::new();
     let mut row = 0;
@@ -959,7 +960,7 @@ pub fn key_items(query: &str, cols: i32, selected: Option<(&str, &str)>, pads: b
         groups.insert(1, keys::pad_group());
     }
     for (title, list) in groups {
-        let ks: Vec<_> = list.into_iter().filter(|(d, k)| q.is_empty() || keys::label(d, k, false).to_lowercase().contains(&q)).collect();
+        let ks: Vec<_> = list.into_iter().filter(|(_, k)| wheel || !k.starts_with("Wheel")).filter(|(d, k)| q.is_empty() || keys::label(d, k, false).to_lowercase().contains(&q)).collect();
         if ks.is_empty() {
             continue;
         }
@@ -1005,7 +1006,7 @@ pub fn render_binding(u: &mut Ui) {
                 Some(Target::Key(d, k)) => Some((d.as_str(), k.as_str())),
                 _ => None,
             };
-            let (list, r) = key_items(&b.query, 4, sel, true);
+            let (list, r) = key_items(&b.query, 4, sel, true, true);
             items = list;
             rows = r;
         }

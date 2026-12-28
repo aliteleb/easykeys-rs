@@ -214,7 +214,7 @@ fn save_macro(msg: &Value) -> Reply {
     m["Name"] = json!(name);
     // Every line must parse, or the macro would silently do nothing.
     let holds: Vec<Value> = m["WhileHoldingKeys"].as_array().into_iter().flatten().map(|h| h["Steps"].clone()).collect();
-    for part in ["OnPress", "WhileHolding", "OnRelease"].iter().map(|p| m[*p].clone()).chain(holds) {
+    for part in ["OnPress", "WhileHolding", "OnRelease", "OnStart", "OnStop"].iter().map(|p| m[*p].clone()).chain(holds) {
         for line in part.as_array().cloned().unwrap_or_default() {
             let text = line.as_str().unwrap_or("");
             if crate::data::Step::parse(text).is_none() {
@@ -318,6 +318,13 @@ fn test_macro(msg: &Value) -> Reply {
         std::thread::sleep(std::time::Duration::from_millis(600));
         let stop = std::sync::atomic::AtomicBool::new(false);
         crate::engine::macros::run(&m.on_press, &stop);
+        if m.kind == crate::data::MacroKind::Toggle {
+            // Once around its loop, or a moment on.
+            crate::engine::macros::run(&m.while_holding, &stop);
+            if m.while_holding.is_empty() {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        }
         crate::engine::macros::run(&m.on_release, &stop);
     });
     Ok(Value::Null)

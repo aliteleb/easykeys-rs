@@ -18,8 +18,20 @@ pub enum Cmd {
     /// Saves the last minutes; the recording and the memory go on.
     SaveLast(Save, String),
     /// Keeps this many seconds in memory, with the screen or without; or nothing.
-    Keep(Option<(usize, What, Option<Quality>)>),
+    Keep(Option<(usize, What, Option<Kept>)>),
 }
+
+/// How the screen is kept in the last minutes.
+#[derive(Clone, Copy)]
+pub struct Kept {
+    pub quality: Quality,
+    /// Fewer pictures (`CALM`) while no game or full screen is in front.
+    pub calm: bool,
+}
+
+/// Pictures a second of a desktop: enough to follow it, at a quarter of the
+/// work 60 take.
+pub const CALM: u32 = 15;
 
 /// What happened, for the user.
 #[derive(Debug)]
@@ -175,6 +187,9 @@ fn writer(s: Save, name: String, rx: Receiver<Piece>, report: fn(Note)) {
 /// for this long, the devices are let go: Windows won't sleep while one is open.
 const AWAY: Duration = Duration::from_secs(300);
 
+/// How often to look whether a game or a full screen is in front.
+const LOOK: Duration = Duration::from_millis(500);
+
 fn since_input() -> Duration {
     use windows::Win32::System::SystemInformation::GetTickCount;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
@@ -202,7 +217,9 @@ fn run(rx: Receiver<Cmd>, report: fn(Note)) {
     // The screen being captured, where its pictures come out, and the last
     // minutes of them (`keep_screen`: how, when they're kept).
     let mut screen: Option<(Screen, Receiver<Out>)> = None;
-    let mut keep_screen: Option<Quality> = None;
+    let mut keep_screen: Option<Kept> = None;
+    // A game or a full screen is in front, and when that was looked at.
+    let mut lively = (true, Instant::now() - LOOK);
     // The seconds asked for.
     let mut asked = 0;
     let mut reel = Reel::default();
@@ -306,7 +323,7 @@ fn run(rx: Receiver<Cmd>, report: fn(Note)) {
         let want = match (&rec, keep_screen) {
             _ if no_screen.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) => None,
             (Some(Rec { screen: Some((q, m)), .. }), _) => Some((*q, Some(*m))),
-            (_, Some(q)) if !away => Some((q, None)),
+            (_, Some(k)) if !away => Some((k.quality, None)),
             _ => None,
         };
         let fits = |s: &Screen, (q, m): (Quality, Option<isize>)| s.quality == q && m.is_none_or(|m| m == s.monitor);
@@ -317,6 +334,13 @@ fn run(rx: Receiver<Cmd>, report: fn(Note)) {
                 screen = Some((Screen::start(w.0, w.1.unwrap_or_else(screen::main_screen), clock, tx), rx));
             }
             _ => {}
+        }
+        if let Some((s, _)) = &screen {
+            let calm = rec.as_ref().is_none_or(|r| r.screen.is_none()) && keep_screen.is_some_and(|k| k.calm) && s.quality.fps > CALM;
+            if calm && lively.1.elapsed() >= LOOK {
+                lively = (crate::sysinfo::full_screen() == Some(s.monitor) || !crate::library::track::running().is_empty(), Instant::now());
+            }
+            s.pace(if calm && !lively.0 { CALM } else { s.quality.fps });
         }
         let mut lost = None;
         if let Some((_, rx)) = &screen {

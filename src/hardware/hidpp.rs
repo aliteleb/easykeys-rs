@@ -15,6 +15,8 @@ pub const REPROG: u16 = 0x1B04;
 const PROFILES: u16 = 0x8100;
 const DPI: u16 = 0x2201;
 const RATE: u16 = 0x8060;
+/// Enough for a mouse that's still starting; one that can't isn't asked for good.
+const TRIES: u8 = 5;
 
 /// Collections of one physical Logitech device (or receiver) share a
 /// transport: requests go out on one, replies may come back on another.
@@ -46,22 +48,66 @@ struct Pending {
     tx: Sender<Option<Vec<u8>>>,
 }
 
+/// Which reports of a mouse are its buttons: the button spy's and the
+/// diverted controls' (their feature numbers on that mouse).
+#[derive(Clone, Copy)]
+struct Ears {
+    dev: u8,
+    spy: Option<u8>,
+    reprog: Option<u8>,
+}
+
+/// What a report says about buttons.
+pub enum Heard {
+    None,
+    /// A button spy report from this device index.
+    Spy(u8),
+    /// The diverted controls held now on this device index.
+    Controls(u8, Vec<u16>),
+}
+
 /// One HID++ transport: where requests are written and replies are matched.
 pub struct Link {
     pub key: String,
     pub pid: u16,
-    out: Arc<Device>,
+    out: Box<dyn Fn(&[u8]) -> bool + Send + Sync>,
     report_id: u8,
     gate: Mutex<()>,
     pending: Mutex<Option<Pending>>,
     /// The receiver said a device (re)connected: switched on, or woke up.
     pub woke: std::sync::atomic::AtomicBool,
+    /// Here and not in the leases: whoever sets a mouse up holds those, and
+    /// waits for replies that come through the same reader as the buttons.
+    ears: Mutex<Vec<Ears>>,
 }
 
 impl Link {
     pub fn new(key: String, pid: u16, out: Arc<Device>) -> Link {
-        let report_id = if out.info.output_len == 7 { 0x10 } else { 0x11 };
-        Link { key, pid, out, report_id, gate: Mutex::new(()), pending: Mutex::new(None), woke: std::sync::atomic::AtomicBool::new(false) }
+        let len = out.info.output_len;
+        Link::over(key, pid, len, Box::new(move |b| out.write(b)))
+    }
+
+    /// `len`: how long its requests are; `out` sends one.
+    fn over(key: String, pid: u16, len: u16, out: Box<dyn Fn(&[u8]) -> bool + Send + Sync>) -> Link {
+        let report_id = if len == 7 { 0x10 } else { 0x11 };
+        Link { key, pid, out, report_id, gate: Mutex::new(()), pending: Mutex::new(None), woke: std::sync::atomic::AtomicBool::new(false), ears: Mutex::new(Vec::new()) }
+    }
+
+    /// What `data` says about the buttons of its mice.
+    pub fn heard(&self, data: &[u8]) -> Heard {
+        if data.len() < 6 || data[0] != 0x11 {
+            return Heard::None;
+        }
+        for e in self.ears.lock().unwrap().iter().filter(|e| e.dev == data[1]) {
+            if Some(data[2]) == e.spy && data[3] == 0 {
+                return Heard::Spy(e.dev);
+            }
+            // Up to four controls at a time.
+            if Some(data[2]) == e.reprog && data[3] >> 4 == 0 && data.len() >= 12 {
+                return Heard::Controls(e.dev, (0..4).map(|i| (data[4 + i * 2] as u16) << 8 | data[5 + i * 2] as u16).filter(|c| *c != 0).collect());
+            }
+        }
+        Heard::None
     }
 
     /// Every report read on this transport passes through here.
@@ -91,7 +137,7 @@ impl Link {
         *self.pending.lock().unwrap() = Some(Pending { dev, feat, fnb, tx });
         let mut req = vec![self.report_id, dev, feat, fnb];
         req.extend_from_slice(params);
-        if !self.out.write(&req) {
+        if !(self.out)(&req) {
             *self.pending.lock().unwrap() = None;
             return None;
         }
@@ -105,7 +151,7 @@ impl Link {
         let _g = self.gate.lock().unwrap();
         let mut req = vec![self.report_id, dev, feat, (function << 4) | SW_ID];
         req.extend_from_slice(params);
-        let _ = self.out.write(&req);
+        let _ = (self.out)(&req);
     }
 
     pub fn feature(&self, dev: u8, id: u16) -> Option<u8> {
@@ -127,6 +173,12 @@ pub struct Lease {
     /// Controls diverted now: their presses come to InputForge instead of
     /// doing their normal job.
     pub diverted: Vec<u16>,
+    /// The ones that should be (a mouse that doesn't answer keeps its own).
+    wanted: Vec<u16>,
+    /// It didn't answer the last time: asleep, or switched off.
+    asleep: bool,
+    /// How often what it refused or didn't answer is tried again.
+    tries: u8,
     /// A spy button asked to keep its own job: the mouse stays on its own
     /// profile (its DPI button changes DPI), and the spy still reports.
     pub native: bool,
@@ -164,6 +216,9 @@ impl Lease {
                 reprog: reprog.filter(|_| !controls.is_empty()),
                 controls,
                 diverted: Vec::new(),
+                wanted: Vec::new(),
+                asleep: false,
+                tries: TRIES,
                 native: false,
                 dpi: None,
                 profiles: None,
@@ -172,6 +227,7 @@ impl Lease {
                 host: false,
                 desired_dpi: None,
             };
+            lease.listen();
             lease.host_mode();
             crate::log::info(&format!(
                 "Logitech {:04X}: button capture ready{}",
@@ -239,40 +295,81 @@ impl Lease {
         self.host = false;
     }
 
-    /// Still in host mode with the spy on? Recovers when the mouse reset
-    /// itself (sleep, reconnect). Returns false when capture was lost.
+    /// Tells the reader which reports are this mouse's buttons.
+    fn listen(&self) {
+        let mut all = self.link.ears.lock().unwrap();
+        all.retain(|e| e.dev != self.dev);
+        all.push(Ears { dev: self.dev, spy: self.spy, reprog: self.reprog });
+    }
+
+    /// Asks twice: one reply can get lost on the way (the air is busy).
+    fn ask(&self, feat: u8, function: u8) -> Option<Vec<u8>> {
+        let once = || self.link.request(self.dev, feat, function, &[]);
+        once().or_else(once)
+    }
+
+    /// Looks whether the buttons still come here, every few seconds. A mouse
+    /// that slept or was switched off may have forgotten any part of it, and
+    /// not every one says that it's back: it's told everything again. Returns
+    /// false when its buttons didn't come here for a while.
     pub fn maintain(&mut self) -> bool {
-        // Newer mice (G502 X…) wake from sleep still in host mode but with
-        // every control back to normal: ask, and divert them again.
-        let divert_lost = self.diversion_lost();
-        if divert_lost {
-            crate::log::info(&format!("Logitech {:04X}: buttons were reset (sleep or reconnect), taking them again", self.link.pid));
-            let want = std::mem::take(&mut self.diverted);
-            self.divert(&want);
+        let hosted = self.profiles.filter(|_| self.host && !self.native);
+        let answer = match hosted {
+            Some(prof) => self.ask(prof, 2).map(|r| r[4] == 2),
+            // Any question does.
+            None => self.ask(0, 1).map(|_| true),
+        };
+        let Some(ours) = answer else {
+            if std::mem::replace(&mut self.asleep, true) {
+                return true;
+            }
+            crate::log::info(&format!("Logitech {:04X}: the mouse is asleep or off", self.link.pid));
+            return false;
+        };
+        let slept = std::mem::take(&mut self.asleep);
+        if slept || !ours || self.diversion_lost() {
+            self.tries = TRIES;
+            self.take_again();
+            crate::log::info(&format!("Logitech {:04X}: {}, its buttons are taken again{}", self.link.pid, if slept { "the mouse is awake" } else { "the mouse was reset" }, if self.host || self.native { "" } else { " (not its DPI button)" }));
+            return false;
         }
-        let Some(prof) = self.profiles else { return !divert_lost };
-        if self.native {
-            return !divert_lost;
+        // Whether the spy is on can't be asked, and some mice turn it off by
+        // themselves: told again (it changes nothing when it's on).
+        if let Some(spy) = self.spy {
+            let _ = self.link.request(self.dev, spy, 1, &[]);
         }
-        if self.host && self.link.request(self.dev, prof, 2, &[]).map(|r| r[4]) == Some(2) {
-            return !divert_lost;
+        // Something it didn't answer to when it was set up.
+        let missing = (!self.native && !self.host) || self.diverted.len() < self.wanted.len();
+        if missing && self.tries > 0 {
+            self.tries -= 1;
+            self.take_again();
         }
-        let desired = self.desired_dpi;
+        true
+    }
+
+    /// Everything the mouse has to be told for its buttons to come here.
+    fn take_again(&mut self) {
         if self.spy.is_some()
             && let Some(spy) = self.link.feature(self.dev, SPY)
         {
             self.spy = Some(spy);
+            self.listen();
             let _ = self.link.request(self.dev, spy, 1, &[]);
         }
-        // A reset mouse forgets which controls were diverted.
-        let want = std::mem::take(&mut self.diverted);
-        self.divert(&want);
-        self.original_mode = None;
+        self.diverted.clear();
+        self.divert(&self.wanted.clone());
+        if self.native {
+            return;
+        }
+        let (desired, mode) = (self.desired_dpi, self.original_mode.take());
+        self.host = false;
         self.host_mode();
+        // Still in our mode, it doesn't say what it was in before.
+        self.original_mode = self.original_mode.or(mode);
         if let Some(d) = desired {
             let _ = self.set_dpi(d);
+            self.desired_dpi = Some(d);
         }
-        false
     }
 
     /// The first diverted control answers that it isn't diverted any more.
@@ -360,6 +457,7 @@ impl Lease {
     pub fn divert(&mut self, cids: &[u16]) {
         let Some(f) = self.reprog else { return };
         let want: Vec<u16> = cids.iter().copied().filter(|c| self.controls.contains(c)).collect();
+        self.wanted = want.clone();
         for c in self.diverted.clone() {
             if !want.contains(&c) {
                 let _ = self.link.request(self.dev, f, 3, &[(c >> 8) as u8, c as u8, 0x02, 0, 0]);
@@ -372,23 +470,6 @@ impl Lease {
             }
         }
         self.diverted = now;
-    }
-
-    /// The 16-button bitmap if `data` is a spy report for this lease.
-    pub fn buttons(&self, data: &[u8]) -> Option<u16> {
-        let spy = self.spy?;
-        (data.len() >= 6 && data[0] == 0x11 && data[1] == self.dev && data[2] == spy && data[3] == 0)
-            .then(|| (data[4] as u16) << 8 | data[5] as u16)
-    }
-
-    /// The diverted controls held down now, if `data` is a controls event
-    /// for this lease (up to four at a time).
-    pub fn held_controls(&self, data: &[u8]) -> Option<Vec<u16>> {
-        let f = self.reprog?;
-        if data.len() < 12 || data[0] != 0x11 || data[1] != self.dev || data[2] != f || data[3] >> 4 != 0 {
-            return None;
-        }
-        Some((0..4).map(|i| (data[4 + i * 2] as u16) << 8 | data[5 + i * 2] as u16).filter(|c| *c != 0).collect())
     }
 }
 
@@ -428,6 +509,201 @@ pub fn control_name(cid: u16) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A made-up wireless mouse, as its receiver passes it on.
+    #[derive(Default)]
+    struct Mouse {
+        /// A button spy (G305), or controls that can be diverted (G502 X).
+        has_spy: bool,
+        spy: bool,
+        diverted: Vec<u16>,
+        mode: u8,
+        dpi: u16,
+        asleep: bool,
+        /// How many requests from now on get no reply.
+        lost: u32,
+    }
+
+    const CONTROLS: [u16; 3] = [0x53, 0x56, 0xFD];
+
+    impl Mouse {
+        fn answer(&mut self, q: &[u8]) -> Option<Vec<u8>> {
+            if self.asleep || q[1] != 1 {
+                return None;
+            }
+            if self.lost > 0 {
+                self.lost -= 1;
+                return None;
+            }
+            let p = |i: usize| q.get(4 + i).copied().unwrap_or(0);
+            let word = |i: usize| (p(i) as u16) << 8 | p(i + 1) as u16;
+            let out: Vec<u8> = match (q[2], q[3] >> 4) {
+                (0, 0) => vec![match word(0) {
+                    SPY if self.has_spy => 8,
+                    REPROG if !self.has_spy => 9,
+                    PROFILES => 7,
+                    DPI => 6,
+                    _ => 0,
+                }],
+                (0, 1) => vec![4, 5, 0],
+                (8, 0) => vec![6],
+                (8, f) => {
+                    self.spy = f == 1;
+                    vec![]
+                }
+                (9, 0) => vec![CONTROLS.len() as u8],
+                (9, 1) => {
+                    let c = CONTROLS[p(0) as usize];
+                    vec![(c >> 8) as u8, c as u8, 0, 0, 0x20]
+                }
+                (9, 2) => vec![p(0), p(1), self.diverted.contains(&word(0)) as u8],
+                (9, 3) => {
+                    let c = word(0);
+                    self.diverted.retain(|x| *x != c);
+                    if p(2) & 1 != 0 {
+                        self.diverted.push(c);
+                    }
+                    vec![p(0), p(1)]
+                }
+                (7, 1) => {
+                    self.mode = p(0);
+                    vec![]
+                }
+                (7, 2) => vec![self.mode],
+                (7, 11) => vec![1],
+                (6, 0) => vec![1],
+                (6, 2) => vec![0, (self.dpi >> 8) as u8, self.dpi as u8],
+                (6, 3) => {
+                    self.dpi = word(1);
+                    vec![]
+                }
+                _ => vec![],
+            };
+            let mut r = vec![0x11, q[1], q[2], q[3]];
+            r.extend(out);
+            r.resize(20, 0);
+            Some(r)
+        }
+
+        /// Its extra button goes down: what it sends then, if it was told to.
+        fn press(&self) -> Option<Vec<u8>> {
+            let mut r = vec![0x11, 1, 8, 0, 0, 0x20];
+            if !self.has_spy {
+                r = vec![0x11, 1, 9, 0, 0, 0xFD];
+            }
+            r.resize(20, 0);
+            if self.has_spy { self.spy && self.mode == 2 } else { self.diverted.contains(&0xFD) }.then_some(r)
+        }
+    }
+
+    /// The mouse, its buttons taken, and how often its extra button was heard.
+    struct Desk {
+        mouse: Arc<Mutex<Mouse>>,
+        lease: Mutex<Lease>,
+        tx: Sender<Vec<u8>>,
+        heard: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Desk {
+        fn new(has_spy: bool) -> Desk {
+            let mouse = Arc::new(Mutex::new(Mouse { has_spy, mode: 1, dpi: 800, ..Default::default() }));
+            let (tx, rx) = channel::<Vec<u8>>();
+            let (m, t) = (mouse.clone(), tx.clone());
+            let out = move |q: &[u8]| {
+                if let Some(r) = m.lock().unwrap().answer(q) {
+                    let _ = t.send(r);
+                }
+                true
+            };
+            let link = Arc::new(Link::over("test".into(), 0xFFF0, 7, Box::new(out)));
+            let heard = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            // One reader for the replies and the buttons, as the real one.
+            let (l, h) = (link.clone(), heard.clone());
+            std::thread::spawn(move || {
+                for r in rx {
+                    l.on_report(&r);
+                    if matches!(l.heard(&r), Heard::Spy(1)) || matches!(l.heard(&r), Heard::Controls(1, c) if c == [0xFD]) {
+                        h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+            });
+            let mut lease = Lease::prepare(link).expect("it answers");
+            lease.divert(&[0x53, 0xFD]);
+            assert!(lease.host);
+            Desk { mouse, lease: Mutex::new(lease), tx, heard }
+        }
+
+        fn look(&self) -> bool {
+            self.lease.lock().unwrap().maintain()
+        }
+
+        fn button_works(&self) -> bool {
+            let before = self.heard.load(std::sync::atomic::Ordering::SeqCst);
+            if let Some(r) = self.mouse.lock().unwrap().press() {
+                let _ = self.tx.send(r);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+            self.heard.load(std::sync::atomic::Ordering::SeqCst) == before + 1
+        }
+    }
+
+    /// A wireless mouse sleeps and wakes, and its receiver says nothing:
+    /// whatever it forgot, its extra buttons are back at the next look.
+    #[test]
+    fn buttons_come_back_after_sleep() {
+        for has_spy in [true, false] {
+            let d = Desk::new(has_spy);
+            d.lease.lock().unwrap().set_dpi(1600);
+            assert!(d.button_works() && d.look() && d.button_works());
+            for (seen, mode) in [(true, 1), (true, 2), (false, 1), (false, 2)] {
+                d.mouse.lock().unwrap().asleep = true;
+                if seen {
+                    assert!(!d.look(), "held buttons are let go of, once");
+                    assert!(d.look());
+                }
+                {
+                    let mut m = d.mouse.lock().unwrap();
+                    (m.asleep, m.spy, m.mode, m.dpi) = (false, false, mode, 800);
+                    m.diverted.clear();
+                }
+                assert!(!d.button_works(), "it forgot");
+                d.look();
+                let what = format!("spy {has_spy}, sleep seen {seen}, mode {mode}");
+                assert!(d.button_works(), "{what}");
+                assert_eq!(d.mouse.lock().unwrap().diverted.len(), if has_spy { 0 } else { 2 }, "{what}");
+                assert_eq!(d.lease.lock().unwrap().original_mode, Some(1), "on exit it's put back: {what}");
+                assert!(d.look(), "nothing more to do: {what}");
+            }
+        }
+    }
+
+    /// A reply lost in the air isn't a mouse asleep: a held button stays held.
+    #[test]
+    fn one_lost_reply_is_nothing() {
+        let d = Desk::new(true);
+        for _ in 0..3 {
+            d.mouse.lock().unwrap().lost = 1;
+            assert!(d.look() && d.button_works());
+        }
+    }
+
+    /// It answered only half of it when it was set up (it was just waking).
+    #[test]
+    fn what_was_missed_is_tried_again() {
+        let d = Desk::new(false);
+        {
+            let mut l = d.lease.lock().unwrap();
+            l.diverted.clear();
+            (l.host, l.profiles) = (false, None);
+        }
+        d.mouse.lock().unwrap().diverted.clear();
+        (0..2).for_each(|_| {
+            d.look();
+        });
+        assert!(d.button_works() && d.lease.lock().unwrap().host);
+    }
+
     #[test]
     fn transport_key_merges_collections() {
         let a = r"\\?\hid#vid_046d&pid_c53f&mi_02&col01#9&2a5f4e4a&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
