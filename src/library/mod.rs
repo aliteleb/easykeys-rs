@@ -1047,6 +1047,7 @@ pub fn scan_in_background() {
         return;
     }
     let spawned = std::thread::Builder::new().name("library scan".into()).spawn(|| {
+        crate::priority::last();
         emit(Event::Library);
         scan();
         RUNNING.store(false, Ordering::Release);

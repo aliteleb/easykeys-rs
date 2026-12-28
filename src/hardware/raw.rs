@@ -68,6 +68,7 @@ pub fn start(on_event: impl Fn(RawEvent) + Send + Sync + 'static) {
         return;
     }
     let _ = std::thread::Builder::new().name("raw input".into()).spawn(|| unsafe {
+        crate::priority::first();
         let inst = GetModuleHandleW(None).unwrap_or_default().into();
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("InputForgeRawMouse"), ..Default::default() };
         RegisterClassW(&wc);

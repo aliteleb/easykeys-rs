@@ -32,6 +32,7 @@ pub fn start(on_change: impl Fn(Window) + Send + 'static) {
     std::thread::Builder::new()
         .name("foreground switcher".into())
         .spawn(move || {
+            crate::priority::first();
             let mut last: Option<Window> = None;
             let mut first = true;
             while rx.recv().is_ok() {
@@ -53,6 +54,7 @@ pub fn start(on_change: impl Fn(Window) + Send + 'static) {
     std::thread::Builder::new()
         .name("foreground hook".into())
         .spawn(|| unsafe {
+            crate::priority::first();
             let _hook = SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
                 EVENT_SYSTEM_FOREGROUND,

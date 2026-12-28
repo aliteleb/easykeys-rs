@@ -202,6 +202,7 @@ impl Pad {
             std::thread::Builder::new()
                 .name("playstation pad".into())
                 .spawn(move || {
+                    crate::priority::first();
                     let mut fails = 0;
                     while !stop.load(Ordering::Relaxed) {
                         match dev.read(200) {

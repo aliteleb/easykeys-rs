@@ -135,6 +135,7 @@ pub fn engine() -> &'static Engine {
         std::thread::Builder::new()
             .name("remaps".into())
             .spawn(move || {
+                crate::priority::first();
                 for (key, down) in rx {
                     input::press(&key, down);
                 }

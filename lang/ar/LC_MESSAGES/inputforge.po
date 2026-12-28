@@ -108,6 +108,9 @@ msgstr "‏بعد شهر"
 msgid "After a week"
 msgstr "‏بعد أسبوع"
 
+msgid "Ahead of other programs"
+msgstr "‏أولوية InputForge على باقي البرامج"
+
 msgid "Align"
 msgstr "‏محاذاة"
 
@@ -1730,6 +1733,9 @@ msgstr "‏اختصار"
 
 msgid "Shortcuts added. They work in every app."
 msgstr "‏أُضيف الاختصاران. يعملان في كل البرامج."
+
+msgid "Shortcuts and windows stay quick on a busy processor. If a game stutters, turn it off."
+msgstr "‏تبقى الاختصارات والنوافذ سريعة عند الضغط على المعالج. أوقفه إذا تقطّعت لعبة."
 
 msgid "Shortcuts open at once, even after hours in a game. When off, Windows may move it to the disk."
 msgstr "‏تُفتح الاختصارات فورًا حتى بعد ساعات من اللعب. عند الإيقاف قد ينقله Windows إلى القرص."

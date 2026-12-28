@@ -539,6 +539,7 @@ pub fn start() {
 }
 
 fn run() {
+    crate::priority::first();
     let s = shared();
     let mut config = config();
     let mut seen = s.config_gen.load(Ordering::Relaxed);

@@ -238,6 +238,7 @@ pub fn clean_old() {
 /// Clears the old ones a little after start, then twice a day.
 pub fn keep_clean() {
     let _ = std::thread::Builder::new().name("old recordings".into()).spawn(|| {
+        crate::priority::last();
         std::thread::sleep(Duration::from_secs(60));
         loop {
             clean_old();

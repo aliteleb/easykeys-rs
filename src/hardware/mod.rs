@@ -264,6 +264,7 @@ pub fn start() {
                 std::thread::Builder::new()
                     .name("hid reader".into())
                     .spawn(move || {
+                        crate::priority::first();
                         while !stop.load(Ordering::Relaxed) {
                             match o.dev.read(250) {
                                 Ok(Some(data)) => on_report(&o.dev.info, &data, link.as_deref()),

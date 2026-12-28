@@ -69,6 +69,7 @@ impl Runner {
             let keys = holds.iter().map(|(k, _)| k.clone()).collect();
             let stop = stop.clone();
             let _ = std::thread::Builder::new().name(format!("macro {} holds", m.name)).spawn(move || {
+                crate::priority::first();
                 for key in hrx {
                     if let Some((_, steps)) = holds.iter().find(|(k, _)| *k == key) {
                         run(steps, &stop);
@@ -83,6 +84,7 @@ impl Runner {
         let runner = Arc::new(Runner { kind: m.kind, held: held.clone(), looping: looping.clone(), tx, id, hold });
         let name = format!("macro {}", m.name);
         let _ = std::thread::Builder::new().name(name).spawn(move || {
+            crate::priority::first();
             while let Ok(()) = rx.recv() {
                 if stop.load(Ordering::Relaxed) {
                     break;

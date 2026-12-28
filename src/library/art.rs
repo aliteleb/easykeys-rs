@@ -116,6 +116,7 @@ pub fn prefetch_shots() {
         return;
     }
     let spawned = std::thread::Builder::new().name("library shots ahead".into()).spawn(|| {
+        crate::priority::last();
         let mut todo: Vec<Game> = super::games()
             .iter()
             .filter(|g| g.listed() && !g.hidden && g.art & ART_SHOTS == 0 && !g.steam_id.is_empty())
@@ -194,6 +195,7 @@ pub fn start() {
         return;
     }
     let spawned = std::thread::Builder::new().name("library art".into()).spawn(|| {
+        crate::priority::last();
         // Games asked for while it ran (a game picked by hand) are done too.
         let r = std::panic::catch_unwind(|| {
             for _ in 0..5 {

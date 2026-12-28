@@ -18,6 +18,7 @@ mod monitor;
 mod notify;
 mod overlay;
 mod picker;
+mod priority;
 mod ram;
 mod recorder;
 mod tools;
@@ -324,6 +325,7 @@ fn apply_startup_settings() {
             Ok(())
         });
     }
+    priority::set(setting("HighPriority", true));
     ram::start();
     ram::set(setting("KeepInRam", true));
     std::thread::spawn(|| {
@@ -347,6 +349,7 @@ pub fn settings_changed(key: &str) -> Option<String> {
         "ProfileSwitching" | "ActiveProfile" => app::app().apply(),
         "LockMicState" => mic::set_lock(setting(key, true)),
         "KeepInRam" => ram::set(setting(key, true)),
+        "HighPriority" => priority::set(setting(key, true)),
         "RecKeep" | "RecMinutes" | "RecWhat" | "RecKeepScreen" | "RecKeepCalm" | "RecVidSize" | "RecVidFps" | "RecVidQuality" | "RecVidPointer" => recorder::sync(),
         "MixLevel" | "TrayTools" => mixer::sync(),
         "MicRgbSync" => {

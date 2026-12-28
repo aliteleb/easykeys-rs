@@ -548,6 +548,7 @@ pub(crate) fn without_taskbar<T>(make: impl FnOnce() -> T) -> T {
 }
 
 pub fn run(start_hidden: bool) -> ! {
+    crate::priority::windows();
     {
         use slint::winit_030::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
         let mut b = EventLoop::<slint::winit_030::SlintEvent>::with_user_event();

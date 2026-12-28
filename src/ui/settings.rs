@@ -11,11 +11,12 @@ const POSITIONS: [&str; 8] = ["Top Left", "Top Center", "Top Right", "Middle Lef
 
 type Item = (&'static str, &'static str, &'static str, &'static str);
 
-const GENERAL: [Item; 5] = [
+const GENERAL: [Item; 6] = [
     ("StartEasyKeysOnSystemStartup", "startup", crate::i18n::mark("Start with Windows"), crate::i18n::mark("Starts InputForge in the tray when you sign in.")),
     ("RunAsadministrator", "admin", crate::i18n::mark("Run as administrator"), crate::i18n::mark("Needed for keys to work while an app that runs as administrator is in front.")),
     ("TrayOnTaskbar", "pin", crate::i18n::mark("Show the icons on the taskbar"), crate::i18n::mark("InputForge's icons stay next to the clock, not under the arrow (^).")),
     ("KeepInRam", "ram", crate::i18n::mark("Keep InputForge in RAM"), crate::i18n::mark("Shortcuts open at once, even after hours in a game. When off, Windows may move it to the disk.")),
+    ("HighPriority", "speed", crate::i18n::mark("Ahead of other programs"), crate::i18n::mark("Shortcuts and windows stay quick on a busy processor. If a game stutters, turn it off.")),
     ("AskStoreToPlay", "gamepad", crate::i18n::mark("Ask which store to play from"), crate::i18n::mark("For a game you own on more than one store, Play asks which copy to open, with the best one suggested. When off, the best one opens.")),
 ];
 const MIC: [Item; 2] = [
@@ -232,6 +233,7 @@ pub fn render(u: &mut Ui) {
         "gamepad" => icons.get_gamepad(),
         "pin" => icons.get_pin(),
         "ram" => icons.get_ram(),
+        "speed" => icons.get_speed(),
         _ => icons.get_monitor(),
     };
     let st = &u.doc["settings"];
@@ -239,7 +241,7 @@ pub fn render(u: &mut Ui) {
         items
             .iter()
             .filter(|i| i.0 != "TrayOnTaskbar" || super::traytools::can_place())
-            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: crate::i18n::tr(t).into(), desc: crate::i18n::tr(d).into(), icon: icon(i), on: truthy(&st[*k]) || (["TrayOnTaskbar", "KeepInRam"].contains(k) && st[*k].is_null()) })
+            .map(|(k, i, t, d)| SettingRow { key: (*k).into(), title: crate::i18n::tr(t).into(), desc: crate::i18n::tr(d).into(), icon: icon(i), on: truthy(&st[*k]) || (["TrayOnTaskbar", "KeepInRam", "HighPriority"].contains(k) && st[*k].is_null()) })
             .collect()
     };
     let (g, m, ind) = (rows(&GENERAL), rows(&MIC), rows(&INDICATORS));
