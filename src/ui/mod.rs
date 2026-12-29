@@ -5,9 +5,12 @@
 mod caption;
 mod gamepad;
 mod games;
+mod deepscan;
 mod emulation;
+mod account;
 mod addgame;
 mod big;
+pub(crate) mod board;
 mod hardware;
 mod home;
 pub(crate) mod keys;
@@ -185,6 +188,7 @@ pub(crate) struct Ui {
     pub hw: hardware::State,
     pub g: games::State,
     pub em: emulation::State,
+    pub dp: deepscan::State,
     pub ag: addgame::State,
     pub rec: recorder::State,
     /// Big Picture, while it is open.
@@ -201,7 +205,7 @@ pub(crate) struct Ui {
 pub fn shot(page: &str, arg: &str, out: &str, arabic: bool) {
     let (page, arg, out) = (page.to_string(), arg.to_string(), out.to_string());
     SHOT.with(|s| *s.borrow_mut() = Some((page, arg, out, arabic)));
-    run(true);
+    run(true, None);
 }
 
 thread_local! {
@@ -312,13 +316,22 @@ fn take_shot() {
         });
         return;
     }
+    if page == "board" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        board::shot(out, &arg);
+        return;
+    }
     if page == "big" {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         with(|u| {
             u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
             let _ = u.win.show();
         });
-        big::shot(out);
+        big::shot(out, arg);
         return;
     }
     if page == "clips" {
@@ -331,7 +344,7 @@ fn take_shot() {
         clips::shot(out, arabic, arg);
         return;
     }
-    let wait = if page == "emulators" || page == "find" || page == "add-game" { 12000 } else if page == "game" { 6000 } else { 2500 };
+    let wait = if page == "emulators" || (page == "deep" && !arg.is_empty()) || page == "find" || page == "add-game" { 12000 } else if page == "game" { 6000 } else { 2500 };
     with(move |u| {
         crate::i18n::set(if arabic { "ar" } else { "en" });
         u.win.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -369,6 +382,17 @@ fn take_shot() {
             u.go("game", &arg);
             u.render();
             games::edit_shot(u);
+        } else if page == "time" {
+            // The "Edit play time" window (`+` after the id: changed before).
+            u.go("game", arg.trim_end_matches('+'));
+            u.render();
+            games::time_shot(u, arg.ends_with('+'));
+        } else if page == "account" {
+            // The signed-in account's statistics, made up: "<id>+<look>".
+            let (id, look) = arg.split_once('+').unwrap_or((&arg, ""));
+            account::shot(u, look);
+            u.go("game", id);
+            u.render();
         } else if page == "pick" {
             // The window asking which store to play a game from.
             u.go("game", &arg);
@@ -377,6 +401,10 @@ fn take_shot() {
             // The emulators window; with a folder (arg), setting it up.
             u.go("games", "");
             emulation::shot(u, &arg);
+        } else if page == "deep" {
+            // Searching the disks: where to look, or ("run:folder") the results.
+            u.go("games", "");
+            deepscan::shot(u, &arg);
         } else if page == "tools" && !arg.is_empty() {
             // `--shot tools <png> [ar] <n>`: the tool with that number open.
             u.st().set_tool_sel(arg.trim_end_matches('+').parse().unwrap_or(0));
@@ -447,6 +475,23 @@ fn clicks(start: u64, on: fn(&dyn Fn(&slint::Window))) -> u64 {
             at += 40;
             later(at, v);
             at += 350;
+            continue;
+        }
+        // "key:Down": one of these keys.
+        if let Some(name) = item.strip_prefix("key:") {
+            use slint::platform::Key;
+            let k: SharedString = match name {
+                "Up" => Key::UpArrow,
+                "Down" => Key::DownArrow,
+                "Enter" => Key::Return,
+                "Delete" => Key::Delete,
+                "F2" => Key::F2,
+                _ => Key::Escape,
+            }
+            .into();
+            at += 40;
+            later(at, vec![WindowEvent::KeyPressed { text: k.clone() }, WindowEvent::KeyReleased { text: k }]);
+            at += 100;
             continue;
         }
         // "hide" closes the window to the clock, "show" opens it again (only
@@ -547,7 +592,8 @@ pub(crate) fn without_taskbar<T>(make: impl FnOnce() -> T) -> T {
     made
 }
 
-pub fn run(start_hidden: bool) -> ! {
+/// `file`: a whiteboard file to open, in place of the main window.
+pub fn run(start_hidden: bool, file: Option<std::path::PathBuf>) -> ! {
     crate::priority::windows();
     {
         use slint::winit_030::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
@@ -655,6 +701,7 @@ pub fn run(start_hidden: bool) -> ! {
         hw: Default::default(),
         g: Default::default(),
         em: Default::default(),
+        dp: Default::default(),
         ag: Default::default(),
         rec: Default::default(),
         bp: None,
@@ -683,7 +730,12 @@ pub fn run(start_hidden: bool) -> ! {
         let _ = slint::invoke_from_event_loop(move || with(move |u| u.on_engine(e)));
     });
     crate::single_instance::listen(|| {
-        let _ = slint::invoke_from_event_loop(|| with(|u| u.show()));
+        // A board opened from its folder, or only InputForge again.
+        let files = crate::single_instance::take_files();
+        let _ = slint::invoke_from_event_loop(move || match files.into_iter().last() {
+            Some(f) => board::open(Some(f)),
+            None => with(|u| u.show()),
+        });
     });
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(|e: MenuEvent| {
         let id = e.id.0.clone();
@@ -699,7 +751,7 @@ pub fn run(start_hidden: bool) -> ! {
         }
     }));
 
-    if SHOT.with(|s| s.borrow().is_none()) {
+    if SHOT.with(|s| s.borrow().is_none()) || std::env::var_os("INPUTFORGE_FRAMES").is_some() {
         perf::watch();
     }
     if SHOT.with(|s| s.borrow().is_some()) {
@@ -712,11 +764,15 @@ pub fn run(start_hidden: bool) -> ! {
     if cfg!(feature = "live-ui") {
         with(mixer::ready);
         traymenu::ready();
+        with(board::ready);
     } else {
         slint::Timer::single_shot(std::time::Duration::from_millis(2500), || when_idle("tray menu", traymenu::ready));
         slint::Timer::single_shot(std::time::Duration::from_secs(4), || when_idle("mixer panel", || with(mixer::ready)));
+        slint::Timer::single_shot(std::time::Duration::from_secs(6), || when_idle("whiteboard", || with(board::ready)));
     }
-    if !start_hidden {
+    if let Some(f) = file {
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || board::open(Some(f)));
+    } else if !start_hidden {
         with(|u| u.show());
     }
     settings::watch_updates();
@@ -782,7 +838,9 @@ fn wire(win: &AppWindow) {
     tools::wire(&api);
     recorder::wire(&api);
     games::wire(&api);
+    account::wire(&api);
     emulation::wire(&api);
+    deepscan::wire(&api);
     addgame::wire(&api);
 }
 
@@ -825,7 +883,7 @@ impl Ui {
         }
         if hwnd != MAIN_HWND.swap(hwnd, std::sync::atomic::Ordering::Relaxed) {
             decorate(hwnd);
-            caption::install(hwnd);
+            caption::install(hwnd, false);
             stop_raw_keyboard();
             // What moves on the page starts moving again.
             recorder::changed(self);
@@ -913,6 +971,7 @@ impl Ui {
         self.tray = None;
         traytools::clear();
         engine().set_paused(true);
+        board::leave();
         recorder::leave(self);
         crate::recorder::shutdown();
         crate::mixer::shutdown();
@@ -1371,10 +1430,12 @@ impl Ui {
             }
             // No page shows the library yet.
             EngineEvent::Library => {
-                games::changed(self);
+                if !big::alone(self) {
+                    games::changed(self);
+                }
                 big::changed(self);
             }
-            EngineEvent::Nav(n) => big::nav(self, n),
+            EngineEvent::Nav(n) => big::pad(self, n),
             EngineEvent::Mixer => mixer::changed(self),
             EngineEvent::Recorder => {
                 self.push_status();

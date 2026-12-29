@@ -6,7 +6,7 @@
 
 use super::{Api, FindHit, PicChoice, StoreRow, Ui, spawn, with};
 use crate::i18n::tr;
-use crate::library::{self, Pick, Source, art, epicstore, igdb, steamstore};
+use crate::library::{self, Pick, Source, art, epicstore, gogstore, igdb, steamstore};
 use crate::trf;
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use std::path::Path;
@@ -234,8 +234,8 @@ fn search(u: &mut Ui) {
     s.set_ag_note("".into());
     spawn(
         move || {
-            // Steam first, then Epic's store, then IGDB (with the user's
-            // key): a game found twice shows once, from the first.
+            // Steam first, then Epic's store and GOG's, then IGDB (with the
+            // user's key): a game found twice shows once, from the first.
             let steam = steamstore::find(&query);
             let mut items = steam.clone().unwrap_or_default();
             let mut add = |more: Vec<steamstore::Item>| {
@@ -246,6 +246,7 @@ fn search(u: &mut Ui) {
                 }
             };
             add(epicstore::find(&query).into_iter().collect());
+            add(gogstore::find(&query).into_iter().collect());
             if key.set()
                 && let Ok(more) = igdb::find(&key, &query)
             {
@@ -496,6 +497,8 @@ fn pictures(u: &mut Ui) {
         move || {
             let p = if let Some(slug) = it.appid.strip_prefix("epic:") {
                 epicstore::pictures(slug).unwrap_or_default()
+            } else if let Some(id) = it.appid.strip_prefix("gog:") {
+                gogstore::pictures(id).unwrap_or_default()
             } else if let Some(id) = it.appid.strip_prefix("igdb:") {
                 igdb::pictures(&key, id).unwrap_or_default()
             } else {

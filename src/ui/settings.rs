@@ -77,6 +77,14 @@ pub fn wire(api: &Api) {
             set(u, "IgdbSecret".into(), json!(secret));
         })
     });
+    api.on_set_henrik(|key| {
+        let key = crate::library::valorant::clean_key(&key);
+        with(move |u| {
+            if u.doc["settings"][super::account::KEY].as_str().unwrap_or("") != key {
+                super::account::set_key(u, key);
+            }
+        })
+    });
     api.on_clear_library(|| {
         with(|u| {
             let text = crate::i18n::tr("Clear your game library? Every game, its play time and its pictures go, and InputForge won't look for games until you ask it to. A copy of the library is kept in the data folder (library-previous).");
@@ -95,11 +103,13 @@ pub fn wire(api: &Api) {
     api.on_export_data(|| {
         with(|u| {
             let s = u.st();
-            let parts = crate::backup::Parts { profiles: s.get_backup_profiles(), library: s.get_backup_library(), clipboard: s.get_backup_clips() };
-            if !parts.profiles && !parts.library && !parts.clipboard {
+            let parts = crate::backup::Parts { profiles: s.get_backup_profiles(), library: s.get_backup_library(), boards: s.get_backup_boards(), clipboard: s.get_backup_clips() };
+            if !parts.profiles && !parts.library && !parts.boards && !parts.clipboard {
                 u.toast(&crate::i18n::tr("Pick at least one part to back up."), 2);
                 return;
             }
+            // An open board, as it is now.
+            super::board::settled();
             spawn(
                 move || {
                     let name = format!("InputForge backup {}.zip", today());
@@ -198,11 +208,10 @@ pub fn push_theme(u: &Ui) {
     let name = u.doc["settings"]["UiTheme"].as_str().unwrap_or("Hub");
     let i = THEMES.iter().position(|t| *t == name).unwrap_or(0) as i32;
     let theme = u.win.global::<Theme>();
-    if theme.get_rtl() != crate::i18n::is_arabic() {
+    if theme.get_rtl() != crate::i18n::is_arabic() || theme.get_style() != i {
         theme.set_rtl(crate::i18n::is_arabic());
-    }
-    if theme.get_style() != i {
         theme.set_style(i);
+        super::board::restyle(i);
     }
 }
 
@@ -256,10 +265,13 @@ pub fn render(u: &mut Ui) {
     u.st().set_upd_auto(st["AutoCheckUpdates"].is_null() || truthy(&st["AutoCheckUpdates"]));
     u.st().set_backup_profiles(st["BackupProfiles"].is_null() || truthy(&st["BackupProfiles"]));
     u.st().set_backup_library(st["BackupLibrary"].is_null() || truthy(&st["BackupLibrary"]));
+    u.st().set_backup_boards(st["BackupBoards"].is_null() || truthy(&st["BackupBoards"]));
     u.st().set_backup_clips(truthy(&st["BackupClipboard"]));
     let (id, secret) = (st["IgdbId"].as_str().unwrap_or("").to_string(), st["IgdbSecret"].as_str().unwrap_or("").to_string());
     u.st().set_set_igdb_id(id.into());
     u.st().set_set_igdb_secret(secret.into());
+    u.st().set_set_val_rank(truthy(&st[super::account::RANK]));
+    u.st().set_set_henrik(st[super::account::KEY].as_str().unwrap_or("").into());
 }
 
 // ---------------------------------------------------------------- updates
@@ -377,13 +389,16 @@ fn today() -> String {
 /// "11 profiles, 15 macros and 6 mouse buttons · 304 games · the clipboard
 /// history": the parts a backup has.
 fn what_inside(v: &Value) -> String {
-    let has = |k: &str| v["parts"][k].as_bool().unwrap_or(!v["parts"].is_object() && k != "clipboard");
+    let has = |k: &str| v["parts"][k].as_bool().unwrap_or(!v["parts"].is_object() && k != "clipboard" && k != "boards");
     let mut out = Vec::new();
     if has("profiles") {
         out.push(crate::trf!("{} profiles, {} macros and {} mouse buttons", v["profiles"], v["macros"], v["maps"]));
     }
     if has("library") {
         out.push(crate::trf!("{} games with their pictures", v["games"]));
+    }
+    if has("boards") {
+        out.push(crate::trf!("the whiteboard's boards ({})", v["boards"]));
     }
     if has("clipboard") {
         out.push(crate::i18n::tr("the clipboard history"));

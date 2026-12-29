@@ -21,9 +21,11 @@ const BUTTON_WIDTH: f64 = 46.0;
 /// How far in from the edge the window can be resized.
 const BORDER: f64 = 6.0;
 
-pub fn install(hwnd: isize) {
+/// `board`: the whiteboard's window, whose small buttons are its own (only the
+/// edges are answered for it); else the main one.
+pub fn install(hwnd: isize, board: bool) {
     unsafe {
-        let _ = SetWindowSubclass(HWND(hwnd as _), Some(proc_), 0xEA51, 0);
+        let _ = SetWindowSubclass(HWND(hwnd as _), Some(proc_), 0xEA51, board as usize);
     }
 }
 
@@ -46,7 +48,7 @@ fn over_max(h: HWND, lp: LPARAM) -> bool {
 
 /// The resize edge under a screen point, if any. None over the caption
 /// buttons (minimize, maximize, close) and while maximized.
-fn edge(h: HWND, lp: LPARAM) -> Option<u32> {
+fn edge(h: HWND, lp: LPARAM, board: bool) -> Option<u32> {
     let mut pt = POINT { x: (lp.0 & 0xFFFF) as i16 as i32, y: ((lp.0 >> 16) & 0xFFFF) as i16 as i32 };
     let mut rc = RECT::default();
     unsafe {
@@ -57,7 +59,7 @@ fn edge(h: HWND, lp: LPARAM) -> Option<u32> {
         let (x, y) = (pt.x as f64, pt.y as f64);
         let (w, hgt) = (rc.right as f64, rc.bottom as f64);
         let bx = if crate::i18n::is_arabic() { w - x } else { x };
-        if bx >= w - 3.0 * BUTTON_WIDTH * scale && y < BAR_HEIGHT * scale {
+        if !board && bx >= w - 3.0 * BUTTON_WIDTH * scale && y < BAR_HEIGHT * scale {
             return None;
         }
         let b = BORDER * scale;
@@ -84,11 +86,12 @@ fn set(hover: bool, pressed: bool) {
     });
 }
 
-unsafe extern "system" fn proc_(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+unsafe extern "system" fn proc_(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, data: usize) -> LRESULT {
+    let board = data == 1;
     match msg {
-        WM_NCHITTEST if over_max(h, lp) => return LRESULT(HTMAXBUTTON as isize),
+        WM_NCHITTEST if !board && over_max(h, lp) => return LRESULT(HTMAXBUTTON as isize),
         WM_NCHITTEST => {
-            if let Some(e) = edge(h, lp) {
+            if let Some(e) = edge(h, lp, board) {
                 return LRESULT(e as isize);
             }
         }

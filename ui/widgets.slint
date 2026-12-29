@@ -15,7 +15,7 @@ export component Icon {
     preferred-height: size;
     // Right to left: only arrows point the other way; other icons (a check,
     // a mouse…) are drawn as they are.
-    property <bool> directional: root.d == Icons.arrow-right || root.d == Icons.chevron-left || root.d == Icons.chevron-right || root.d == Icons.back;
+    property <bool> directional: root.d == Icons.arrow-right || root.d == Icons.chevron-left || root.d == Icons.chevron-right || root.d == Icons.back || root.d == Icons.undo || root.d == Icons.redo;
     Path {
         transform-scale-x: root.directional ? 100% : Theme.flip;
         commands: root.d;
@@ -599,6 +599,8 @@ export component TextBox inherits Rectangle {
     in property <bool> enabled: true;
     in property <InputType> input-type: InputType.text;
     in property <bool> autofocus: false;
+    /// With the x that empties it (not in the cells of a small table).
+    in property <bool> clearable: true;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
@@ -620,7 +622,7 @@ export component TextBox inherits Rectangle {
     fta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
     HorizontalLayout {
         padding-left: 11px;
-        padding-right: root.text != "" && root.enabled ? 5px : 11px;
+        padding-right: root.text != "" && root.enabled && root.clearable ? 5px : 11px;
         spacing: 8px;
         if root.icon != "": Icon { d: root.icon; size: 15px; color: input.has-focus ? Theme.text2 : Theme.muted; }
         Rectangle {
@@ -653,7 +655,7 @@ export component TextBox inherits Rectangle {
             }
         }
         // Empties it (the page hears it as typed).
-        if root.text != "" && root.enabled: Rectangle {
+        if root.text != "" && root.enabled && root.clearable: Rectangle {
             width: 26px;
             VerticalLayout {
                 alignment: center;

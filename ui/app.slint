@@ -12,7 +12,7 @@ import { LearnDialog, SettingsPage, ConfirmDialog, UpdateDialog } from "pages/ot
 import { ToolsPage } from "pages/tools.slint";
 import { GamepadPage, GpAddDialog } from "pages/gamepad.slint";
 import { GuidePage } from "pages/guide.slint";
-import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, AddGameDialog, PickStoreDialog, GameEditDialog } from "pages/games.slint";
+import { GamesPage, GamePage, CollectionsDialog, EmulatorsDialog, DeepScanDialog, AddGameDialog, PickStoreDialog, GameEditDialog, PlayTimeDialog } from "pages/games.slint";
 
 import { SetupWindow } from "setup.slint";
 
@@ -21,8 +21,10 @@ import { ClipView } from "clipview.slint";
 import { TrayMenu, TrayItem } from "traymenu.slint";
 import { StatsPanel, StatItem } from "statsbar.slint";
 import { MixerPanel, MixDevice, MixApp } from "mixer.slint";
-import { BigWindow, BigRow, BigCard } from "big.slint";
-export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, ClipView, TrayMenu, TrayItem, StatsPanel, StatItem, MixerPanel, MixDevice, MixApp, BigWindow, BigRow, BigCard }
+import { BigWindow, BigRow, BigCard, BigFrames } from "big.slint";
+import { BoardWindow, BoardState, BoardApi, BoardCard, BoardTpl, BoardChartPreset, BoardChartRow, BoardKeyRow, BoardPort } from "board/window.slint";
+export { State, Api, Icons, Theme, SetupWindow, ClipsWindow, ClipRow, ClipTab, ClipView, TrayMenu, TrayItem, StatsPanel, StatItem, MixerPanel, MixDevice, MixApp, BigWindow, BigRow, BigCard, BigFrames,
+    BoardWindow, BoardState, BoardApi, BoardCard, BoardTpl, BoardChartPreset, BoardChartRow, BoardKeyRow, BoardPort }
 
 /// A side menu button: the icon with its name under it.
 component NavItem inherits Rectangle {
@@ -296,8 +298,10 @@ export component AppWindow inherits Window {
     if State.modal == "update": UpdateDialog { }
     if State.modal == "collections": CollectionsDialog { }
     if State.modal == "game-edit": GameEditDialog { }
+    if State.modal == "game-time": PlayTimeDialog { }
     if State.modal == "pick-store": PickStoreDialog { }
     if State.modal == "emulators": EmulatorsDialog { }
+    if State.modal == "deep": DeepScanDialog { }
     if State.modal == "add-game": AddGameDialog { }
     if State.modal == "gp-add": GpAddDialog { }
 

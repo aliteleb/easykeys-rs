@@ -11,7 +11,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 
 /// (id, the command's name for its shortcut, its label). The order is the
 /// page's `tray` index.
-pub const TOOLS: [(&str, &str, &str); 12] = [
+pub const TOOLS: [(&str, &str, &str); 13] = [
     ("snip", "Screenshot", "Screenshot"),
     ("ocr", "Copy Text From Screen", "Copy text from screen"),
     ("pick", "Pick Color", "Pick color"),
@@ -24,6 +24,7 @@ pub const TOOLS: [(&str, &str, &str); 12] = [
     ("rec", "Start or Stop Recording", "Record"),
     ("last", "Save Last Minutes", "Save the last minutes"),
     ("mixer", "Volume Mixer", "Volume mixer"),
+    ("board", "Whiteboard", "Whiteboard"),
 ];
 
 const PREFIX: &str = "tool:";
@@ -96,6 +97,7 @@ pub fn sync(u: &Ui) {
                 "ocr" => (ic.get_ocr(), None, None),
                 "pick" => (ic.get_eyedropper(), None, None),
                 "clips" => (ic.get_clipboard(), None, None),
+                "board" => (ic.get_draw(), None, None),
                 "mixer" => {
                     let (v, mute) = crate::mixer::main_volume().unwrap_or((100, false));
                     // Windows' own picture for it (see `draw`), then ours in case it isn't there.

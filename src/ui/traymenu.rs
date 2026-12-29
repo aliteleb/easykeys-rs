@@ -87,6 +87,7 @@ fn app_parts(u: &super::Ui, win: &TrayMenu) -> Parts {
     }
     rows.push(item("recs", tr("My recordings"), ic.get_list(), String::new(), -1, !rec.keeping));
     rows.push(item("mixer", tr("Volume mixer"), ic.get_volume(), keys_for(u, "Volume Mixer"), -1, false));
+    rows.push(item("board", tr("Whiteboard"), ic.get_draw(), keys_for(u, "Whiteboard"), -1, false));
     let tools = vec![
         picture_of("snip", tr("Screenshot"), ic.get_screenshot()),
         picture_of("ocr", tr("Copy text"), ic.get_ocr()),
@@ -432,6 +433,7 @@ pub(super) fn run(id: &str) {
         "awake" => crate::tools::run("Awake", ""),
         "monitor" => super::statsbar::toggle(),
         "mixer" => crate::tools::run("Mixer", ""),
+        "board" => crate::tools::run("Board", ""),
         "free" => crate::tools::run("FreeMem", ""),
         "rec" => crate::tools::run("Record", ""),
         "last" => crate::tools::run("SaveLast", ""),

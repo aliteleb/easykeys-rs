@@ -73,12 +73,13 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    const NAMES: [&str; 16] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory", "Start or Stop Recording", "Save Last Minutes", "Volume Mixer"];
+    const NAMES: [&str; 17] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory", "Start or Stop Recording", "Save Last Minutes", "Volume Mixer", "Whiteboard"];
     let all: Vec<slint::SharedString> = NAMES.iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
     let chips: Vec<slint::ModelRc<super::ToolUse>> = NAMES.iter().map(|n| slint::ModelRc::new(slint::VecModel::from(chips(u, n)))).collect();
     let s = u.st();
     s.set_tool_chips(slint::ModelRc::new(slint::VecModel::from(chips)));
+    super::board::keys(first_use(u, "Whiteboard"));
     s.set_pk_format(fmt as i32);
     s.set_pk_zoom(int(&st["PickerZoom"], 3).clamp(0, 6) as i32);
     s.set_pk_avg(int(&st["PickerAvg"], 0).clamp(0, 4) as i32);

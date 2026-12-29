@@ -1,6 +1,7 @@
-//! A backup: one .zip with the parts picked, out of three:
+//! A backup: one .zip with the parts picked, out of four:
 //! - profiles: the settings, profiles, macros and mouse buttons (data.db)
 //! - library: the games (library.db, play days, every picture)
+//! - boards: the whiteboard's boards
 //! - clipboard: the clipboard history (its pictures can take gigabytes)
 //!
 //! Restoring unpacks it beside the data first (restore-pending) and starts
@@ -14,12 +15,14 @@ use std::path::{Path, PathBuf};
 const PENDING: &str = "restore-pending";
 const ART: &str = "library/art";
 const CLIPS: &str = "Clipboard";
+const BOARDS: &str = "whiteboard";
 
 /// Which parts a backup has.
 #[derive(Clone, Copy)]
 pub struct Parts {
     pub profiles: bool,
     pub library: bool,
+    pub boards: bool,
     pub clipboard: bool,
 }
 
@@ -73,6 +76,7 @@ pub fn export(path: &Path, parts: Parts) -> Result<Value, String> {
     let macros = doc["Macros"].as_array().map_or(0, |a| a.iter().filter(|m| m["Group"] != "BuiltIn").count());
     let mut pictures = 0;
     let mut clip_files = 0;
+    let mut boards = 0;
 
     let out = std::fs::File::create(path).map_err(|e| fail(&e))?;
     let mut z = zip::ZipWriter::new(std::io::BufWriter::new(out));
@@ -91,7 +95,7 @@ pub fn export(path: &Path, parts: Parts) -> Result<Value, String> {
                 add(&mut z, "playdays.json", &b)?;
             }
         }
-        let folders = [(ART, parts.library), (CLIPS, parts.clipboard)];
+        let folders = [(ART, parts.library), (BOARDS, parts.boards), (CLIPS, parts.clipboard)];
         for f in folders.into_iter().filter(|(_, on)| *on).map(|(f, _)| f) {
             let root = dir().join(f);
             for p in files_in(&root) {
@@ -99,10 +103,10 @@ pub fn export(path: &Path, parts: Parts) -> Result<Value, String> {
                 let name = rel.to_string_lossy().replace('\\', "/");
                 let Ok(b) = std::fs::read(&p) else { continue };
                 add(&mut z, &name, &b)?;
-                if f == CLIPS {
-                    clip_files += 1;
-                } else {
-                    pictures += 1;
+                match f {
+                    CLIPS => clip_files += 1,
+                    BOARDS => boards += (name.starts_with("whiteboard/boards/") && name.ends_with(".json")) as i32,
+                    _ => pictures += 1,
                 }
             }
         }
@@ -110,12 +114,13 @@ pub fn export(path: &Path, parts: Parts) -> Result<Value, String> {
             "InputForgeBackup": 1,
             "Version": env!("CARGO_PKG_VERSION"),
             "Made": crate::library::now(),
-            "parts": { "profiles": parts.profiles, "library": parts.library, "clipboard": parts.clipboard },
+            "parts": { "profiles": parts.profiles, "library": parts.library, "boards": parts.boards, "clipboard": parts.clipboard },
             "profiles": if parts.profiles { list("Profiles") } else { 0 },
             "macros": if parts.profiles { macros } else { 0 },
             "maps": if parts.profiles { list("HardwareMaps") } else { 0 },
             "games": games,
             "pictures": pictures,
+            "boards": boards,
             "clips": clip_files,
         });
         add(&mut z, "backup.json", serde_json::to_string_pretty(&info).unwrap_or_default().as_bytes())?;
@@ -204,8 +209,10 @@ pub fn apply_pending() {
         swap.push((from.join("playdays.json"), playdays(), keep.join("playdays.json")));
         swap.push((from.join(ART), dir().join(ART), keep.join(ART)));
     }
-    if from.join(CLIPS).is_dir() {
-        swap.push((from.join(CLIPS), dir().join(CLIPS), keep.join(CLIPS)));
+    for f in [BOARDS, CLIPS] {
+        if from.join(f).is_dir() {
+            swap.push((from.join(f), dir().join(f), keep.join(f)));
+        }
     }
     let mv = |a: &Path, b: &Path| {
         if !a.exists() {

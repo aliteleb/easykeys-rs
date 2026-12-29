@@ -12,6 +12,7 @@ InputForge is a small, fast tray app written in Rust with a [Slint](https://slin
 - **Microphone tools** — a global mute key, an on-screen indicator that glows while you talk, a screen-edge glow, notifications, and MSI Mystic Light sync.
 - **Volume mixer** — the volume and mute of every app and sound device in a panel by the clock. Drag an app onto another device to play it there, or play it on several at once, kept together and each with its own volume. Turn a quiet one up to 300%, or let it keep an even level by itself: loud parts come down, quiet ones go up. The wheel over its icon changes the volume.
 - **Recorder** — one shortcut starts and stops a recording of the sound, or of the screen with its sound in one MP4 file. It can also keep the last 1 to 30 minutes in memory and save them when you ask. The result is copied right away, and a list lets you play, copy, cut, rename and clear recordings.
+- **Whiteboard** — an endless board in a small window: pens, shapes, lines that stay fastened, sticky notes, text, tables, charts and pictures, with ready templates and your latest designs beside it. Saved when you press Save; exports as PNG, JPG, PDF or a board file.
 - **Light** — one ~40 MB exe, no runtime to install, starts in the tray.
 
 ---
@@ -263,6 +264,7 @@ src/
   hardware/          extra mouse buttons: Raw Input, Logitech HID++, HID reports, GM-226, MSI RGB
   mixer/             volumes, moving apps between devices, one app on several, past 100% and the automatic level
   recorder/          sound and screen recording, the last minutes in memory, the recordings folder
+  board/             the whiteboard: items, drawing, templates, charts, its files (its window is in ui/board)
   overlay/           on-screen badges, screen border, notifications
   mic.rs             microphone mute, lock and level meter
   startup.rs         start with Windows (scheduled task), elevation

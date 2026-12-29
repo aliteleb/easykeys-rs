@@ -1,0 +1,162 @@
+// The whiteboard: an endless board to draw on, in a small window of its own
+// that looks like the clipboard history's, with everything on one screen.
+// Rust (src/ui/board) fills it and runs what's picked.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { BIcons } from "icons.slint";
+import { Icon, Btn } from "../widgets.slint";
+import { BoardState, BoardApi, BoardCard, BoardTpl, BoardChartPreset, BoardChartRow, BoardKeyRow, BoardPort } from "state.slint";
+import { Look, T, BoardToast } from "parts.slint";
+import { NameBox } from "list.slint";
+import { BoardEditor } from "editor.slint";
+import { BoardConfirm, BoardSave, BoardChart, BoardShortcuts, BoardColor } from "dialogs.slint";
+
+export { BoardState, BoardApi, BoardCard, BoardTpl, BoardChartPreset, BoardChartRow, BoardKeyRow, BoardPort }
+
+component BarSep inherits Rectangle {
+    width: 1px;
+    Rectangle { y: 15px; height: parent.height - 30px; background: Theme.line2; }
+}
+
+/// The bar: drag it to move the window. (src/ui/board/mod.rs knows its height.)
+component TopBar inherits Rectangle {
+    height: 50px;
+    background: Theme.panel3;
+    // Their names too where there's room.
+    property <bool> named: root.width >= 800px;
+    property <bool> naming: BoardState.naming != "" && BoardState.naming-top;
+    function pop(what: string) {
+        BoardState.bar-pop = "";
+        BoardState.fly-y = 0px;
+        BoardState.fly = BoardState.fly == what ? "" : what;
+    }
+    WindowMoveArea {
+        TouchArea { double-clicked => { BoardApi.maximize(); } }
+    }
+    HorizontalLayout {
+        // (Placed by hand: the window's width comes first, not its texts'.)
+        x: 0px;
+        width: root.width;
+        padding-left: 14px;
+        padding-right: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 9px * Theme.round;
+                background: Theme.accent.with-alpha(0.18);
+                Icon { d: Icons.draw; size: 17px; color: Theme.accent; }
+            }
+        }
+        // Over the list, as wide as it is.
+        if root.named: T { width: 134px; text: "  " + @tr("Whiteboard"); color: #ffffff; font-size: 14px; font-weight: 700; }
+        if root.naming: VerticalLayout {
+            alignment: center;
+            NameBox { width: min(260px, max(120px, root.width - (root.named ? 700px : 470px))); }
+        }
+        // The board's name: a click changes it.
+        if !root.naming: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                height: 28px;
+                // As long as the name, with room left for the buttons.
+                width: min(nt.preferred-width + 16px, max(70px, root.width - (root.named ? 700px : 470px)));
+                border-radius: Look.r-small;
+                background: nta.has-hover ? #ffffff10 : transparent;
+                nt := T {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: BoardState.board-name;
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                nta := TouchArea {
+                    mouse-cursor: text;
+                    clicked => { BoardApi.act("ask-rename", ""); }
+                }
+            }
+        }
+        if BoardState.open-id != "": HorizontalLayout {
+            spacing: 5px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: BoardState.save-state == 0 ? Theme.ok : BoardState.save-state == 2 ? Theme.danger : BoardState.save-state == 4 ? Theme.muted : Theme.warn;
+                }
+            }
+            T { text: BoardState.save-state == 0 ? @tr("Saved") : BoardState.save-state == 1 ? @tr("Saving…") : BoardState.save-state == 2 ? @tr("Saving failed") : @tr("Not saved"); color: BoardState.save-state == 2 ? Theme.danger : Theme.muted; font-size: 11px; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // (Its name stays in a narrow window too.)
+        VerticalLayout { alignment: center; Btn { small: true; kind: BoardState.save-state == 2 || BoardState.save-state == 3 ? 1 : 3; icon: BIcons.save; text: @tr("Save"); clicked => { BoardApi.act("save", ""); } } }
+        VerticalLayout { alignment: center; Btn { small: true; kind: BoardState.fly == "bg" ? 0 : 3; icon: BIcons.grid; text: root.named ? @tr("Background") : ""; clicked => { root.pop("bg"); } } }
+        VerticalLayout { alignment: center; Btn { small: true; kind: BoardState.fly == "export" ? 0 : 3; icon: BIcons.export; text: root.named ? @tr("Export") : ""; clicked => { BoardState.export-sel-only = false; root.pop("export"); } } }
+        VerticalLayout { alignment: center; Btn { small: true; kind: BoardState.on-top ? 0 : 3; icon: Icons.pin; text: root.named ? @tr("On top") : ""; clicked => { BoardApi.act("on-top", ""); } } }
+        VerticalLayout { alignment: center; Btn { small: true; kind: BoardState.fly == "settings" ? 0 : 3; icon: Icons.settings; clicked => { root.pop("settings"); } } }
+        BarSep { }
+        HorizontalLayout {
+            spacing: 2px;
+            VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.minimize; clicked => { BoardApi.minimize(); } } }
+            VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: BoardState.maximized ? Icons.restore : Icons.maximize; clicked => { BoardApi.maximize(); } } }
+            VerticalLayout { alignment: center; Btn { small: true; kind: 3; icon: Icons.close; clicked => { BoardApi.close(); } } }
+        }
+    }
+}
+
+export component BoardWindow inherits Window {
+    title: BoardState.open-id != "" ? BoardState.board-name + " - " + @tr("Whiteboard") : @tr("Whiteboard") + " - InputForge";
+    preferred-width: 880px;
+    preferred-height: 560px;
+    min-width: 680px;
+    min-height: 420px;
+    background: Theme.panel;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    no-frame: true;
+    always-on-top: BoardState.on-top;
+    // The resize edges come from Windows (src/ui/caption.rs).
+    resize-border-width: 0px;
+
+    // Mirrored for Arabic; what's in it turns its texts back.
+    Rectangle {
+        transform-scale-x: Theme.flip;
+        VerticalLayout {
+            TopBar { }
+            Rectangle { height: 1px; background: Theme.line2; }
+            BoardEditor { vertical-stretch: 1; }
+        }
+
+        if BoardState.dialog == 3: BoardConfirm {
+            title: @tr("Delete this board?");
+            text: @tr("\"{}\" goes to the Recycle Bin.", BoardState.confirm-name);
+            yes: @tr("Delete");
+            confirmed => { BoardApi.act("delete-board", ""); }
+        }
+        if BoardState.dialog == 6: BoardChart { }
+        if BoardState.dialog == 8: BoardShortcuts { }
+        if BoardState.dialog == 10: BoardConfirm {
+            title: @tr("Clear all ink?");
+            text: @tr("Every pen and highlighter stroke on this board is removed. You can undo it.");
+            yes: @tr("Clear the ink");
+            confirmed => { BoardApi.act("clear-ink", ""); }
+        }
+        if BoardState.dialog == 11: BoardSave { }
+        if BoardState.pick-for != "": BoardColor { }
+
+        if BoardState.toast != "": BoardToast {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 48px;
+            text: BoardState.toast;
+        }
+    }
+}

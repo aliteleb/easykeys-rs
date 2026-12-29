@@ -1,0 +1,182 @@
+// What opens beside the tools besides their options: ready templates, a
+// table to put in, exporting, and the whiteboard's settings.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { BIcons } from "icons.slint";
+import { Icon, Btn, Toggle } from "../widgets.slint";
+import { BoardState as State, BoardApi as Api, BoardTpl } from "state.slint";
+import { Look, T, Label } from "parts.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component TemplateCard inherits Rectangle {
+    in property <BoardTpl> tpl;
+    callback clicked;
+    border-radius: Look.r-small;
+    background: ta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent.with-alpha(0.6) : Theme.line2;
+    clip: true;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        padding: 1px;
+        Rectangle {
+            vertical-stretch: 1;
+            background: #f7f8fa;
+            Image {
+                transform-scale-x: Theme.flip;
+                source: root.tpl.preview;
+                width: parent.width;
+                height: parent.height;
+                image-fit: contain;
+            }
+        }
+        Rectangle {
+            height: 24px;
+            T {
+                x: 7px;
+                width: parent.width - 14px;
+                height: parent.height;
+                text: root.tpl.name;
+                font-size: 11.5px;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// Two in a row, as many rows as the board has room for.
+export component TemplatesPanel inherits VerticalLayout {
+    in property <length> room;
+    property <length> cw: (300px - 20px - 8px - 8px) / 2;
+    property <length> all: Math.ceil(State.templates.length / 2) * 112px - 8px;
+    spacing: 7px;
+    Label { text: @tr("Templates"); }
+    ScrollView {
+        height: min(root.all, root.room - 44px);
+        content-height: root.all;
+        Rectangle {
+            y: 0;
+            height: root.all;
+            for t[i] in State.templates: TemplateCard {
+                x: Math.mod(i, 2) * (root.cw + 8px);
+                y: Math.floor(i / 2) * 112px;
+                width: root.cw;
+                height: 104px;
+                tpl: t;
+                clicked => { Api.act("insert-template", t.key); }
+            }
+        }
+    }
+}
+
+component Stepper inherits HorizontalLayout {
+    in property <string> title;
+    in-out property <int> value;
+    in property <int> min: 1;
+    in property <int> max: 30;
+    spacing: 4px;
+    T { text: root.title; font-size: 12px; horizontal-stretch: 1; }
+    Btn { small: true; icon: BIcons.minus; enabled: root.value > root.min; clicked => { root.value -= 1; } }
+    T { text: root.value; width: 28px; horizontal-alignment: center; font-weight: 700; }
+    Btn { small: true; icon: Icons.plus; enabled: root.value < root.max; clicked => { root.value += 1; } }
+}
+
+export component TablePanel inherits VerticalLayout {
+    spacing: 8px;
+    Label { text: @tr("Insert table"); }
+    Stepper { title: @tr("Rows"); value <=> State.table-rows; max: 30; }
+    Stepper { title: @tr("Columns"); value <=> State.table-cols; max: 15; }
+    HorizontalLayout {
+        T { text: @tr("Header row"); font-size: 12px; horizontal-stretch: 1; }
+        Toggle { on: State.table-header; toggled(v) => { State.table-header = v; } }
+    }
+    // A small picture of it.
+    Rectangle {
+        height: 72px;
+        border-radius: 3px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #adb5bd;
+        clip: true;
+        if State.table-header: Rectangle { y: 0; height: parent.height / State.table-rows; background: #4f6bed; }
+        for r in State.table-rows - 1: Rectangle { y: (r + 1) * parent.height / State.table-rows; height: 1px; background: #adb5bd; }
+        for c in State.table-cols - 1: Rectangle { x: (c + 1) * parent.width / State.table-cols; width: 1px; background: #adb5bd; }
+    }
+    Btn { small: true; kind: 1; icon: Icons.check; text: @tr("Insert"); clicked => { Api.act("insert-table", ""); } }
+}
+
+export component ExportPanel inherits VerticalLayout {
+    spacing: 4px;
+    Label { text: @tr("Export"); height: 20px; }
+    if State.has-sel: HorizontalLayout {
+        padding-bottom: 4px;
+        T { text: @tr("Only the selection"); font-size: 12px; horizontal-stretch: 1; }
+        Toggle { on: State.export-sel-only; toggled(v) => { State.export-sel-only = v; } }
+    }
+    for e in [
+        { icon: BIcons.image, text: @tr("PNG picture"), key: "png" },
+        { icon: BIcons.image, text: @tr("JPG picture"), key: "jpg" },
+        { icon: BIcons.file, text: @tr("PDF document"), key: "pdf" },
+        { icon: Icons.clipboard, text: @tr("Copy as picture"), key: "clip" },
+        { icon: Icons.download, text: @tr("Board file (.inkb)"), key: "inkb" },
+    ]: Rectangle {
+        height: 32px;
+        border-radius: Look.r-small;
+        background: eta.has-hover ? Theme.panel3 : Theme.panel2;
+        eta := TouchArea { mouse-cursor: pointer; clicked => { Api.act("export", e.key); } }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+            Icon { d: e.icon; size: 16px; }
+            T { text: e.text; font-size: 12.5px; font-weight: 600; horizontal-stretch: 1; }
+        }
+    }
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> sub;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 1px;
+        T { text: root.title; font-size: 12.5px; font-weight: 600; }
+        if root.sub != "": T { text: root.sub; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+export component SettingsPanel inherits VerticalLayout {
+    spacing: 10px;
+    Label { text: @tr("Whiteboard settings"); }
+    Row {
+        title: @tr("Dark board");
+        sub: @tr("White boards show dark, with black ink shown light.");
+        Toggle { on: State.dark-board; toggled(v) => { Api.act("dark-board", ""); } }
+    }
+    Row {
+        title: @tr("The shortcut that opens it");
+        sub: State.open-keys == "" ? @tr("None yet: set one on the Tools page.") : State.open-keys;
+        Btn { small: true; icon: Icons.command; text: State.open-keys == "" ? @tr("Set a shortcut") : @tr("Change"); clicked => { Api.act("tool-page", ""); } }
+    }
+    Row {
+        title: @tr("Keyboard shortcuts");
+        sub: @tr("The keys that work on a board.");
+        Btn { small: true; icon: Icons.keyboard; text: @tr("Show"); clicked => { State.fly = ""; State.dialog = 8; } }
+    }
+    Row {
+        title: @tr("Boards folder");
+        sub: @tr("Your boards are kept here.");
+        Btn { small: true; icon: Icons.folder; text: @tr("Open"); clicked => { Api.act("open-data", ""); } }
+    }
+}

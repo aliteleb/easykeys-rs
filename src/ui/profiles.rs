@@ -451,6 +451,7 @@ pub fn tool_icon(icons: &super::Icons<'_>, name: &str) -> SharedString {
         "Start or Stop Recording" => icons.get_wave(),
         "Save Last Minutes" => icons.get_history(),
         "Volume Mixer" => icons.get_volume(),
+        "Whiteboard" => icons.get_draw(),
         _ => icons.get_mic_off(),
     }
 }

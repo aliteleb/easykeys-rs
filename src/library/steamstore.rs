@@ -49,7 +49,7 @@ fn get_json(url: &str) -> Result<Value, String> {
     serde_json::from_slice(&body).map_err(|e| e.to_string())
 }
 
-fn encode(s: &str) -> String {
+pub(super) fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -109,6 +109,11 @@ fn items_in(ids: &[String], language: &str) -> Result<Vec<Item>, String> {
         });
     }
     Ok(out)
+}
+
+/// Which kind each of these apps is (0 a game); one the store doesn't have isn't there.
+pub fn kinds(ids: &[String]) -> Result<Vec<(String, i64)>, String> {
+    Ok(items_in(ids, "english")?.into_iter().filter(|i| !i.name.is_empty()).map(|i| (i.appid, i.kind)).collect())
 }
 
 /// The pictures a game has on the store, to choose from: covers (the best
@@ -209,7 +214,7 @@ pub fn details(appid: &str) -> Result<Details, String> {
 }
 
 /// Store text without its HTML and entities.
-fn clean_text(s: &str) -> String {
+pub(super) fn clean_text(s: &str) -> String {
     let mut out = String::new();
     let mut tag = false;
     for c in s.chars() {
@@ -274,10 +279,80 @@ pub fn search(name: &str) -> Result<Option<String>, String> {
     // Celebration"): once more by the name alone, without its subtitle or
     // edition, the result still checked against the game.
     let short = base(name);
-    if short.is_empty() || short == normalize(name) {
-        return Ok(None);
+    let again = !short.is_empty() && short != normalize(name);
+    if again && let Some(id) = best_match(name, &search_once(&short)?) {
+        return Ok(Some(id));
     }
-    Ok(best_match(name, &search_once(&short)?))
+    // The community's search: it names games without the store's tag lines
+    // ("Kingdom Rush" for "Kingdom Rush - Tower Defense") and puts the closest
+    // name first, not the newest game.
+    let mut hits = community(name);
+    if let Some(id) = best_match(name, &hits).or_else(|| only_one(name, &hits)) {
+        return Ok(Some(id));
+    }
+    if again {
+        hits = community(&short);
+    }
+    Ok(best_match(name, &hits))
+}
+
+fn community(term: &str) -> Vec<(String, String)> {
+    pace();
+    let Ok(v) = get_json(&format!("https://steamcommunity.com/actions/SearchApps/{}", encode(term))) else { return Vec::new() };
+    v.as_array().into_iter().flatten().filter_map(|i| Some((i["appid"].as_str()?.to_string(), i["name"].as_str()?.to_string()))).collect()
+}
+
+/// The only game found, when its longer name has this whole one in it: "Red
+/// Alert 2" in "Command & Conquer: Red Alert 2 and Yuri's Revenge". Short
+/// names are in too many others.
+fn only_one(name: &str, hits: &[(String, String)]) -> Option<String> {
+    let want = normalize(name);
+    match hits {
+        [(id, n)] if want.split(' ').count() >= 3 && format!(" {} ", normalize(n)).contains(&format!(" {want} ")) => Some(id.clone()),
+        _ => None,
+    }
+}
+
+/// The game of this name among the user's own others: one Steam no longer
+/// sells isn't found by searching, but it's still in the account. A letter or
+/// two apart in a long word is a folder's typing mistake ("Cursader").
+pub(super) fn among(name: &str, games: &[(String, String)]) -> Option<String> {
+    let same = strip_edition(&normalize(name));
+    games
+        .iter()
+        .find(|(_, n)| normalize(n) == normalize(name))
+        .or_else(|| games.iter().find(|(_, n)| strip_edition(&normalize(n)) == same))
+        .or_else(|| games.iter().find(|(_, n)| mistyped(&same, &strip_edition(&normalize(n)))))
+        .map(|(id, _)| id.clone())
+}
+
+/// The same words but for one long one with the same letters in another order,
+/// or with one letter missing, more or changed. Numbers have to be the same.
+fn mistyped(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.split(' ').collect(), b.split(' ').collect());
+    if a.len() != b.len() {
+        return false;
+    }
+    let other: Vec<(&str, &str)> = a.iter().zip(&b).filter(|(x, y)| x != y).map(|(x, y)| (*x, *y)).collect();
+    let [(x, y)] = other[..] else { return false };
+    let long = |w: &str| w.chars().count() >= 7 && w.chars().all(|c| c.is_alphabetic());
+    if !long(x) || !long(y) || x.chars().next() != y.chars().next() {
+        return false;
+    }
+    let sorted = |w: &str| {
+        let mut c: Vec<char> = w.chars().collect();
+        c.sort_unstable();
+        c
+    };
+    if sorted(x) == sorted(y) {
+        return true;
+    }
+    // One letter: what's the same at the start and at the end covers the rest.
+    let (x, y): (Vec<char>, Vec<char>) = (x.chars().collect(), y.chars().collect());
+    let (short, long) = if x.len() <= y.len() { (x, y) } else { (y, x) };
+    let start = short.iter().zip(&long).take_while(|(p, q)| p == q).count();
+    let end = short.iter().rev().zip(long.iter().rev()).take_while(|(p, q)| p == q).count();
+    long.len() - short.len() <= 1 && start + end + 1 >= long.len()
 }
 
 fn search_once(term: &str) -> Result<Vec<(String, String)>, String> {
@@ -295,12 +370,12 @@ fn search_once(term: &str) -> Result<Vec<(String, String)>, String> {
 
 /// A game's name without its subtitle and edition words:
 /// "BioShock Infinite: Complete Edition" -> "bioshock infinite".
-fn base(name: &str) -> String {
+pub(super) fn base(name: &str) -> String {
     let cut = [":", " - ", " – ", " — "].iter().filter_map(|sep| name.find(sep)).min().map_or(name, |i| &name[..i]);
     strip_edition(&normalize(cut))
 }
 
-fn best_match(name: &str, items: &[(String, String)]) -> Option<String> {
+pub(super) fn best_match(name: &str, items: &[(String, String)]) -> Option<String> {
     let want = normalize(name);
     let want_short = strip_edition(&want);
     items
@@ -317,7 +392,7 @@ fn best_match(name: &str, items: &[(String, String)]) -> Option<String> {
 }
 
 /// Lower case letters and digits only, words apart, "&" as "and".
-fn normalize(s: &str) -> String {
+pub(super) fn normalize(s: &str) -> String {
     // "Assassin's" and "Assassins" are the same word.
     let s = s.to_lowercase().replace('&', " and ").replace(['\'', '\u{2019}'], "");
     let s: String = s.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
@@ -326,7 +401,10 @@ fn normalize(s: &str) -> String {
 
 /// Without edition words: "the witcher 3 wild hunt game of the year edition" → "the witcher 3 wild hunt".
 fn strip_edition(s: &str) -> String {
-    const WORDS: [&str; 14] = ["edition", "definitive", "remastered", "goty", "game", "of", "the", "year", "enhanced", "complete", "deluxe", "ultimate", "directors", "cut"];
+    const WORDS: [&str; 17] =
+        ["edition", "definitive", "remastered", "goty", "game", "of", "the", "year", "enhanced", "complete", "deluxe", "ultimate", "directors", "cut", "collection", "gold", "hd"];
+    // Taken together only: "war" alone also ends "God of War".
+    let s = [" season update", " war chest", " tower defense"].iter().find_map(|p| s.strip_suffix(p)).unwrap_or(s);
     let mut words: Vec<&str> = s.split(' ').collect();
     while words.len() > 1 && words.last().is_some_and(|w| WORDS.contains(w)) {
         words.pop();
@@ -359,6 +437,24 @@ mod tests {
         assert_eq!(best_match("Rise of the Tomb Raider: 20 Year Celebration", &[it("5", "Rise of the Tomb Raider™")]).as_deref(), Some("5"));
         assert_eq!(best_match("Nioh: The Complete Edition", &[it("6", "Nioh 2 – The Complete Edition")]), None);
         assert_eq!(base("BioShock Infinite: Complete Edition"), "bioshock infinite");
+    }
+
+    #[test]
+    fn games_searching_does_not_find() {
+        let it = |id: &str, n: &str| (id.to_string(), n.to_string());
+        let mine = [it("1", "eFootball PES 2020"), it("2", "eFootball PES 2021 SEASON UPDATE"), it("3", "Stronghold Crusader HD"), it("4", "Assassin's Creed II")];
+        assert_eq!(among("eFootball PES 2021", &mine).as_deref(), Some("2"));
+        assert_eq!(among("Stronghold Cursader", &mine).as_deref(), Some("3"));
+        for other in ["eFootball PES 2019", "Assassin's Creed III", "Assassin's Creed", "Stronghold Legends", "Stronghold"] {
+            assert_eq!(among(other, &mine), None, "{other}");
+        }
+        assert!(mistyped("cyberpnk 2077", "cyberpunk 2077") && !mistyped("cyberpunk 2076", "cyberpunk 2077") && !mistyped("kingdom rush", "kingdom hearts"));
+        let red = [it("5", "Command & Conquer: Red Alert™ 2 and Yuri’s Revenge™")];
+        assert_eq!(only_one("Red Alert 2", &red).as_deref(), Some("5"));
+        assert_eq!(only_one("Red Alert", &red), None);
+        assert_eq!(best_match("Kingdom Rush", &[it("6", "Kingdom Rush 5: Alliance TD"), it("7", "Kingdom Rush  - Tower Defense")]).as_deref(), Some("7"));
+        assert_eq!(best_match("God of War", &[it("8", "God of War Ragnarök")]), None);
+        assert_eq!(best_match("Medal of Honor Allied Assault", &[it("9", "Medal of Honor: Allied Assault War Chest")]).as_deref(), Some("9"));
     }
 
     #[test]

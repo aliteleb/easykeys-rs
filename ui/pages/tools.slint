@@ -137,6 +137,7 @@ export component ToolsPage inherits Page {
                         { icon: Icons.screenshot, tint: Theme.accent, title: @tr("Screenshot"), at: 7 },
                         { icon: Icons.clipboard, tint: Theme.violet, title: @tr("Clipboard history"), at: 9 },
                         { icon: Icons.volume, tint: Theme.teal, title: @tr("Volume mixer"), at: 15 },
+                        { icon: Icons.draw, tint: Theme.accent, title: @tr("Whiteboard"), at: 16 },
                         { icon: Icons.wave, tint: Theme.danger, title: @tr("Recorder"), at: 13 },
                         { icon: Icons.pulse, tint: Theme.accent, title: @tr("System monitor"), at: 10 }]: ToolTab {
                         icon: t.icon;
@@ -346,6 +347,42 @@ export component ToolsPage inherits Page {
                         last: true;
                         title: @tr("Past 100% and automatic level");
                         desc: @tr("InputForge plays the app's sound in its place, about 45 ms later. Nothing is put inside the app. While it does, sharing only that app's sound from Discord or OBS is almost silent; share the whole screen's sound.");
+                    }
+                }
+            }
+        }
+        if root.sel == 16: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.draw;
+                tint: Theme.accent;
+                title: @tr("Whiteboard");
+                desc: @tr("An endless board to draw, write and plan on: pens, shapes, sticky notes, tables, charts and pictures. The Save button keeps what you draw.");
+                uses: State.tool-uses[16];
+                at: 16;
+                optional: true;
+                name: "Whiteboard";
+                tray: 12;
+                tray-desc: @tr("One click opens the whiteboard; another puts it away.");
+                run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("Ready templates");
+                        desc: @tr("Mind maps, plans, tables and more, to start from or to put on a board you have.");
+                    }
+                    Option {
+                        title: @tr("Paste and drop");
+                        desc: @tr("A screenshot, a copied picture or text, or files dragged from a folder land where you point.");
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("Take it with you");
+                        desc: @tr("Export the board, or only what's selected, as a picture, a PDF or a board file.");
                     }
                 }
             }

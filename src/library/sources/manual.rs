@@ -33,7 +33,7 @@ pub fn app_name(path: &str) -> String {
 }
 
 /// The exe's own product name, when it has a real one.
-fn version_name(path: &str) -> Option<String> {
+pub fn version_name(path: &str) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     use windows::core::HSTRING;
     let file = HSTRING::from(path);
@@ -70,7 +70,7 @@ fn version_name(path: &str) -> Option<String> {
 
 /// "D:\Games\Hollow Knight\hollow_knight.exe" gives "Hollow Knight"-ish: the
 /// exe's name made readable, or its folder's when the exe's says nothing.
-fn name_from_path(path: &str) -> String {
+pub fn name_from_path(path: &str) -> String {
     let p = std::path::Path::new(path);
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     // Words apart; all lower case ("hollow_knight") gets capitals.

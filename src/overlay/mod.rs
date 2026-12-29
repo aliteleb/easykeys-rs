@@ -942,7 +942,7 @@ struct Border {
     display: f32,
 }
 
-fn monitors() -> Vec<RECT> {
+pub(crate) fn monitors() -> Vec<RECT> {
     unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, lp: LPARAM) -> windows::core::BOOL {
         let v = unsafe { &mut *(lp.0 as *mut Vec<RECT>) };
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };

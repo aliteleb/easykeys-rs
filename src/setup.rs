@@ -217,8 +217,53 @@ fn install(dir: &Path, desktop: bool, report: &dyn Fn(f32, &str)) -> Result<(), 
     ] {
         reg_set(name, kind, &value)?;
     }
+    board_files(Some(&exe));
     report(1.0, &crate::i18n::tr("Done"));
     Ok(())
+}
+
+/// The whiteboard's files (.inkb) open with InputForge, and it's offered for
+/// DWS Whiteboard's (.wboard). While InkForge is installed too, .inkb stays
+/// its own, and InputForge is only offered. None takes it all back.
+fn board_files(exe: Option<&str>) {
+    let reg = |args: &[&str]| Command::new("reg.exe").args(args).creation_flags(NO_WINDOW).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    const PROG: &str = r"HKCU\Software\Classes\InputForge.Board";
+    const INKB: &str = r"HKCU\Software\Classes\.inkb";
+    const OLD: &str = r"HKCU\Software\Classes\InkForge.Board\shell\open\command";
+    let opens = reg(&["query", INKB, "/ve"]).unwrap_or_default();
+    match exe {
+        Some(e) => {
+            reg(&["add", PROG, "/ve", "/d", "InputForge whiteboard", "/f"]);
+            reg(&["add", &format!(r"{PROG}\DefaultIcon"), "/ve", "/d", &format!("\"{e}\",0"), "/f"]);
+            reg(&["add", &format!(r"{PROG}\shell\open\command"), "/ve", "/d", &format!("\"{e}\" \"%1\""), "/f"]);
+            for ext in [".inkb", ".wboard"] {
+                reg(&["add", &format!(r"HKCU\Software\Classes\{ext}\OpenWithProgids"), "/v", "InputForge.Board", "/t", "REG_NONE", "/f"]);
+            }
+            let inkforge = opens.contains("InkForge.Board") && reg(&["query", OLD, "/ve"]).and_then(|t| quoted(&t)).is_some_and(|p| Path::new(&p).is_file());
+            if !inkforge {
+                reg(&["add", INKB, "/ve", "/d", "InputForge.Board", "/f"]);
+            }
+        }
+        None => {
+            reg(&["delete", PROG, "/f"]);
+            for ext in [".inkb", ".wboard"] {
+                reg(&["delete", &format!(r"HKCU\Software\Classes\{ext}\OpenWithProgids"), "/v", "InputForge.Board", "/f"]);
+            }
+            if opens.contains("InputForge.Board") {
+                reg(&["delete", INKB, "/ve", "/f"]);
+            }
+        }
+    }
+    unsafe {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+}
+
+/// The program of a command line as the registry gives it: `… "C:\…\x.exe" "%1"`.
+fn quoted(text: &str) -> Option<String> {
+    let rest = &text[text.find('"')? + 1..];
+    Some(rest[..rest.find('"')?].to_string())
 }
 
 /// InputForge was called Easy Keys: that install (its program, shortcuts and
@@ -253,6 +298,7 @@ fn remove(dir: &Path, data: bool, report: &dyn Fn(f32, &str)) -> Result<(), Stri
     }
     report(0.8, &crate::i18n::tr("Removing InputForge from Windows"));
     reg_delete();
+    board_files(None);
     // This exe is in that folder: it goes once this window closes.
     let what = if data { format!("rmdir /s /q \"{}\"", dir.display()) } else { format!("del /f /q \"{}\" \"{}\"", dir.join(EXE).display(), dir.join("inputforge.log").display()) };
     let _ = Command::new("cmd.exe").args(["/c", &format!("ping 127.0.0.1 -n 3 >nul & {what}")]).creation_flags(NO_WINDOW | 0x0000_0008).spawn();
@@ -440,5 +486,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(300));
         // Only possible once it's closed.
         std::fs::remove_file(&exe).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod board_file_tests {
+    #[test]
+    fn the_program_of_a_command() {
+        assert_eq!(super::quoted("    (Default)    REG_SZ    \"C:\\Apps\\x.exe\" \"%1\"\r\n").as_deref(), Some("C:\\Apps\\x.exe"));
+        assert_eq!(super::quoted("nothing here"), None);
     }
 }

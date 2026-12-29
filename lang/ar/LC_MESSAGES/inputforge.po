@@ -4809,3 +4809,804 @@ msgstr "‏● يد التحكم الافتراضية متوقفة"
 
 msgid "● Virtual controller on"
 msgstr "‏● يد التحكم الافتراضية تعمل"
+
+msgid "Search the disks"
+msgstr "‏البحث في الأقراص"
+
+msgid "Search the disks for games"
+msgstr "‏البحث عن الألعاب في الأقراص"
+
+msgid "Finds the games no store knows about: copied, unpacked, or left from an old Windows. It only looks, your files stay as they are, and you choose what's added."
+msgstr "‏يجد الألعاب التي لا يعرفها أي متجر: المنسوخة أو المفكوك ضغطها أو الباقية من ويندوز قديم. يبحث فقط ولا يغيّر ملفاتك، وأنت من يختار ما يُضاف."
+
+msgid "The games show here as they're found."
+msgstr "‏تظهر الألعاب هنا فور العثور عليها."
+
+msgid "Nothing to add."
+msgstr "‏لا يوجد ما يُضاف."
+
+msgid "Set it up"
+msgstr "‏إعداد"
+
+msgid "Stop the search"
+msgstr "‏إيقاف البحث"
+
+msgid "Search somewhere else"
+msgstr "‏البحث في مكان آخر"
+
+msgid "Start the search"
+msgstr "‏بدء البحث"
+
+msgid "Add the selected games"
+msgstr "‏إضافة الألعاب المحددة"
+
+msgid "Add the selected games ({})"
+msgstr "‏إضافة الألعاب المحددة ({})"
+
+msgid "{} TB"
+msgstr "‏{} تيرابايت"
+
+msgid "{} GB"
+msgstr "‏{} جيجابايت"
+
+msgid "Removable disk"
+msgstr "‏قرص قابل للإزالة"
+
+msgid "Local disk"
+msgstr "‏قرص محلي"
+
+msgid "{} used of {}"
+msgstr "‏مستخدَم {} من {}"
+
+msgid "Windows' disk"
+msgstr "‏قرص ويندوز"
+
+msgid "Choose a folder to look for games in"
+msgstr "‏اختر مجلدًا للبحث فيه عن الألعاب"
+
+msgid "The disks were searched: no other games."
+msgstr "‏انتهى البحث في الأقراص: لا توجد ألعاب أخرى."
+
+msgid "Games found on your disks: {}. Open the search to add them."
+msgstr "‏ألعاب وُجدت على أقراصك: {}. افتح البحث لإضافتها."
+
+msgid "Folders of console games"
+msgstr "‏مجلدات ألعاب الأجهزة المنزلية"
+
+msgid "Maybe games: tick those that are"
+msgstr "‏قد تكون ألعابًا: حدد الألعاب منها"
+
+msgid "Games found: {}  ·  folders looked at: {}"
+msgstr "‏الألعاب الموجودة: {}  ·  المجلدات المفحوصة: {}"
+
+msgid "Nothing new: the games on these disks are in your library already ({})."
+msgstr "‏لا جديد: الألعاب على هذه الأقراص موجودة في مكتبتك ({})."
+
+msgid "No games were found there."
+msgstr "‏لم يُعثر على ألعاب هناك."
+
+msgid "Games found: {}  ·  and {} in your library already"
+msgstr "‏الألعاب الموجودة: {}  ·  و{} في مكتبتك من قبل"
+
+msgid "Games: {}"
+msgstr "‏الألعاب: {}"
+
+msgid "Games added: {}. Their pictures are on the way."
+msgstr "‏أُضيفت الألعاب: {}. صورها في الطريق."
+
+msgid "Choose a folder…"
+msgstr "‏اختيار مجلد…"
+
+msgid "Another copy"
+msgstr "‏نسخة أخرى"
+
+msgid "Search your games"
+msgstr "‏ابحث في ألعابك"
+
+msgid "Looking for games"
+msgstr "‏يبحث عن ألعاب"
+
+msgid "New in your library"
+msgstr "‏جديد في مكتبتك"
+
+msgid "No games here yet."
+msgstr "‏لا توجد ألعاب هنا بعد."
+
+msgid "Choose"
+msgstr "‏اختيار"
+
+msgid "Options"
+msgstr "‏الخيارات"
+
+msgid "Erase"
+msgstr "‏مسح"
+
+msgid "Space"
+msgstr "‏مسافة"
+
+msgid "Sort"
+msgstr "‏الترتيب"
+
+msgid "Where it's from"
+msgstr "‏المصدر"
+
+msgid "Pick a game for me"
+msgstr "‏اختر لي لعبة"
+
+msgid "Look for new games"
+msgstr "‏ابحث عن ألعاب جديدة"
+
+msgid "Turn off or sleep"
+msgstr "‏إيقاف التشغيل أو السكون"
+
+msgid "Go to the desktop"
+msgstr "‏اذهب إلى سطح المكتب"
+
+msgid "Leave the full screen"
+msgstr "‏اخرج من وضع الشاشة الكاملة"
+
+msgid "Cover size"
+msgstr "‏حجم الأغلفة"
+
+msgid "Medium"
+msgstr "‏متوسط"
+
+msgid "Large"
+msgstr "‏كبير"
+
+msgid "Sounds"
+msgstr "‏الأصوات"
+
+msgid "Swap the A and B buttons"
+msgstr "‏بدّل الزرين A وB"
+
+msgid "Screen to use"
+msgstr "‏الشاشة المستخدمة"
+
+msgid "Put the PC to sleep?"
+msgstr "‏وضع الجهاز في السكون؟"
+
+msgid "Restart the PC?"
+msgstr "‏إعادة تشغيل الجهاز؟"
+
+msgid "Shut down the PC?"
+msgstr "‏إيقاف تشغيل الجهاز؟"
+
+msgid "Sign out of Windows?"
+msgstr "‏تسجيل الخروج من ويندوز؟"
+
+msgid "Lock the PC?"
+msgstr "‏قفل الجهاز؟"
+
+msgid "Save your work in other programs first."
+msgstr "‏احفظ عملك في البرامج الأخرى أولًا."
+
+msgid "No, stay here"
+msgstr "‏لا، ابقَ هنا"
+
+msgid "Its page"
+msgstr "‏صفحة اللعبة"
+
+msgid "Choose which copy to play"
+msgstr "‏اختر النسخة التي ستلعبها"
+
+msgid "Edit it in InputForge's window"
+msgstr "‏عدّلها من نافذة InputForge"
+
+msgid "Sleep"
+msgstr "‏سكون"
+
+msgid "Restart"
+msgstr "‏إعادة تشغيل"
+
+msgid "Shut down"
+msgstr "‏إيقاف التشغيل"
+
+msgid "Sign out"
+msgstr "‏تسجيل الخروج"
+
+msgid "{} games"
+msgstr "‏{} لعبة"
+
+msgid "Empty"
+msgstr "‏فارغة"
+
+msgid "Low"
+msgstr "‏منخفضة"
+
+msgid "Half"
+msgstr "‏متوسطة"
+
+msgid "Full"
+msgstr "‏ممتلئة"
+
+msgid "Small size"
+msgstr "‏صغير"
+
+msgid "Edit play time"
+msgstr "‏تعديل وقت اللعب"
+
+msgid "Edit play time…"
+msgstr "‏تعديل وقت اللعب…"
+
+msgid "hours"
+msgstr "‏ساعة"
+
+msgid "minutes"
+msgstr "‏دقيقة"
+
+msgid "Put it back"
+msgstr "‏استعادته"
+
+msgid "Counted: {}"
+msgstr "‏الوقت المحسوب: {}"
+
+msgid "What you play from now on is added to it."
+msgstr "‏ما ستلعبه من الآن يُضاف إليه."
+
+msgid "Write numbers only, up to 99,999 hours."
+msgstr "‏اكتب أرقامًا فقط، حتى 99,999 ساعة."
+
+msgid "Account statistics"
+msgstr "‏إحصائيات الحساب"
+
+msgid "Getting the account's statistics…"
+msgstr "‏جارٍ جلب إحصائيات الحساب…"
+
+msgid "Get a free key"
+msgstr "‏احصل على مفتاح مجاني"
+
+msgid "Paste the key here"
+msgstr "‏ألصق المفتاح هنا"
+
+msgid "The service didn't accept this key. Copy it again, whole."
+msgstr "‏لم تقبل الخدمة هذا المفتاح. انسخه مرة أخرى كاملًا."
+
+msgid "Asked too often. Try again in a minute."
+msgstr "‏طلبات كثيرة متتالية. حاول مرة أخرى بعد دقيقة."
+
+msgid "The service doesn't know this account yet. Play a match, then refresh."
+msgstr "‏لا تعرف الخدمة هذا الحساب بعد. العب مباراة ثم اضغط تحديث."
+
+msgid "Can't reach the service now. Try again later."
+msgstr "‏تعذّر الوصول إلى الخدمة الآن. حاول لاحقًا."
+
+msgid "Sign in to VALORANT on this PC once, and your account's numbers show here."
+msgstr "‏سجّل الدخول في VALORANT على هذا الجهاز مرة واحدة، فتظهر أرقام حسابك هنا."
+
+msgid "Rank"
+msgstr "‏الرتبة"
+
+msgid "Unranked"
+msgstr "‏بلا رتبة"
+
+msgid "Highest rank"
+msgstr "‏أعلى رتبة"
+
+msgid "Level"
+msgstr "‏المستوى"
+
+msgid "Win rate"
+msgstr "‏نسبة الفوز"
+
+msgid "{} of {} matches"
+msgstr "‏{} من {} مباراة"
+
+msgid "K/D"
+msgstr "‏القتل/الموت (K/D)"
+
+msgid "In {} matches"
+msgstr "‏في {} مباراة"
+
+msgid "Headshots"
+msgstr "‏إصابات الرأس"
+
+msgid "Updated just now"
+msgstr "‏حُدِّثت الآن"
+
+msgid "Updated {} min ago"
+msgstr "‏حُدِّثت منذ {} د"
+
+msgid "Updated {}"
+msgstr "‏حُدِّثت {}"
+
+msgid "Your rank isn't in the game's files. InputForge can ask ValorantRank.Chat for it with your account's number, or vaccie's service with its name when that one is down: no key, nothing to link."
+msgstr "‏رتبتك غير موجودة في ملفات اللعبة. يمكن لـ InputForge أن يسأل عنها ValorantRank.Chat برقم حسابك، أو خدمة vaccie باسمه إذا تعطلت الأولى: دون مفتاح ودون ربط أي شيء."
+
+msgid "Show my rank"
+msgstr "‏أظهر رتبتي"
+
+msgid "The matches you finish on this PC show here."
+msgstr "‏تظهر هنا المباريات التي تنهيها على هذا الجهاز."
+
+msgid "Won"
+msgstr "‏فوز"
+
+msgid "Lost"
+msgstr "‏خسارة"
+
+msgid "Draw"
+msgstr "‏تعادل"
+
+msgid "Last match"
+msgstr "‏آخر مباراة"
+
+msgid "Most played map"
+msgstr "‏أكثر خريطة لعبًا"
+
+msgid "Won {} of {}"
+msgstr "‏الفوز في {} من {}"
+
+msgid "VALORANT account statistics"
+msgstr "‏إحصائيات حساب VALORANT"
+
+msgid "On VALORANT's page. Your matches come from the game's files on this PC."
+msgstr "‏تظهر في صفحة VALORANT. تُقرأ مبارياتك من ملفات اللعبة على هذا الجهاز."
+
+msgid "Show my rank: asks ValorantRank.Chat, or vaccie's service when it's down, with your account's number or name"
+msgstr "‏إظهار رتبتي: يسأل ValorantRank.Chat، أو خدمة vaccie إذا تعطلت، برقم حسابك أو اسمه"
+
+msgid "K/D, headshots, highest rank and level too: with a free key from HenrikDev"
+msgstr "‏نسبة القتل/الموت وإصابات الرأس وأعلى رتبة والمستوى أيضًا: بمفتاح مجاني من HenrikDev"
+
+msgid "\"{}\" goes to the Recycle Bin."
+msgstr "‏ستُنقل \"{}\" إلى سلة المحذوفات."
+
+msgid "Add a note here"
+msgstr "‏إضافة ملاحظة هنا"
+
+msgid "Add column"
+msgstr "‏إضافة عمود"
+
+msgid "Add row"
+msgstr "‏إضافة صف"
+
+msgid "All templates"
+msgstr "‏كل القوالب"
+
+msgid "Area"
+msgstr "‏مساحة"
+
+msgid "Arrow at end"
+msgstr "‏سهم في النهاية"
+
+msgid "Arrow at start"
+msgstr "‏سهم في البداية"
+
+msgid "Bars"
+msgstr "‏أعمدة"
+
+msgid "Boards"
+msgstr "‏اللوحات"
+
+msgid "Bring to front"
+msgstr "‏إحضار إلى الأمام"
+
+msgid "Center"
+msgstr "‏توسيط"
+
+msgid "Chart"
+msgstr "‏رسم بياني"
+
+msgid "Clear all ink"
+msgstr "‏مسح كل الحبر"
+
+msgid "Clear all ink?"
+msgstr "‏مسح كل الحبر؟"
+
+msgid "Click the board to place a note. Double-click empty space also makes one."
+msgstr "‏انقر على اللوحة لوضع ملاحظة. النقر المزدوج على مساحة فارغة يضيف واحدة أيضًا."
+
+msgid "Columns"
+msgstr "‏الأعمدة"
+
+msgid "Copied as a picture"
+msgstr "‏نُسخت كصورة"
+
+msgid "Copy / cut / paste"
+msgstr "‏نسخ / قص / لصق"
+
+msgid "Copy as picture"
+msgstr "‏نسخ كصورة"
+
+msgid "Copying failed"
+msgstr "‏تعذّر النسخ"
+
+msgid "Custom color"
+msgstr "‏لون مخصص"
+
+msgid "Cut"
+msgstr "‏قص"
+
+msgid "Dark board"
+msgstr "‏لوحة داكنة"
+
+msgid "Dashed"
+msgstr "‏متقطع"
+
+msgid "Delete column"
+msgstr "‏حذف العمود"
+
+msgid "Delete row"
+msgstr "‏حذف الصف"
+
+msgid "Donut"
+msgstr "‏حلقي"
+
+msgid "Dots"
+msgstr "‏نقاط"
+
+msgid "Drag a copy"
+msgstr "‏سحب نسخة"
+
+msgid "Drag over strokes to erase them."
+msgstr "‏اسحب فوق الخطوط لمسحها."
+
+msgid "Duplicate"
+msgstr "‏تكرار"
+
+msgid "Edit chart"
+msgstr "‏تعديل الرسم البياني"
+
+msgid "Edit text"
+msgstr "‏تعديل النص"
+
+msgid "Eraser"
+msgstr "‏الممحاة"
+
+msgid "Every pen and highlighter stroke on this board is removed. You can undo it."
+msgstr "‏ستُزال كل خطوط القلم وقلم التمييز من هذه اللوحة. يمكنك التراجع عن ذلك."
+
+msgid "Export"
+msgstr "‏تصدير"
+
+msgid "Export failed"
+msgstr "‏تعذّر التصدير"
+
+msgid "Export selection"
+msgstr "‏تصدير التحديد"
+
+msgid "Exported"
+msgstr "‏تم التصدير"
+
+msgid "Fit / 100%"
+msgstr "‏ملاءمة / ‎100%"
+
+msgid "Fit to content"
+msgstr "‏ملاءمة المحتوى"
+
+msgid "Group"
+msgstr "‏تجميع"
+
+msgid "Group / ungroup"
+msgstr "‏تجميع / فك التجميع"
+
+msgid "Header row"
+msgstr "‏صف العناوين"
+
+msgid "Highlighter"
+msgstr "‏قلم التمييز"
+
+msgid "Horizontal"
+msgstr "‏أفقي"
+
+msgid "Ink to shape"
+msgstr "‏تحويل الرسم إلى أشكال"
+
+msgid "Insert"
+msgstr "‏إدراج"
+
+msgid "Insert chart"
+msgstr "‏إدراج رسم بياني"
+
+msgid "Insert table"
+msgstr "‏إدراج جدول"
+
+msgid "Item"
+msgstr "‏عنصر"
+
+msgid "JPG picture"
+msgstr "‏صورة JPG"
+
+msgid "Just now"
+msgstr "‏الآن"
+
+msgid "Keyboard shortcuts"
+msgstr "‏اختصارات لوحة المفاتيح"
+
+msgid "Laser pointer"
+msgstr "‏مؤشر الليزر"
+
+msgid "Line"
+msgstr "‏خطي"
+
+msgid "Line / arrow"
+msgstr "‏خط / سهم"
+
+msgid "Lines"
+msgstr "‏سطور"
+
+msgid "More"
+msgstr "‏المزيد"
+
+msgid "New board"
+msgstr "‏لوحة جديدة"
+
+msgid "No boards match your search."
+msgstr "‏لا توجد لوحات تطابق بحثك."
+
+msgid "No boards yet. Start a new one or pick a template."
+msgstr "‏لا توجد لوحات بعد. ابدأ لوحة جديدة أو اختر قالبًا."
+
+msgid "Only the selection"
+msgstr "‏التحديد فقط"
+
+msgid "PDF document"
+msgstr "‏مستند PDF"
+
+msgid "PNG picture"
+msgstr "‏صورة PNG"
+
+msgid "Pan"
+msgstr "‏تحريك"
+
+msgid "Pen"
+msgstr "‏القلم"
+
+msgid "Pie"
+msgstr "‏دائري"
+
+msgid "Plain"
+msgstr "‏سادة"
+
+msgid "Reactions"
+msgstr "‏التفاعلات"
+
+msgid "Redo"
+msgstr "‏إعادة"
+
+msgid "Rename board"
+msgstr "‏إعادة تسمية اللوحة"
+
+msgid "Row"
+msgstr "‏صف"
+
+msgid "Rows"
+msgstr "‏الصفوف"
+
+msgid "Save as file"
+msgstr "‏حفظ كملف"
+
+msgid "Saving failed"
+msgstr "‏تعذّر الحفظ"
+
+msgid "Search boards"
+msgstr "‏البحث في اللوحات"
+
+msgid "Send to back"
+msgstr "‏إرسال إلى الخلف"
+
+msgid "Send to back / bring to front"
+msgstr "‏إرسال للخلف / إحضار للأمام"
+
+msgid "Series"
+msgstr "‏سلسلة"
+
+msgid "Shape"
+msgstr "‏الشكل"
+
+msgid "Shapes"
+msgstr "‏الأشكال"
+
+msgid "Sticky note"
+msgstr "‏ملاحظة"
+
+msgid "Straight lines, even shapes"
+msgstr "‏خطوط مستقيمة وأشكال متناسقة"
+
+msgid "Table"
+msgstr "‏جدول"
+
+msgid "Templates"
+msgstr "‏القوالب"
+
+msgid "That isn't a color (try #4f6bed)."
+msgstr "‏هذا ليس لونًا (جرّب ‎#4f6bed)."
+
+msgid "That picture couldn't be read."
+msgstr "‏تعذّرت قراءة هذه الصورة."
+
+msgid "The board couldn't be deleted."
+msgstr "‏تعذّر حذف اللوحة."
+
+msgid "The board is empty."
+msgstr "‏اللوحة فارغة."
+
+msgid "Thickness"
+msgstr "‏السُّمك"
+
+msgid "This board couldn't be opened."
+msgstr "‏تعذّر فتح هذه اللوحة."
+
+msgid "Title"
+msgstr "‏العنوان"
+
+msgid "Undo / redo"
+msgstr "‏تراجع / إعادة"
+
+msgid "Ungroup"
+msgstr "‏فك التجميع"
+
+msgid "Unlock"
+msgstr "‏إلغاء القفل"
+
+msgid "Untitled board"
+msgstr "‏لوحة بلا عنوان"
+
+msgid "Use"
+msgstr "‏استخدام"
+
+msgid "White boards show dark, with black ink shown light."
+msgstr "‏تظهر اللوحات البيضاء داكنة، ويظهر الحبر الأسود فاتحًا."
+
+msgid "Your boards"
+msgstr "‏لوحاتك"
+
+msgid "Your boards are kept here."
+msgstr "‏تُحفظ لوحاتك هنا."
+
+msgid "Zoom in"
+msgstr "‏تكبير"
+
+msgid "Zoom out"
+msgstr "‏تصغير"
+
+msgid "copy"
+msgstr "‏نسخة"
+
+msgid "{} h ago"
+msgstr "‏منذ {} ساعة"
+
+msgid "{} min ago"
+msgstr "‏منذ {} دقيقة"
+
+msgid "A screenshot, a copied picture or text, or files dragged from a folder land where you point."
+msgstr "‏لقطة شاشة أو صورة أو نص منسوخ، أو ملفات تسحبها من مجلد: توضع حيث يشير المؤشر."
+
+msgid "An endless board to draw and write on"
+msgstr "‏لوحة بلا حدود للرسم والكتابة"
+
+msgid "An endless board to draw, write and plan on: pens, shapes, sticky notes, tables, charts and pictures. The Save button keeps what you draw."
+msgstr "‏لوحة بلا حدود للرسم والكتابة والتخطيط: أقلام وأشكال وملاحظات لاصقة وجداول ورسوم بيانية وصور. زر الحفظ يحتفظ بما ترسمه."
+
+msgid "Board file"
+msgstr "‏ملف لوحة"
+
+msgid "Board file (.inkb)"
+msgstr "‏ملف لوحة ‎(.inkb)"
+
+msgid "Boards folder"
+msgstr "‏مجلد اللوحات"
+
+msgid "Clear the ink"
+msgstr "‏مسح الحبر"
+
+msgid "Delete this board?"
+msgstr "‏حذف هذه اللوحة؟"
+
+msgid "Export the board, or only what's selected, as a picture, a PDF or a board file."
+msgstr "‏صدّر اللوحة، أو ما تحدده منها فقط، كصورة أو PDF أو ملف لوحة."
+
+msgid "Fit"
+msgstr "‏ملاءمة"
+
+msgid "Items: {}"
+msgstr "‏العناصر: {}"
+
+msgid "Lasso"
+msgstr "‏تحديد حر"
+
+msgid "Mind maps, plans, tables and more, to start from or to put on a board you have."
+msgstr "‏خرائط ذهنية وخطط وجداول وغيرها، تبدأ بها أو تضيفها إلى لوحة موجودة."
+
+msgid "None yet: set one on the Tools page."
+msgstr "‏لا يوجد بعد: عيّنه من صفحة الأدوات."
+
+msgid "Not saved"
+msgstr "‏لم تُحفظ"
+
+msgid "One click opens the whiteboard; another puts it away."
+msgstr "‏نقرة تفتح السبورة، وأخرى تخفيها."
+
+msgid "Open a board"
+msgstr "‏فتح لوحة"
+
+msgid "Open a file"
+msgstr "‏فتح ملف"
+
+msgid "Outline"
+msgstr "‏الإطار"
+
+msgid "Paste and drop"
+msgstr "‏اللصق والسحب"
+
+msgid "Pattern"
+msgstr "‏النقش"
+
+msgid "Put pictures on the board"
+msgstr "‏إضافة صور إلى اللوحة"
+
+msgid "Ready templates"
+msgstr "‏قوالب جاهزة"
+
+msgid "Save the board as a file"
+msgstr "‏حفظ اللوحة كملف"
+
+msgid "Set a shortcut"
+msgstr "‏تعيين اختصار"
+
+msgid "Take it with you"
+msgstr "‏خذها معك"
+
+msgid "Text box"
+msgstr "‏نص"
+
+msgid "That file isn't a board InputForge can read."
+msgstr "‏هذا الملف ليس لوحة يستطيع InputForge قراءتها."
+
+msgid "The keys that work on a board."
+msgstr "‏المفاتيح التي تعمل على اللوحة."
+
+msgid "The shortcut that opens it"
+msgstr "‏الاختصار الذي يفتحها"
+
+msgid "Whiteboard"
+msgstr "‏السبورة"
+
+msgid "Whiteboard settings"
+msgstr "‏إعدادات السبورة"
+
+msgid "Your boards from InkForge are here: {}"
+msgstr "‏لوحاتك من InkForge موجودة هنا: {}"
+
+msgid "the whiteboard's boards ({})"
+msgstr "‏لوحات السبورة ({})"
+
+msgid "On top"
+msgstr "‏فوق النوافذ"
+
+msgid "Open the board"
+msgstr "‏فتح اللوحة"
+
+msgid "Start with this template"
+msgstr "‏ابدأ بهذا القالب"
+
+msgid "Pick a board to see it."
+msgstr "‏اختر لوحة لرؤيتها."
+
+msgid "Ends"
+msgstr "‏الأطراف"
+
+msgid "Font"
+msgstr "‏الخط"
+
+msgid "Latest designs"
+msgstr "‏آخر التصميمات"
+
+msgid "Designs"
+msgstr "‏التصميمات"
+
+msgid "Start with a template"
+msgstr "‏ابدأ بقالب"
+
+msgid "This board is still empty."
+msgstr "‏هذه اللوحة ما زالت فارغة."
+
+msgid "Save the changes?"
+msgstr "‏هل تريد حفظ التغييرات؟"
+
+msgid "What you drew on \"{}\" isn't saved yet."
+msgstr "‏ما رسمته على \"{}\" لم يُحفظ بعد."
+
+msgid "Don't save"
+msgstr "‏عدم الحفظ"

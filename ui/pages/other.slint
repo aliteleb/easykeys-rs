@@ -524,6 +524,11 @@ export component SettingsPage inherits Page {
                                 toggled => { State.backup-library = !State.backup-library; Api.setting("BackupLibrary", State.backup-library); }
                             }
                             Check {
+                                text: @tr("Whiteboard");
+                                checked: State.backup-boards;
+                                toggled => { State.backup-boards = !State.backup-boards; Api.setting("BackupBoards", State.backup-boards); }
+                            }
+                            Check {
                                 text: @tr("Clipboard history");
                                 checked: State.backup-clips;
                                 toggled => { State.backup-clips = !State.backup-clips; Api.setting("BackupClipboard", State.backup-clips); }
@@ -584,6 +589,43 @@ export component SettingsPage inherits Page {
                                 text <=> State.set-igdb-secret;
                                 edited => { Api.set-igdb(State.set-igdb-id, State.set-igdb-secret); }
                             }
+                        }
+                    }
+                }
+                Rectangle { height: 10px; }
+                Card {
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle { width: 38px; height: 38px; border-radius: 11px * Theme.round; background: Theme.panel3; Icon { d: Icons.star; color: Theme.text2; } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("VALORANT account statistics"); color: Theme.text; font-weight: 600; }
+                                Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; text: @tr("On VALORANT's page. Your matches come from the game's files on this PC."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; horizontal-stretch: 1; vertical-alignment: center; text: @tr("Show my rank: asks ValorantRank.Chat, or vaccie's service when it's down, with your account's number or name"); color: Theme.text2; wrap: word-wrap; }
+                            VerticalLayout { alignment: center; Toggle { on: State.set-val-rank; toggled(v) => { Api.setting("ValorantRank", v); } } }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; horizontal-stretch: 1; vertical-alignment: center; text: @tr("K/D, headshots, highest rank and level too: with a free key from HenrikDev"); color: Theme.text2; wrap: word-wrap; }
+                            VerticalLayout { alignment: center; Btn { icon: Icons.link; text: @tr("Get a free key"); clicked => { Api.game-acc-site(); } } }
+                        }
+                        TextBox {
+                            placeholder-text: @tr("Paste the key here");
+                            input-type: password;
+                            text <=> State.set-henrik;
+                            accepted => { Api.set-henrik(State.set-henrik); }
+                            changed has-focus => { if !self.has-focus { Api.set-henrik(State.set-henrik); } }
                         }
                     }
                 }

@@ -51,6 +51,12 @@ pub fn post(url: &str, headers: &str, body: &[u8]) -> Result<Vec<u8>, String> {
     request("POST", url, headers, body, None, &mut |_, _| {})
 }
 
+/// GET over HTTPS with headers of its own; the answer's status and body,
+/// whatever the status (some services say what's wrong by it).
+pub fn get_status(url: &str, headers: &str) -> Result<(u32, Vec<u8>), String> {
+    exchange("GET", url, headers, &[], None, &mut |_, _| {})
+}
+
 /// GET, of the bytes `from..=to` only when `range` is given (the answer must
 /// then be 206, a part).
 fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
@@ -58,6 +64,13 @@ fn fetch(url: &str, range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64
 }
 
 fn request(verb: &str, url: &str, extra: &str, send: &[u8], range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+    let (status, body) = exchange(verb, url, extra, send, range, progress)?;
+    let want = if range.is_some() { 206 } else { 200 };
+    if status != want { Err(crate::trf!("The server answered {}", status)) } else { Ok(body) }
+}
+
+/// Asks, and gives the answer's status and body.
+fn exchange(verb: &str, url: &str, extra: &str, send: &[u8], range: Option<(u64, u64)>, progress: &mut dyn FnMut(u64, u64)) -> Result<(u32, Vec<u8>), String> {
     let fail = |what: &str| crate::trf!("{} failed ({})", crate::i18n::tr(what), windows::core::Error::from_thread().message());
     let w = wide(url);
     let mut host = vec![0u16; 256];
@@ -120,11 +133,7 @@ fn request(verb: &str, url: &str, extra: &str, send: &[u8], range: Option<(u64, 
             body.truncate(start + read as usize);
             progress(body.len() as u64, total as u64);
         }
-        let want = if range.is_some() { 206 } else { 200 };
-        if status != want {
-            return Err(crate::trf!("The server answered {}", status));
-        }
-        Ok(body)
+        Ok((status, body))
     }
 }
 

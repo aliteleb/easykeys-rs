@@ -537,14 +537,18 @@ export component Spinner inherits Rectangle {
     width: 18px;
     height: 18px;
     Rectangle { border-radius: self.width / 2; border-width: 2px; border-color: #ffffff22; }
-    Path {
+    arc := Path {
         width: parent.width;
         height: parent.height;
         viewbox-width: 18;
         viewbox-height: 18;
         stroke: Cy.accent;
         stroke-width: 2px;
-        transform-rotation: Math.mod(animation-tick() / 700ms, 1) * 360deg;
+        // In steps, 16 a second: turning smoothly would have the whole window
+        // drawn at every refresh for as long as it shows (minutes, at times).
+        property <int> at;
+        Timer { interval: 60ms; running: true; triggered => { arc.at = Math.mod(arc.at + 1, 12); } }
+        transform-rotation: self.at * 30deg;
         commands: "M 9 1 A 8 8 0 0 1 17 9";
     }
 }

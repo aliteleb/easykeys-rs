@@ -1,0 +1,286 @@
+// What the whiteboard's window shows, set from Rust (src/ui/board), and what
+// it asks Rust to do.
+
+export struct BoardCard {
+    id: string,
+    name: string,
+    when: string,
+    thumb: image,
+    has-thumb: bool,
+    // Something on it isn't saved.
+    unsaved: bool,
+}
+
+export struct BoardTpl {
+    key: string,
+    name: string,
+    preview: image,
+}
+
+export struct BoardChartPreset {
+    key: string,
+    name: string,
+    kind: string,
+}
+
+/// A row of the chart editor's grid.
+export struct BoardChartRow {
+    label: string,
+    values: [string],
+}
+
+export struct BoardKeyRow { keys: string, what: string }
+/// A point to fasten a line to. grab: a handle just outside an item to pull
+/// a new line from; hot: where the line being drawn will fasten.
+export struct BoardPort { x: length, y: length, hot: bool, grab: bool }
+
+export global BoardState {
+    // ---------------------------------------------------------- window
+    in property <bool> maximized;
+    /// Stays over the other windows.
+    in property <bool> on-top;
+    /// A short message at the bottom; empty: none.
+    in property <string> toast;
+    /// 0 none, 3 delete board, 6 chart, 8 shortcuts, 10 clear ink, 11 save the changes? (The rest
+    /// opens beside the tools: `fly`.)
+    in-out property <int> dialog;
+
+    // ---------------------------------------------------------- the side list
+    /// The boards the search finds, newest first.
+    in property <[BoardCard]> boards;
+    /// All of them.
+    in property <int> board-count;
+    in property <[BoardTpl]> templates;
+    in-out property <string> search;
+    /// The one the arrow keys are at.
+    in-out property <int> pick;
+    /// The one on the board now.
+    in property <string> open-id;
+    /// The list is shown (where the window has room for it).
+    in property <bool> list-on: true;
+    /// The board whose name is being changed, and where: in the bar or the list.
+    in-out property <string> naming;
+    in property <bool> naming-top;
+    /// A board's right-click menu.
+    in-out property <bool> menu-on;
+    in-out property <string> menu-id;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+
+    // ---------------------------------------------------------- settings
+    in property <bool> dark-board;
+    /// The keys that open the whiteboard ("": none yet).
+    in property <string> open-keys;
+    in property <[BoardKeyRow]> shortcuts;
+
+    // ---------------------------------------------------------- board
+    in property <string> board-name;
+    /// Nothing on it yet.
+    in property <bool> blank;
+    /// Bumped to give the board the keys.
+    in-out property <int> board-focus;
+    /// 0 saved, 1 saving, 2 failed, 3 not saved, 4 new with nothing to save.
+    in property <int> save-state;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> zoom-text: "100%";
+    in property <color> board-color: #ffffff;
+    in property <string> board-bg: "grid";
+    in property <string> board-bg-color: "#ffffff";
+    in property <string> stats;
+
+    // The board's picture, drawn by a worker; placed where the view puts it.
+    in property <image> base;
+    in property <length> base-x;
+    in property <length> base-y;
+    in property <length> base-w;
+    in property <length> base-h;
+    // Items being moved or resized, drawn apart.
+    in property <image> lift;
+    in property <bool> lift-on;
+    in property <length> lift-x;
+    in property <length> lift-y;
+    in property <length> lift-w;
+    in property <length> lift-h;
+    // The item being drawn (a shape or line), or a long stroke's settled part.
+    in property <image> live;
+    in property <bool> live-on;
+    in property <length> live-x;
+    in property <length> live-y;
+    in property <length> live-w;
+    in property <length> live-h;
+    // Points to fasten lines to (window pixels).
+    in property <[BoardPort]> ports;
+    // The stroke being drawn: chunks of path (the last one grows).
+    in property <[string]> ink;
+    in property <color> ink-color;
+    in property <length> ink-width;
+    /// A pen stroke with pressure: filled outlines instead of lines.
+    in property <bool> ink-fill;
+    in property <bool> ink-butt;
+    // Marquee, lasso, laser (in window pixels).
+    in property <bool> marquee-on;
+    in property <length> mq-x;
+    in property <length> mq-y;
+    in property <length> mq-w;
+    in property <length> mq-h;
+    in property <string> lasso;
+    in property <string> laser;
+    in property <string> laser-glow;
+
+    // Selection box and handles.
+    in property <bool> sel-on;
+    in property <length> sel-x;
+    in property <length> sel-y;
+    in property <length> sel-w;
+    in property <length> sel-h;
+    in property <bool> sel-handles;
+    /// A single line selected: its two ends instead of a box.
+    in property <bool> sel-line;
+    in property <length> p1-x;
+    in property <length> p1-y;
+    in property <length> p2-x;
+    in property <length> p2-y;
+    // The bar over the selection.
+    in property <bool> bar-on;
+    in property <length> bar-x;
+    in property <length> bar-y;
+    /// stroke, line, shape, sticky, text, image, frame, table, chart, stamp, multi
+    in property <string> sel-kind;
+    in property <bool> sel-locked;
+    in property <bool> sel-grouped;
+    in property <int> sel-count;
+    in property <string> sel-color;
+    in property <string> sel-fill;
+    in property <float> sel-size;
+    in property <bool> sel-bold;
+    in property <bool> sel-dash;
+    in property <bool> sel-arrow-start;
+    in property <bool> sel-arrow-end;
+    in property <string> sel-shape;
+    in property <bool> sel-center;
+    /// The bar's open picker: "", "color", "fill", "size", "shape", "line",
+    /// "text", "table", "more".
+    in-out property <string> bar-pop;
+
+    // Typing in an item.
+    in property <bool> edit-on;
+    in-out property <string> edit-text;
+    in property <length> edit-x;
+    in property <length> edit-y;
+    in property <length> edit-w;
+    in property <length> edit-h;
+    in property <length> edit-font;
+    in property <color> edit-color;
+    in property <brush> edit-bg;
+    in property <bool> edit-bold;
+    in property <bool> edit-center;
+    in property <bool> edit-right;
+    in property <bool> edit-middle;
+    in property <length> edit-pad;
+    /// Bumped to put the cursor in the box.
+    in property <int> edit-focus;
+
+    // Right-click menu.
+    in-out property <bool> ctx-on;
+    in property <length> ctx-x;
+    in property <length> ctx-y;
+    in property <bool> ctx-sel;
+    in property <bool> ctx-paste;
+
+    // Tools.
+    in-out property <string> tool: "pen";
+    /// What's open beside the tools: a tool's options, "templates", "table",
+    /// "bg" (the board's background), "export", "settings"; "" nothing.
+    in-out property <string> fly;
+    /// Beside which height of the tools.
+    in-out property <length> fly-y;
+    in property <string> pen-color: "#1f1f1f";
+    in property <float> pen-size: 4;
+    in property <string> hl-color: "#ffe066";
+    in property <float> hl-size: 20;
+    in property <bool> ink-shape;
+    in property <string> shape: "rect";
+    in property <string> shape-fill: "transparent";
+    in property <string> shape-stroke: "#1f1f1f";
+    in property <float> shape-sw: 3;
+    in property <string> line-color: "#1f1f1f";
+    in property <float> line-sw: 3;
+    in property <bool> line-start;
+    in property <bool> line-end: true;
+    in property <bool> line-dash;
+    in property <string> sticky-color: "#fff3a0";
+    in property <string> text-color: "#1f1f1f";
+    in property <float> text-size: 24;
+    in property <bool> text-bold;
+    in property <string> emoji: "👍";
+    in property <string> cursor: "default";
+
+    // ---------------------------------------------------------- dialogs
+    in-out property <string> rename-text;
+    in property <string> confirm-name;
+    in-out property <int> table-rows: 4;
+    in-out property <int> table-cols: 4;
+    in-out property <bool> table-header: true;
+    // Chart editor.
+    in-out property <string> chart-kind: "bar";
+    in-out property <string> chart-title;
+    in property <[string]> chart-series;
+    in property <[BoardChartRow]> chart-rows;
+    in property <image> chart-preview;
+    in property <[BoardChartPreset]> chart-presets;
+    in property <bool> chart-editing;
+    in-out property <bool> export-sel-only;
+    in property <bool> has-sel;
+    /// A custom color picker: which option it sets ("" closed).
+    in-out property <string> pick-for;
+    in-out property <string> pick-hex;
+}
+
+export global BoardApi {
+    // Window.
+    callback minimize();
+    callback maximize();
+    callback close();
+    callback act(string, string);
+    pure callback parse-color(string) -> color;
+
+    // The board's canvas: kind 0 down, 1 up, 2 move, 3 cancel; button 0 none,
+    // 1 left, 2 right, 3 middle; mods bit 1 ctrl, 2 shift, 4 alt.
+    callback pointer(int, int, length, length, int);
+    callback wheel(length, length, length, length, int);
+    /// Where it starts from the window's left, and its size.
+    callback canvas-size(length, length, length);
+    /// A key on the board; true if it was used.
+    callback key(string, int) -> bool;
+    /// A key with Ctrl while something is typed in: true if it was taken care of.
+    callback text-key(string, int) -> bool;
+    callback edit-changed(string);
+    /// Esc / Ctrl+Enter / click away: done typing. Tab: next cell (1, -1).
+    callback edit-done(int);
+
+    // The side list.
+    /// The boards on screen now (from, to): their pictures are read.
+    callback boards-view(int, int);
+    callback search-changed(string);
+
+    // Chart editor.
+    callback chart-cell(int, int, string);
+    callback chart-series-name(int, string);
+}
+
+/// The tools' names and keys.
+export global BoardWords {
+    pure public function tool-name(t: string) -> string {
+        return t == "select" ? @tr("Select") : t == "pan" ? @tr("Pan") : t == "pen" ? @tr("Pen")
+            : t == "highlighter" ? @tr("Highlighter") : t == "eraser" ? @tr("Eraser") : t == "lasso" ? @tr("Lasso")
+            : t == "shape" ? @tr("Shapes") : t == "line" ? @tr("Line / arrow") : t == "sticky" ? @tr("Sticky note")
+            : t == "text" ? @tr("Text box") : t == "image" ? @tr("Picture") : t == "table" ? @tr("Table") : t == "chart" ? @tr("Chart")
+            : t == "templates" ? @tr("Templates") : t == "stamp" ? @tr("Reactions") : t == "laser" ? @tr("Laser pointer") : t;
+    }
+    pure public function tool-key(t: string) -> string {
+        return t == "select" ? "V" : t == "pan" ? "H" : t == "pen" ? "P" : t == "highlighter" ? "I" : t == "eraser" ? "E"
+            : t == "lasso" ? "L" : t == "shape" ? "R" : t == "line" ? "A" : t == "sticky" ? "N" : t == "text" ? "T"
+            : t == "laser" ? "K" : "";
+    }
+}

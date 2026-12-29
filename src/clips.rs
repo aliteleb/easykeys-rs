@@ -433,11 +433,11 @@ fn is_us(app: &str) -> bool {
 
 // ---------------------------------------------------------------- reading the clipboard
 
-fn format(name: PCWSTR) -> u32 {
+pub(crate) fn format(name: PCWSTR) -> u32 {
     unsafe { RegisterClipboardFormatW(name) }
 }
 
-unsafe fn bytes_of(fmt: u32) -> Option<Vec<u8>> {
+pub(crate) unsafe fn bytes_of(fmt: u32) -> Option<Vec<u8>> {
     unsafe {
         let h = GetClipboardData(fmt).ok()?;
         let g = HGLOBAL(h.0);
@@ -530,7 +530,7 @@ unsafe fn read_open() -> Option<Clip> {
 }
 
 /// A CF_DIB (24 or 32 bits) as RGBA, top row first.
-fn dib_to_rgba(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn dib_to_rgba(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     if b.len() < 40 {
         return None;
     }

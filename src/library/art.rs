@@ -6,7 +6,7 @@
 //! %LOCALAPPDATA%\InputForge\library\art\<game>\, with a small copy of the
 //! cover made at the size the grid shows, so the page never resizes pictures.
 
-use super::{ART_COVER, ART_HERO, ART_LOGO, ART_SHOTS, Game, META_DONE, META_NONE, META_NOT_GAME, META_TODO, Source, emu, epicstore, steamstore};
+use super::{ART_COVER, ART_HERO, ART_LOGO, ART_SHOTS, Game, META_DONE, META_NONE, META_NOT_GAME, META_TODO, Source, emu, epicstore, gogstore, steamstore};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -162,9 +162,10 @@ fn fetch_shots(id: &str, appid: &str) -> bool {
     true
 }
 
-/// When names from other stores started to be matched better (apostrophes,
-/// subtitles, editions): games not found before then are looked up again.
-const MATCHED_BETTER: i64 = 1_796_693_000;
+/// When names were last matched better (GOG's catalogue, the user's own
+/// other games, wrong numbers in a game's files): games not found before then
+/// are looked up again.
+const MATCHED_BETTER: i64 = 1_798_565_121;
 
 /// Looked up before covers were found for games the stores no longer sell
 /// (and before PNG covers named .jpg were read): those without one, again.
@@ -268,15 +269,51 @@ fn lookup(todo: Vec<Game>, now: i64) -> bool {
 
     // 1. A Steam id for every game (others by their name).
     let mut with_id: Vec<Game> = Vec::new();
+    // A copied game's own files can say another number (398870 for Mafia III):
+    // one the store has no game for is dropped, and its name is searched for.
+    let said: Vec<String> = todo.iter().filter(|g| g.source == Source::Manual && !g.steam_id.is_empty()).map(|g| g.steam_id.clone()).collect();
+    let mut wrong: std::collections::HashSet<String> = Default::default();
+    for ids in said.chunks(50) {
+        match steamstore::kinds(ids) {
+            Ok(k) => wrong.extend(ids.iter().filter(|id| !k.iter().any(|(i, kind)| i == *id && *kind == 0)).cloned()),
+            Err(e) => {
+                crate::log::info(&format!("library: store not reachable ({e})"));
+                return false;
+            }
+        }
+    }
+    // The user's other games, with their number on Steam.
+    let mine: Vec<(String, String)> =
+        super::games().iter().filter(|g| g.meta == META_DONE && !g.steam_id.is_empty() && g.listed()).map(|g| (g.steam_id.clone(), g.name.clone())).collect();
     for mut g in todo {
+        let mut said = String::new();
+        // (Not one the user has under that number: no longer sold.)
+        if g.source == Source::Manual && wrong.contains(&g.steam_id) && !mine.iter().any(|(id, _)| *id == g.steam_id) {
+            said = std::mem::take(&mut g.steam_id);
+        }
+        if g.steam_id.is_empty()
+            && let Some(id) = steamstore::among(&g.name, &mine)
+        {
+            g.steam_id = id;
+        }
         if g.steam_id.is_empty() {
             match steamstore::search(&g.name) {
                 Ok(Some(id)) => g.steam_id = id,
                 Ok(None) => {
                     // Not on Steam: Epic's store page (Fortnite, Rocket
-                    // League), else its own exe's icon will do (the page draws it).
-                    let epic = epicstore::item(&g.name);
+                    // League), then GOG's (old games), else its own exe's icon
+                    // will do (the page draws it).
+                    let mut epic = epicstore::item(&g.name);
                     let mut art = epic.as_ref().map_or(0, |e| put(&g.id, &e.cover, &e.hero, &e.logo));
+                    if art & ART_COVER == 0
+                        && let Some(i) = gogstore::find(&g.name)
+                    {
+                        let got = put(&g.id, &i.cover, &i.hero, &i.logo);
+                        if got != 0 {
+                            art = got;
+                            epic = Some(epicstore::Item { name: i.name, description: i.description, developer: i.developer, year: i.year, ..Default::default() });
+                        }
+                    }
                     // No longer sold: the Epic launcher's own copy of its pictures.
                     if art & ART_COVER == 0
                         && g.source == Source::Epic
@@ -285,6 +322,13 @@ fn lookup(todo: Vec<Game>, now: i64) -> bool {
                         art |= put(&g.id, &cover, if art & ART_HERO == 0 { &hero } else { "" }, if art & ART_LOGO == 0 { &logo } else { "" });
                     }
                     let found = epic.is_some() || art != 0;
+                    // Nowhere by its name: Steam may still have pictures under
+                    // that number, of a game it no longer sells.
+                    if !found && !said.is_empty() {
+                        g.steam_id = said;
+                        with_id.push(g);
+                        continue;
+                    }
                     let id = g.id.clone();
                     super::update(&id, |x| {
                         if let Some(e) = &epic {
@@ -347,7 +391,12 @@ fn lookup(todo: Vec<Game>, now: i64) -> bool {
             }
             super::update(&g.id, |x| {
                 x.steam_id = g.steam_id.clone();
-                if x.name.is_empty() && !item.name.is_empty() {
+                let mut e = super::extra(x);
+                let store_name = e.remove("store_name").is_some();
+                if store_name {
+                    x.extra = serde_json::Value::Object(e).to_string();
+                }
+                if (x.name.is_empty() || store_name) && !item.name.is_empty() {
                     x.name = super::clean_name(&item.name);
                     x.sort = super::sort_key(&x.name);
                 }

@@ -1,0 +1,884 @@
+// The whiteboard's one screen: the latest designs on the side, the board in
+// the middle and the tools on the other side. The board is the picture Rust
+// draws (src/ui/board/canvas.rs) and what goes over it while drawing; it's
+// never mirrored.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { BIcons } from "icons.slint";
+import { Icon, Btn, Toggle } from "../widgets.slint";
+import { Hint } from "../clips.slint";
+import { BoardState as State, BoardApi as Api, BoardWords as Words } from "state.slint";
+import { Look, T, Outline, BarBtn, TileBtn, Swatch, SizeChip, Float, VSep, Label, MenuGap, MenuItem, MenuBox } from "parts.slint";
+import { BoardList } from "list.slint";
+import { TemplatesPanel, TablePanel, ExportPanel, SettingsPanel } from "panels.slint";
+
+// Palettes (as on the board).
+global Pal {
+    out property <[string]> ink: ["#1f1f1f", "#e03131", "#f08c00", "#2f9e44", "#1971c2", "#7048e8", "#c2255c", "#868e96", "#ffffff"];
+    out property <[color]> ink-c: [#1f1f1f, #e03131, #f08c00, #2f9e44, #1971c2, #7048e8, #c2255c, #868e96, #ffffff];
+    out property <[string]> hl: ["#ffe066", "#8ce99a", "#74c0fc", "#ffa8a8", "#e599f7", "#ffc078"];
+    out property <[color]> hl-c: [#ffe066, #8ce99a, #74c0fc, #ffa8a8, #e599f7, #ffc078];
+    out property <[string]> fill: ["transparent", "#ffffff", "#fff3bf", "#ffe3e3", "#d3f9d8", "#d0ebff", "#e5dbff", "#ffe8cc", "#1f1f1f", "#4f6bed", "#f59f00", "#2f9e44", "#e03131"];
+    out property <[color]> fill-c: [transparent, #ffffff, #fff3bf, #ffe3e3, #d3f9d8, #d0ebff, #e5dbff, #ffe8cc, #1f1f1f, #4f6bed, #f59f00, #2f9e44, #e03131];
+    out property <[string]> sticky: ["#fff3a0", "#ffd6a5", "#ffadad", "#caffbf", "#9bf6ff", "#bdb2ff", "#ffc6ff", "#e9ecef"];
+    out property <[color]> sticky-c: [#fff3a0, #ffd6a5, #ffadad, #caffbf, #9bf6ff, #bdb2ff, #ffc6ff, #e9ecef];
+    out property <[string]> shapes: ["rect", "roundrect", "ellipse", "triangle", "rtriangle", "diamond", "pentagon", "hexagon", "star", "parallelogram", "trapezoid", "arrowRight", "arrowLeft", "callout", "heart", "cylinder", "cloud", "plus"];
+    // Small drawings of the shapes (24×24).
+    out property <[string]> shape-icons: [
+        "M4 6h16v12H4z", "M7 6h10a3 3 0 013 3v6a3 3 0 01-3 3H7a3 3 0 01-3-3V9a3 3 0 013-3z", "M12 6a8 6 0 100 12 8 6 0 100-12z",
+        "M12 5l8 14H4z", "M5 5l14 14H5z", "M12 4l8 8-8 8-8-8z", "M12 4l8 6-3 9H7l-3-9z", "M8 5h8l4 7-4 7H8l-4-7z",
+        "M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.2 7 19l1.2-5.6L4 9.6 9.6 9z", "M8 6h12l-4 12H4z", "M8 6h8l4 12H4z",
+        "M4 9h9V5l7 7-7 7v-4H4z", "M20 9h-9V5l-7 7 7 7v-4h9z", "M5 5h14v10h-8l-4 4v-4H5z",
+        "M12 19s-7-4.5-7-9.5A3.5 3.5 0 0112 7a3.5 3.5 0 017 2.5c0 5-7 9.5-7 9.5z", "M5 7c0-1.7 3-3 7-3s7 1.3 7 3v10c0 1.7-3 3-7 3s-7-1.3-7-3zM5 7c0 1.7 3 3 7 3s7-1.3 7-3",
+        "M7 18a4 4 0 01-.5-8A5.5 5.5 0 0117 8.5 4.5 4.5 0 0117.5 18z", "M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"];
+    out property <[string]> emoji: ["👍", "👏", "❤️", "😂", "🎉", "🔥", "⭐", "✅", "❌", "❓", "💡", "👀", "🚀", "💯", "🙏", "😍", "🤔", "😮", "😢", "😡", "👎", "📌", "⚠️", "🏆"];
+}
+
+/// Color swatches, ten in a row, with a place for one's own.
+component Wrap inherits Rectangle {
+    in property <[string]> names;
+    in property <[color]> colors;
+    in property <string> current;
+    in property <bool> custom: true;
+    callback picked(string);
+    callback more;
+    property <int> n: root.colors.length + (root.custom ? 1 : 0);
+    property <bool> known: root.current == names[0] || root.current == names[1] || root.current == names[2] || root.current == names[3]
+        || root.current == names[4] || root.current == names[5] || root.current == names[6] || root.current == names[7] || root.current == names[8]
+        || root.current == names[9] || root.current == names[10] || root.current == names[11] || root.current == names[12];
+    height: Math.ceil(n / 10) * 24px - 4px;
+    width: 10 * 24px - 4px;
+    for c[i] in root.colors: Swatch {
+        x: Math.mod(i, 10) * 24px;
+        y: Math.floor(i / 10) * 24px;
+        tint: c;
+        none: root.names[i] == "transparent";
+        on: root.names[i] == root.current;
+        clicked => { root.picked(root.names[i]); }
+    }
+    if root.custom: Rectangle {
+        x: Math.mod(root.colors.length, 10) * 24px;
+        y: Math.floor(root.colors.length / 10) * 24px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        // One's own color, when it's the one in use.
+        background: !root.known && root.current != "" ? Api.parse-color(root.current) : mta.has-hover ? Theme.panel3 : Theme.panel2;
+        border-width: !root.known && root.current != "" ? 2px : 1px;
+        border-color: !root.known && root.current != "" ? Theme.accent : Theme.line2;
+        if root.known || root.current == "": Icon { x: 4px; y: 4px; height: 12px; d: Icons.plus; size: 12px; }
+        mta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.more(); }
+        }
+    }
+}
+
+component Sizes inherits HorizontalLayout {
+    in property <[float]> values;
+    in property <float> current;
+    in property <bool> numbers;
+    callback picked(float);
+    spacing: 6px;
+    alignment: start;
+    for v in root.values: SizeChip {
+        value: v;
+        label: root.numbers ? v : "";
+        on: abs(v - root.current) < 0.01;
+        clicked => { root.picked(v); }
+    }
+}
+
+component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on;
+    callback toggled(bool);
+    spacing: 8px;
+    height: 26px;
+    if root.icon != "": Icon { d: root.icon; size: 15px; }
+    T {
+        text: root.text;
+        horizontal-stretch: 1;
+        color: Theme.text2;
+        font-size: 12px;
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle { on: root.on; toggled(v) => { root.toggled(v); } }
+    }
+}
+
+/// The shapes to pick from, nine in a row.
+component Shapes inherits Rectangle {
+    in property <string> current;
+    callback picked(string);
+    width: 9 * 26.5px - 2.5px;
+    height: 2 * 28px - 2px;
+    for s[i] in Pal.shapes: Rectangle {
+        x: Math.mod(i, 9) * 26.5px;
+        y: Math.floor(i / 9) * 28px;
+        width: 24px;
+        height: 26px;
+        border-radius: 6px * Theme.round;
+        background: root.current == s ? Look.accent-soft : sta.has-hover ? Theme.panel3 : transparent;
+        border-width: root.current == s ? 1px : 0px;
+        border-color: Theme.accent;
+        Outline { size: 18px; x: 3px; y: 4px; d: Pal.shape-icons[i]; color: root.current == s ? Theme.accent : Theme.text2; }
+        sta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(s); }
+        }
+    }
+}
+
+/// What's open beside the tools: a tool's options, or one of the panels.
+component Flyout inherits Float {
+    /// How tall it can be.
+    in property <length> room;
+    width: State.fly == "templates" ? 300px : State.fly == "settings" ? 320px : 256px;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+        if State.fly == "templates": TemplatesPanel { room: root.room; }
+        if State.fly == "table": TablePanel { }
+        if State.fly == "export": ExportPanel { }
+        if State.fly == "settings": SettingsPanel { }
+        if State.fly == "bg": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Pattern"); }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                for p in ["grid", "dots", "lines", "plain"]: TileBtn {
+                    width: 56px;
+                    icon: p == "grid" ? BIcons.grid : p == "dots" ? BIcons.dotsgrid : p == "lines" ? BIcons.lines : BIcons.plain;
+                    on: State.board-bg == p;
+                    text: p == "grid" ? @tr("Grid") : p == "dots" ? @tr("Dots") : p == "lines" ? @tr("Lines") : @tr("Plain");
+                    clicked => { Api.act("board-bg", p); }
+                }
+            }
+            Label { text: @tr("Color"); }
+            Wrap {
+                names: ["#ffffff", "#f8f9fa", "#fff9db", "#ebfbee", "#e7f5ff", "#f3f0ff", "#212529", "#1b2a3a"];
+                colors: [#ffffff, #f8f9fa, #fff9db, #ebfbee, #e7f5ff, #f3f0ff, #212529, #1b2a3a];
+                current: State.board-bg-color;
+                custom: false;
+                picked(c) => { Api.act("board-bg-color", c); }
+            }
+        }
+        if State.fly == "pen" || State.fly == "highlighter": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Color"); }
+            Wrap {
+                names: State.fly == "pen" ? Pal.ink : Pal.hl;
+                colors: State.fly == "pen" ? Pal.ink-c : Pal.hl-c;
+                current: State.fly == "pen" ? State.pen-color : State.hl-color;
+                picked(c) => { Api.act(State.fly == "pen" ? "pen-color" : "hl-color", c); }
+                more => { Api.act("pick-color", State.fly == "pen" ? "pen-color" : "hl-color"); }
+            }
+            Label { text: @tr("Thickness"); }
+            Sizes {
+                values: State.fly == "pen" ? [2, 4, 7, 12, 20] : [12, 20, 30, 44];
+                current: State.fly == "pen" ? State.pen-size : State.hl-size;
+                picked(v) => { Api.act(State.fly == "pen" ? "pen-size" : "hl-size", v); }
+            }
+            if State.fly == "pen": Check {
+                icon: BIcons.magic;
+                text: @tr("Ink to shape");
+                on: State.ink-shape;
+                toggled(v) => { Api.act("ink-shape", v ? "1" : "0"); }
+            }
+        }
+        if State.fly == "eraser": VerticalLayout {
+            spacing: 7px;
+            T {
+                text: @tr("Drag over strokes to erase them.");
+                color: Theme.text2;
+                wrap: word-wrap;
+                font-size: 12px;
+            }
+            Btn {
+                small: true;
+                kind: 2;
+                icon: Icons.trash;
+                text: @tr("Clear all ink");
+                clicked => { State.dialog = 10; State.fly = ""; }
+            }
+        }
+        if State.fly == "shape": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Shape"); }
+            Shapes { current: State.shape; picked(s) => { Api.act("shape", s); } }
+            Label { text: @tr("Fill"); }
+            Wrap {
+                names: Pal.fill;
+                colors: Pal.fill-c;
+                current: State.shape-fill;
+                picked(c) => { Api.act("shape-fill", c); }
+                more => { Api.act("pick-color", "shape-fill"); }
+            }
+            Label { text: @tr("Outline"); }
+            Wrap {
+                names: Pal.ink;
+                colors: Pal.ink-c;
+                current: State.shape-stroke;
+                picked(c) => { Api.act("shape-stroke", c); }
+                more => { Api.act("pick-color", "shape-stroke"); }
+            }
+            Sizes {
+                values: [1, 2, 3, 5, 8];
+                current: State.shape-sw;
+                numbers: true;
+                picked(v) => { Api.act("shape-sw", v); }
+            }
+        }
+        if State.fly == "line": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Color"); }
+            Wrap {
+                names: Pal.ink;
+                colors: Pal.ink-c;
+                current: State.line-color;
+                picked(c) => { Api.act("line-color", c); }
+                more => { Api.act("pick-color", "line-color"); }
+            }
+            Label { text: @tr("Thickness"); }
+            Sizes {
+                values: [2, 3, 5, 8];
+                current: State.line-sw;
+                picked(v) => { Api.act("line-sw", v); }
+            }
+            Check { icon: BIcons.arrowstart; text: @tr("Arrow at start"); on: State.line-start; toggled(v) => { Api.act("line-start", ""); } }
+            Check { icon: BIcons.arrowend; text: @tr("Arrow at end"); on: State.line-end; toggled(v) => { Api.act("line-end", ""); } }
+            Check { icon: BIcons.dash; text: @tr("Dashed"); on: State.line-dash; toggled(v) => { Api.act("line-dash", ""); } }
+        }
+        if State.fly == "sticky": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Color"); }
+            Wrap {
+                names: Pal.sticky;
+                colors: Pal.sticky-c;
+                current: State.sticky-color;
+                custom: false;
+                picked(c) => { Api.act("sticky-color", c); }
+            }
+            T {
+                text: @tr("Click the board to place a note. Double-click empty space also makes one.");
+                color: Theme.muted;
+                wrap: word-wrap;
+                font-size: 12px;
+            }
+        }
+        if State.fly == "text": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Color"); }
+            Wrap {
+                names: Pal.ink;
+                colors: Pal.ink-c;
+                current: State.text-color;
+                picked(c) => { Api.act("text-color", c); }
+                more => { Api.act("pick-color", "text-color"); }
+            }
+            Label { text: @tr("Size"); }
+            Sizes {
+                values: [16, 24, 36, 56, 80];
+                current: State.text-size;
+                numbers: true;
+                picked(v) => { Api.act("text-size", v); }
+            }
+            Check {
+                icon: BIcons.bold;
+                text: @tr("Bold");
+                on: State.text-bold;
+                toggled(v) => { Api.act("text-bold", v ? "1" : "0"); }
+            }
+        }
+        if State.fly == "stamp": VerticalLayout {
+            spacing: 7px;
+            Label { text: @tr("Reactions"); }
+            Rectangle {
+                height: 3 * 30px;
+                for e[i] in Pal.emoji: Rectangle {
+                    x: Math.mod(i, 8) * 29.5px;
+                    y: Math.floor(i / 8) * 30px;
+                    width: 28px;
+                    height: 28px;
+                    border-radius: Look.r-small;
+                    background: State.emoji == e ? Look.accent-soft : eta.has-hover ? Theme.panel3 : transparent;
+                    Text { text: e; font-size: 17px; font-family: "Segoe UI Emoji"; horizontal-alignment: center; vertical-alignment: center; }
+                    eta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Api.act("emoji", e); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The tools, two in a row, each with its name.
+component Tools inherits Rectangle {
+    width: 136px;
+    background: Theme.bg2;
+    property <length> tile-h: max(34px, min(50px, (self.height - 12px - 3 * 9px) / 8));
+    pure function icon(t: string) -> string {
+        return t == "select" ? BIcons.select : t == "pan" ? BIcons.pan : t == "pen" ? BIcons.pen : t == "highlighter" ? BIcons.highlighter
+            : t == "eraser" ? BIcons.eraser : t == "lasso" ? BIcons.lasso : t == "shape" ? BIcons.shapes : t == "line" ? BIcons.line
+            : t == "sticky" ? BIcons.sticky : t == "text" ? BIcons.text : t == "image" ? BIcons.image : t == "table" ? BIcons.table
+            : t == "chart" ? BIcons.chart : t == "templates" ? BIcons.template : t == "stamp" ? BIcons.reaction : BIcons.laser;
+    }
+    for t[i] in ["select", "pan", "lasso", "laser", "pen", "highlighter", "eraser", "line", "shape", "sticky", "text", "image", "table", "chart", "templates", "stamp"]: TileBtn {
+        // A line between each two rows.
+        property <int> nth: Math.floor(i / 2);
+        x: 6px + Math.mod(i, 2) * 62px;
+        y: 6px + self.nth * root.tile-h + Math.floor(self.nth / 2) * 9px;
+        width: 62px;
+        height: root.tile-h - 1px;
+        icon: root.icon(t);
+        text: Words.tool-name(t);
+        on: State.tool == t || ((t == "templates" || t == "table") && State.fly == t) || (t == "chart" && State.dialog == 6);
+        // What it draws with now.
+        tint: t == "pen" ? Api.parse-color(State.pen-color) : t == "highlighter" ? Api.parse-color(State.hl-color) : t == "sticky" ? Api.parse-color(State.sticky-color)
+            : t == "line" ? Api.parse-color(State.line-color) : t == "text" ? Api.parse-color(State.text-color) : transparent;
+        clicked => {
+            State.fly-y = self.y;
+            Api.act("tool", t);
+        }
+    }
+    for n in 3: Rectangle {
+        x: 12px;
+        y: 6px + (n + 1) * 2 * root.tile-h + n * 9px + 4px;
+        width: parent.width - 24px;
+        height: 1px;
+        background: Theme.line2;
+    }
+}
+
+/// The bar over the selection.
+component SelBar inherits Float {
+    height: 46px;
+    width: line.preferred-width;
+    property <string> k: State.sel-kind;
+    property <bool> free: !State.sel-locked;
+    property <bool> has-color: k == "stroke" || k == "line" || k == "shape" || k == "text" || k == "sticky" || k == "table" || k == "frame";
+    property <bool> has-text: k == "text" || k == "shape" || k == "sticky" || k == "table";
+    function pop(what: string) { State.bar-pop = State.bar-pop == what ? "" : what; }
+    line := HorizontalLayout {
+        padding: 3px;
+        spacing: 1px;
+        alignment: center;
+        if root.has-color && root.free: TileBtn { dot: Api.parse-color(State.sel-color); text: @tr("Color"); on: State.bar-pop == "color"; clicked => { root.pop("color"); } }
+        if root.k == "shape" && root.free: TileBtn { icon: BIcons.fill; text: @tr("Fill"); on: State.bar-pop == "fill"; clicked => { root.pop("fill"); } }
+        if root.k == "shape" && root.free: TileBtn { icon: BIcons.shapes; text: @tr("Shape"); on: State.bar-pop == "shape"; clicked => { root.pop("shape"); } }
+        if (root.k == "stroke" || root.k == "line" || root.k == "shape") && root.free: TileBtn { icon: BIcons.weight; text: @tr("Thickness"); on: State.bar-pop == "size"; clicked => { root.pop("size"); } }
+        if root.k == "line" && root.free: TileBtn { icon: BIcons.arrowend; text: @tr("Ends"); on: State.bar-pop == "line"; clicked => { root.pop("line"); } }
+        if root.has-text && root.free: TileBtn { icon: BIcons.bigger; text: @tr("Font"); on: State.bar-pop == "text"; clicked => { root.pop("text"); } }
+        if root.k == "table" && root.free: TileBtn { icon: BIcons.table; text: @tr("Table"); on: State.bar-pop == "table"; clicked => { root.pop("table"); } }
+        if root.k == "chart" && root.free: TileBtn { icon: Icons.pencil; text: @tr("Edit"); clicked => { Api.act("edit-chart", ""); } }
+        if (root.k == "sticky" || root.k == "text" || root.k == "shape" || root.k == "frame") && root.free: TileBtn { icon: Icons.pencil; text: @tr("Edit"); clicked => { Api.act("edit-text", ""); } }
+        // (Nothing of its own before it: no line.)
+        if root.free && (root.has-color || root.k == "chart"): VSep { }
+        // Several things as one (or apart again).
+        if root.free && (State.sel-count > 1 || State.sel-grouped): TileBtn {
+            icon: State.sel-grouped ? BIcons.ungroup : BIcons.group;
+            text: State.sel-grouped ? @tr("Ungroup") : @tr("Group");
+            clicked => { Api.act(State.sel-grouped ? "ungroup" : "group", ""); }
+        }
+        if root.free: TileBtn { icon: BIcons.copies; text: @tr("Duplicate"); clicked => { Api.act("duplicate", ""); } }
+        if !root.free: TileBtn { icon: BIcons.unlock; text: @tr("Unlock"); on: true; clicked => { Api.act("lock", ""); } }
+        if root.free: TileBtn { icon: Icons.trash; text: @tr("Delete"); danger: true; clicked => { Api.act("delete", ""); } }
+        TileBtn { icon: Icons.dots; text: @tr("More"); on: State.bar-pop == "more"; clicked => { root.pop("more"); } }
+    }
+}
+
+component BarPop inherits Float {
+    width: body.preferred-width;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        padding: State.bar-pop == "more" || State.bar-pop == "table" || State.bar-pop == "text" ? 4px : 10px;
+        spacing: 6px;
+        if State.bar-pop == "color": Wrap {
+            names: State.sel-kind == "sticky" ? Pal.sticky : Pal.ink;
+            colors: State.sel-kind == "sticky" ? Pal.sticky-c : Pal.ink-c;
+            current: State.sel-color;
+            custom: State.sel-kind != "sticky";
+            picked(c) => { Api.act("sel-color", c); }
+            more => { Api.act("pick-color", "sel-color"); }
+        }
+        if State.bar-pop == "fill": Wrap {
+            names: Pal.fill;
+            colors: Pal.fill-c;
+            current: State.sel-fill;
+            picked(c) => { Api.act("sel-fill", c); }
+            more => { Api.act("pick-color", "sel-fill"); }
+        }
+        if State.bar-pop == "size": Sizes {
+            values: State.sel-kind == "stroke" ? [2, 4, 7, 12, 20] : [1, 2, 3, 5, 8];
+            current: State.sel-size;
+            numbers: State.sel-kind != "stroke";
+            picked(v) => { Api.act("sel-size", v); }
+        }
+        if State.bar-pop == "shape": Shapes { current: State.sel-shape; picked(s) => { Api.act("sel-shape", s); } }
+        if State.bar-pop == "line": VerticalLayout {
+            width: 200px;
+            Check { icon: BIcons.arrowstart; text: @tr("Arrow at start"); on: State.sel-arrow-start; toggled(v) => { Api.act("sel-arrow-start", ""); } }
+            Check { icon: BIcons.arrowend; text: @tr("Arrow at end"); on: State.sel-arrow-end; toggled(v) => { Api.act("sel-arrow-end", ""); } }
+            Check { icon: BIcons.dash; text: @tr("Dashed"); on: State.sel-dash; toggled(v) => { Api.act("sel-dash", ""); } }
+        }
+        if State.bar-pop == "text": HorizontalLayout {
+            spacing: 1px;
+            TileBtn { icon: BIcons.smaller; text: @tr("Smaller"); clicked => { Api.act("sel-font", "-"); } }
+            TileBtn { icon: BIcons.bigger; text: @tr("Bigger"); clicked => { Api.act("sel-font", "+"); } }
+            if State.sel-kind == "text" || State.sel-kind == "shape": TileBtn { icon: BIcons.bold; text: @tr("Bold"); on: State.sel-bold; clicked => { Api.act("sel-bold", ""); } }
+            if State.sel-kind == "text": TileBtn { icon: BIcons.center; text: @tr("Center"); on: State.sel-center; clicked => { Api.act("sel-center", ""); } }
+        }
+        if State.bar-pop == "table": HorizontalLayout {
+            spacing: 1px;
+            TileBtn { icon: BIcons.rowadd; text: @tr("Add row"); clicked => { Api.act("table", "add-row"); } }
+            TileBtn { icon: BIcons.rowdel; text: @tr("Delete row"); clicked => { Api.act("table", "del-row"); } }
+            TileBtn { icon: BIcons.coladd; text: @tr("Add column"); clicked => { Api.act("table", "add-col"); } }
+            TileBtn { icon: BIcons.coldel; text: @tr("Delete column"); clicked => { Api.act("table", "del-col"); } }
+        }
+        if State.bar-pop == "more": VerticalLayout {
+            width: 220px;
+            MenuItem { icon: State.sel-locked ? BIcons.unlock : Icons.lock; text: State.sel-locked ? @tr("Unlock") : @tr("Lock"); clicked => { Api.act("lock", ""); } }
+            MenuItem { icon: BIcons.front; text: @tr("Bring to front"); keys: "]"; clicked => { Api.act("front", ""); } }
+            MenuItem { icon: BIcons.backward; text: @tr("Send to back"); keys: "["; clicked => { Api.act("back", ""); } }
+            MenuItem { icon: State.sel-grouped ? BIcons.ungroup : BIcons.group; text: State.sel-grouped ? @tr("Ungroup") : @tr("Group"); keys: State.sel-grouped ? "Ctrl+Shift+G" : "Ctrl+G"; enabled: State.sel-count > 1 || State.sel-grouped; clicked => { Api.act(State.sel-grouped ? "ungroup" : "group", ""); } }
+            MenuItem { icon: Icons.copy; text: @tr("Copy"); keys: "Ctrl+C"; clicked => { Api.act("copy", ""); } }
+            MenuItem { icon: BIcons.image; text: @tr("Copy as picture"); clicked => { Api.act("copy-image", ""); } }
+            MenuItem { icon: BIcons.export; text: @tr("Export selection"); clicked => { Api.act("export-selection", ""); } }
+        }
+    }
+}
+
+export component BoardEditor inherits Rectangle {
+    background: Theme.panel;
+    /// The list has its own place beside the board; in a narrow window it
+    /// opens over it.
+    out property <bool> wide: root.width >= 780px;
+    property <bool> over;
+    property <length> list-w: 184px;
+    property <bool> listed: root.wide ? State.list-on : root.over;
+    function place() {
+        Api.canvas-size(Theme.rtl ? root.width - area.x - area.width : area.x, canvas.width, canvas.height);
+    }
+    // Keys on the board (typing in an item has the keys first).
+    fs := FocusScope {
+        property <int> want: State.board-focus;
+        changed want => { fs.focus(); }
+        init => { fs.focus(); }
+        // Done typing in an item, or answering a question: the keys are the board's again.
+        property <bool> typing: State.edit-on;
+        changed typing => { if !self.typing { fs.focus(); } }
+        property <bool> asked: State.dialog != 0 || State.pick-for != "";
+        changed asked => { if !self.asked && !State.edit-on { fs.focus(); } }
+        capture-key-pressed(e) => {
+            if State.dialog != 0 {
+                if State.dialog == 11 {
+                    if e.text == Key.Escape { Api.act("stay", ""); }
+                    if e.text == Key.Return { Api.act("save-go", ""); }
+                } else if e.text == Key.Escape {
+                    State.dialog = 0;
+                }
+                return accept;
+            }
+            if State.menu-on {
+                if e.text == Key.Escape { State.menu-on = false; }
+                return accept;
+            }
+            if e.text == Key.Escape && root.over {
+                root.over = false;
+                return accept;
+            }
+            if e.modifiers.control && !fs.has-focus && Api.text-key(e.text, 1 + (e.modifiers.shift ? 2 : 0) + (e.modifiers.alt ? 4 : 0)) {
+                return accept;
+            }
+            if !State.edit-on { return reject; }
+            if e.text == Key.Escape || (e.text == Key.Return && e.modifiers.control) {
+                Api.edit-done(0);
+                fs.focus();
+                return accept;
+            }
+            if e.text == Key.Tab {
+                Api.edit-done(e.modifiers.shift ? -1 : 1);
+                return accept;
+            }
+            reject
+        }
+        key-pressed(e) => {
+            if State.edit-on { return reject; }
+            let m = (e.modifiers.control ? 1 : 0) + (e.modifiers.shift ? 2 : 0) + (e.modifiers.alt ? 4 : 0);
+            Api.key(e.text, m) ? accept : reject
+        }
+        key-released(e) => {
+            if e.text == " " { Api.key("space-up", 0); }
+            reject
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                vertical-stretch: 1;
+                if root.wide && State.list-on: BoardList { width: root.list-w; }
+                if root.wide && State.list-on: Rectangle { width: 1px; background: Theme.line2; }
+                area := Rectangle {
+                    horizontal-stretch: 1;
+                    clip: true;
+                    background: State.board-color;
+                    // The board itself, not mirrored for Arabic.
+                    canvas := Rectangle {
+                        transform-scale-x: Theme.flip;
+                        clip: true;
+                        changed width => { root.place(); }
+                        changed height => { root.place(); }
+                        init => { root.place(); }
+                        Image {
+                            source: State.base;
+                            x: State.base-x;
+                            y: State.base-y;
+                            width: State.base-w;
+                            height: State.base-h;
+                            image-fit: fill;
+                        }
+                        if State.lift-on: Image {
+                            source: State.lift;
+                            x: State.lift-x;
+                            y: State.lift-y;
+                            width: State.lift-w;
+                            height: State.lift-h;
+                            image-fit: fill;
+                        }
+                        if State.live-on: Image {
+                            source: State.live;
+                            x: State.live-x;
+                            y: State.live-y;
+                            width: State.live-w;
+                            height: State.live-h;
+                            image-fit: fill;
+                        }
+                        for c in State.ink: Path {
+                            // Slint fits a path inside its stroke width: grow by it so the
+                            // path lands on the very pixels the board draws.
+                            x: -(State.ink-width) / 2;
+                            y: -(State.ink-width) / 2;
+                            width: canvas.width + State.ink-width;
+                            height: canvas.height + State.ink-width;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: canvas.width / 1px;
+                            viewbox-height: canvas.height / 1px;
+                            commands: c;
+                            fill: State.ink-fill ? State.ink-color : transparent;
+                            stroke: State.ink-fill ? transparent : State.ink-color;
+                            stroke-width: State.ink-width;
+                            stroke-line-cap: State.ink-butt ? butt : round;
+                        }
+                        if State.lasso != "": Path {
+                            x: -(1.5px) / 2;
+                            y: -(1.5px) / 2;
+                            width: canvas.width + 1.5px;
+                            height: canvas.height + 1.5px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: canvas.width / 1px;
+                            viewbox-height: canvas.height / 1px;
+                            commands: State.lasso;
+                            fill: Theme.accent.with-alpha(0.08);
+                            stroke: Theme.accent;
+                            stroke-width: 1.5px;
+                        }
+                        if State.laser != "": Path {
+                            x: -(10px) / 2;
+                            y: -(10px) / 2;
+                            width: canvas.width + 10px;
+                            height: canvas.height + 10px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: canvas.width / 1px;
+                            viewbox-height: canvas.height / 1px;
+                            commands: State.laser-glow;
+                            stroke: #ff2d2d55;
+                            stroke-width: 10px;
+                            stroke-line-cap: round;
+                        }
+                        if State.laser != "": Path {
+                            x: -(3.5px) / 2;
+                            y: -(3.5px) / 2;
+                            width: canvas.width + 3.5px;
+                            height: canvas.height + 3.5px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: canvas.width / 1px;
+                            viewbox-height: canvas.height / 1px;
+                            commands: State.laser;
+                            stroke: #ff3b3b;
+                            stroke-width: 3.5px;
+                            stroke-line-cap: round;
+                        }
+                        if State.marquee-on: Rectangle {
+                            x: State.mq-x;
+                            y: State.mq-y;
+                            width: State.mq-w;
+                            height: State.mq-h;
+                            background: Theme.accent.with-alpha(0.08);
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                        }
+                        // Selection.
+                        if State.sel-on && !State.sel-line: Rectangle {
+                            x: State.sel-x;
+                            y: State.sel-y;
+                            width: State.sel-w;
+                            height: State.sel-h;
+                            border-width: 1.5px;
+                            border-color: State.sel-locked ? Theme.muted : Theme.accent;
+                        }
+                        if State.sel-on && State.sel-handles && !State.sel-line: Rectangle {
+                            for h in [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]: Rectangle {
+                                x: State.sel-x + State.sel-w * h[0] - 5px;
+                                y: State.sel-y + State.sel-h * h[1] - 5px;
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 2px;
+                                background: #ffffff;
+                                border-width: 1.5px;
+                                border-color: Theme.accent;
+                            }
+                        }
+                        if State.sel-on && State.sel-line: Rectangle {
+                            for p in [[State.p1-x, State.p1-y], [State.p2-x, State.p2-y]]: Rectangle {
+                                x: p[0] - 6px;
+                                y: p[1] - 6px;
+                                width: 12px;
+                                height: 12px;
+                                border-radius: 6px;
+                                background: #ffffff;
+                                border-width: 2px;
+                                border-color: Theme.accent;
+                            }
+                        }
+                        // Points to fasten lines to.
+                        for p in State.ports: Rectangle {
+                            x: p.x - self.width / 2;
+                            y: p.y - self.height / 2;
+                            width: p.hot ? 14px : p.grab ? 12px : 9px;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: p.hot ? Theme.accent : #ffffff;
+                            border-width: p.hot ? 3px : 1.5px;
+                            border-color: p.hot ? #ffffff : Theme.accent;
+                            drop-shadow-blur: p.hot ? 6px : 0px;
+                            drop-shadow-color: Theme.accent.with-alpha(0.5);
+                        }
+                        ta := TouchArea {
+                            mouse-cursor: State.cursor == "crosshair" ? MouseCursor.crosshair : State.cursor == "grab" ? MouseCursor.grab
+                                : State.cursor == "grabbing" ? MouseCursor.grabbing : State.cursor == "move" ? MouseCursor.move
+                                : State.cursor == "text" ? MouseCursor.text
+                                : State.cursor == "nwse" ? MouseCursor.nwse-resize : State.cursor == "nesw" ? MouseCursor.nesw-resize
+                                : State.cursor == "ew" ? MouseCursor.ew-resize : State.cursor == "ns" ? MouseCursor.ns-resize
+                                : State.cursor == "pointer" ? MouseCursor.pointer : State.cursor == "none" ? MouseCursor.none : MouseCursor.default;
+                            pointer-event(e) => {
+                                let k = e.kind == PointerEventKind.down ? 0 : e.kind == PointerEventKind.up ? 1 : e.kind == PointerEventKind.move ? 2 : 3;
+                                let b = e.button == PointerEventButton.left ? 1 : e.button == PointerEventButton.right ? 2 : e.button == PointerEventButton.middle ? 3 : 0;
+                                let m = (e.modifiers.control ? 1 : 0) + (e.modifiers.shift ? 2 : 0) + (e.modifiers.alt ? 4 : 0);
+                                if k == 0 && !State.edit-on { fs.focus(); }
+                                Api.pointer(k, b, self.mouse-x, self.mouse-y, m);
+                            }
+                            scroll-event(e) => {
+                                let m = (e.modifiers.control ? 1 : 0) + (e.modifiers.shift ? 2 : 0) + (e.modifiers.alt ? 4 : 0);
+                                Api.wheel(e.delta-x, e.delta-y, self.mouse-x, self.mouse-y, m);
+                                accept
+                            }
+                        }
+                        // Typing in an item.
+                        if State.edit-on: Rectangle {
+                            x: State.edit-x;
+                            y: State.edit-y;
+                            width: State.edit-w;
+                            height: max(State.edit-h, ti.preferred-height + 2 * State.edit-pad);
+                            background: State.edit-bg;
+                            border-width: 1px;
+                            border-color: Theme.accent.with-alpha(0.6);
+                            TouchArea { mouse-cursor: text; }
+                            ti := TextInput {
+                                x: State.edit-pad;
+                                width: parent.width - 2 * State.edit-pad;
+                                y: State.edit-middle ? (parent.height - self.preferred-height) / 2 : State.edit-pad;
+                                height: self.preferred-height;
+                                text <=> State.edit-text;
+                                font-size: State.edit-font;
+                                font-weight: State.edit-bold ? 600 : 400;
+                                font-family: Theme.rtl ? "Vazirmatn" : "Segoe UI";
+                                color: State.edit-color;
+                                wrap: word-wrap;
+                                single-line: false;
+                                horizontal-alignment: State.edit-center ? center : State.edit-right ? right : left;
+                                selection-background-color: Theme.accent.with-alpha(0.35);
+                                edited => { Api.edit-changed(self.text); }
+                                property <int> want: State.edit-focus;
+                                changed want => { self.focus(); self.select-all(); }
+                                init => { self.focus(); self.select-all(); }
+                            }
+                        }
+                    }
+
+                    // Nothing on it yet: where to start.
+                    if State.blank && State.fly == "" && !State.edit-on: Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - self.height - 14px;
+                        width: from.preferred-width;
+                        height: 30px;
+                        border-radius: 6px * Theme.round;
+                        background: Theme.panel;
+                        from := HorizontalLayout {
+                            Btn { small: true; icon: BIcons.template; text: @tr("Start with a template"); clicked => { State.fly-y = 0px; Api.act("tool", "templates"); } }
+                        }
+                    }
+                    // What's open beside the tools.
+                    if State.fly != "": Flyout {
+                        room: parent.height - 16px;
+                        x: parent.width - self.width - 8px;
+                        y: max(8px, min(parent.height - self.height - 8px, State.fly-y));
+                    }
+                    // The selection's bar (its place is in board pixels, not mirrored),
+                    // over it, or under its top edge where there's no room.
+                    if State.bar-on && !State.edit-on: SelBar {
+                        x: max(8px, min(parent.width - self.width - 8px, (Theme.rtl ? parent.width - State.bar-x : State.bar-x) - self.width / 2));
+                        y: max(8px, min(parent.height - self.height - 8px, State.bar-y - self.height - 10px));
+                    }
+                    if State.bar-on && !State.edit-on && State.bar-pop != "": BarPop {
+                        x: max(8px, min(parent.width - self.width - 8px, (Theme.rtl ? parent.width - State.bar-x : State.bar-x) - self.width / 2));
+                        y: min(parent.height - self.height - 8px, max(8px, min(parent.height - 54px, State.bar-y - 56px)) + 52px);
+                    }
+
+                    // Right-click menu.
+                    if State.ctx-on: TouchArea {
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down { State.ctx-on = false; }
+                        }
+                    }
+                    if State.ctx-on: MenuBox {
+                        width: 216px;
+                        x: min(max(4px, Theme.rtl ? parent.width - State.ctx-x - self.width : State.ctx-x), parent.width - self.width - 4px);
+                        y: min(State.ctx-y, parent.height - self.height - 4px);
+                        if State.ctx-sel: VerticalLayout {
+                            MenuItem { icon: Icons.cut; text: @tr("Cut"); keys: "Ctrl+X"; clicked => { State.ctx-on = false; Api.act("cut", ""); } }
+                            MenuItem { icon: Icons.copy; text: @tr("Copy"); keys: "Ctrl+C"; clicked => { State.ctx-on = false; Api.act("copy", ""); } }
+                            MenuItem { icon: Icons.clipboard; text: @tr("Paste"); keys: "Ctrl+V"; enabled: State.ctx-paste; clicked => { State.ctx-on = false; Api.act("paste-here", ""); } }
+                            MenuItem { icon: BIcons.copies; text: @tr("Duplicate"); keys: "Ctrl+D"; clicked => { State.ctx-on = false; Api.act("duplicate", ""); } }
+                            MenuGap { }
+                            MenuItem { icon: BIcons.front; text: @tr("Bring to front"); keys: "]"; clicked => { State.ctx-on = false; Api.act("front", ""); } }
+                            MenuItem { icon: BIcons.backward; text: @tr("Send to back"); keys: "["; clicked => { State.ctx-on = false; Api.act("back", ""); } }
+                            MenuItem { icon: State.sel-grouped ? BIcons.ungroup : BIcons.group; text: State.sel-grouped ? @tr("Ungroup") : @tr("Group"); enabled: State.sel-count > 1 || State.sel-grouped; clicked => { State.ctx-on = false; Api.act(State.sel-grouped ? "ungroup" : "group", ""); } }
+                            MenuItem { icon: State.sel-locked ? BIcons.unlock : Icons.lock; text: State.sel-locked ? @tr("Unlock") : @tr("Lock"); clicked => { State.ctx-on = false; Api.act("lock", ""); } }
+                            MenuItem { icon: BIcons.image; text: @tr("Copy as picture"); clicked => { State.ctx-on = false; Api.act("copy-image", ""); } }
+                            MenuGap { }
+                            MenuItem { icon: Icons.trash; text: @tr("Delete"); keys: "Del"; danger: true; clicked => { State.ctx-on = false; Api.act("delete", ""); } }
+                        }
+                        if !State.ctx-sel: VerticalLayout {
+                            MenuItem { icon: Icons.clipboard; text: @tr("Paste"); keys: "Ctrl+V"; enabled: State.ctx-paste; clicked => { State.ctx-on = false; Api.act("paste-here", ""); } }
+                            MenuItem { icon: BIcons.select; text: @tr("Select all"); keys: "Ctrl+A"; clicked => { State.ctx-on = false; Api.act("select-all", ""); } }
+                            MenuItem { icon: BIcons.note; text: @tr("Add a note here"); clicked => { State.ctx-on = false; Api.act("note-here", ""); } }
+                            MenuItem { icon: BIcons.fit; text: @tr("Fit to content"); keys: "Ctrl+0"; clicked => { State.ctx-on = false; Api.act("zoom-fit", ""); } }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line2; }
+                Tools { }
+            }
+            Rectangle { height: 1px; background: Theme.line2; }
+            // Undo, what's on the board, and the zoom.
+            HorizontalLayout {
+                height: 34px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 2px;
+                VerticalLayout {
+                    alignment: center;
+                    BarBtn {
+                        icon: Icons.sidebar;
+                        text: @tr("Designs");
+                        on: root.listed;
+                        clicked => {
+                            if root.wide { Api.act("list", ""); } else { root.over = !root.over; }
+                        }
+                    }
+                }
+                VerticalLayout { alignment: center; BarBtn { icon: Icons.undo; text: @tr("Undo"); enabled: State.can-undo; clicked => { Api.act("undo", ""); } } }
+                VerticalLayout { alignment: center; BarBtn { icon: Icons.redo; text: @tr("Redo"); enabled: State.can-redo; clicked => { Api.act("redo", ""); } } }
+                T { text: "   " + State.stats; color: Theme.muted; font-size: 11px; }
+                Rectangle { horizontal-stretch: 1; }
+                if root.width >= 820px: VerticalLayout { alignment: center; Hint { key: "Space"; does: @tr("Pan"); } }
+                if root.width >= 820px: Rectangle { width: 12px; }
+                if root.width >= 820px: VerticalLayout { alignment: center; Hint { key: "?"; does: @tr("Keyboard shortcuts"); } }
+                if root.width >= 820px: Rectangle { width: 10px; }
+                VerticalLayout { alignment: center; BarBtn { icon: BIcons.minus; text: @tr("Zoom out"); clicked => { Api.act("zoom-out", ""); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px;
+                        height: 26px;
+                        border-radius: 7px * Theme.round;
+                        background: zta.has-hover ? Theme.panel3 : transparent;
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            text: State.zoom-text;
+                            color: Theme.text;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        zta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Api.act("zoom-reset", ""); }
+                        }
+                    }
+                }
+                VerticalLayout { alignment: center; BarBtn { icon: Icons.plus; text: @tr("Zoom in"); clicked => { Api.act("zoom-in", ""); } } }
+                VerticalLayout { alignment: center; BarBtn { icon: BIcons.fit; text: @tr("Fit"); clicked => { Api.act("zoom-fit", ""); } } }
+            }
+        }
+    }
+
+    // The list over the board, where there's no room beside it.
+    if root.over && !root.wide: TouchArea {
+        height: root.height - 35px;
+        y: 0;
+        clicked => { root.over = false; }
+        scroll-event(e) => { accept }
+    }
+    if root.over && !root.wide: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.list-w;
+        height: root.height - 35px;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: Look.shadow;
+        background: Theme.bg2;
+        BoardList { went => { root.over = false; } }
+    }
+
+    // A board's right-click menu.
+    if State.menu-on: TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { State.menu-on = false; }
+        }
+        scroll-event(e) => { accept }
+    }
+    if State.menu-on: MenuBox {
+        width: 190px;
+        x: max(4px, min(State.menu-x, root.width - self.width - 6px));
+        y: max(4px, min(State.menu-y - root.absolute-position.y, root.height - self.height - 6px));
+        function go(what: string) {
+            State.menu-on = false;
+            Api.act(what, State.menu-id);
+        }
+        MenuItem { icon: BIcons.rename; text: @tr("Rename"); keys: State.menu-id == State.open-id ? "F2" : ""; clicked => { parent.go("ask-rename"); } }
+        MenuItem { icon: BIcons.copies; text: @tr("Duplicate"); clicked => { parent.go("duplicate-board"); } }
+        MenuItem { icon: Icons.download; text: @tr("Save as file"); clicked => { parent.go("save-board-file"); } }
+        MenuGap { }
+        MenuItem { icon: Icons.trash; text: @tr("Delete"); danger: true; clicked => { parent.go("ask-delete"); } }
+    }
+}

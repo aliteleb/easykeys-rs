@@ -736,6 +736,8 @@ pub static NAV_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicI
 struct Nav {
     prev: u32,
     dirs: u32,
+    /// How many times the held direction came again: it speeds up.
+    held: u32,
     next: Option<Instant>,
     checked: Option<Instant>,
     front: bool,
@@ -791,13 +793,15 @@ impl Nav {
         if dirs != self.dirs {
             let new = dirs & !self.dirs;
             self.dirs = dirs;
+            self.held = 0;
             if new != 0 {
                 Self::dir(new);
                 self.next = Some(now + Duration::from_millis(380));
             }
         } else if dirs != 0 && self.next.is_some_and(|t| now >= t) {
             Self::dir(dirs);
-            self.next = Some(now + Duration::from_millis(110));
+            self.held += 1;
+            self.next = Some(now + Duration::from_millis(if self.held < 6 { 110 } else { 75 }));
         }
         self.prev = m;
     }

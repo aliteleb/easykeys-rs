@@ -158,7 +158,7 @@ unsafe fn anchor(target: HWND) -> POINT {
 }
 
 /// Puts the window in front, taking the focus from the app that has it.
-fn bring_front(hwnd: isize) {
+pub fn bring_front(hwnd: isize) {
     if hwnd == 0 {
         return;
     }

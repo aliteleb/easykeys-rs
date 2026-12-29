@@ -1,32 +1,97 @@
 // Big Picture: the game library full screen, for the couch and the controller.
+//
+// Smooth by what isn't done. Each card has a place of its own and keeps it: a
+// card's data is set only when the place gets another game, never while
+// something moves (a card marked changed has its pictures sent to the graphics
+// card again: that every frame is what made scrolling stutter). Only what
+// holds the cards moves. No shadows, no see-through layers, no rounded clips.
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "widgets.slint";
 import { GameCard } from "state.slint";
+import { Cy, Cut, CutCorners, Hex, Spinner } from "pages/cyber.slint";
 
-/// A card in a row: its place in the whole row, and the game.
+/// A card's place: which game of the whole list is in it (-1: none), and the game.
 export struct BigCard { idx: int, g: GameCard }
-/// focus: the card picked in this row; scroll: the first card shown.
-export struct BigRow { title: string, cards: [BigCard], count: int, focus: int, scroll: int }
+/// A card's frame with its cut corners, drawn once for all (big.rs): plain or
+/// picked, without or with the favorites' star.
+export struct BigFrames { plain: image, star: image, on: image, on-star: image }
+/// focus: the card picked in this row; at: how far along it is (px).
+export struct BigRow { title: string, focus: int, at: float, cards: [BigCard] }
+/// A tab, a menu's line or a button. more: opens another menu.
+export struct BigItem { icon: string, name: string, note: string, on: bool, more: bool, kind: int }
+/// What a controller button does now (key: "A", "B", "X", "Y", "LB", "RB", "Start", "Back").
+export struct BigHint { key: string, text: string }
+export struct BigFact { icon: string, name: string, value: string }
+/// A key of the keyboard on screen, in key widths.
+export struct BigKey { label: string, icon: string, x: float, y: float, w: float }
 
+/// Follows `goal` as a spring does, frame by frame: held down, a direction
+/// moves the list evenly instead of starting again at each step.
+component Glide inherits Rectangle {
+    in property <float> goal;
+    // Changes when the list is another one: no gliding there.
+    in property <int> jump;
+    out property <float> at;
+    property <float> speed;
+    property <bool> going;
+    property <duration> last;
+    property <duration> tick: self.going ? animation-tick() : 0ms;
+    width: 0px;
+    height: 0px;
+    init => { self.at = self.goal; }
+    changed goal => {
+        if !self.going {
+            self.speed = 0;
+            self.last = animation-tick();
+            self.going = true;
+        }
+    }
+    changed jump => {
+        self.at = self.goal;
+        self.speed = 0;
+        self.going = false;
+    }
+    changed tick => {
+        if !self.going { return; }
+        // A critically damped spring, solved exactly for each frame's time.
+        let w = 17;
+        let dt = Math.min(50, Math.max(0, (self.tick - self.last) / 1ms)) / 1000;
+        self.last = self.tick;
+        let x = self.at - self.goal;
+        let c = self.speed + w * x;
+        let e = Math.exp(-w * dt);
+        let nx = (x + c * dt) * e;
+        self.speed = (self.speed - w * c * dt) * e;
+        if abs(nx) < 0.4 && abs(self.speed) < 15 {
+            self.at = self.goal;
+            self.speed = 0;
+            self.going = false;
+        } else {
+            self.at = self.goal + nx;
+        }
+    }
+}
+
+/// A game's cover, as on the Games page: a frame with cut corners, red and
+/// a little bigger when picked. What a picture shows depends on the game
+/// alone; being picked only shows or hides pictures (see the top).
 component Tile inherits Rectangle {
     in property <GameCard> g;
+    in property <BigFrames> frames;
     in property <bool> on;
     in property <float> s;
     callback clicked;
-    transform-scale-x: on ? 1.1 : 1;
-    transform-scale-y: on ? 1.1 : 1;
-    animate transform-scale-x, transform-scale-y { duration: 160ms; easing: ease-out; }
-    border-radius: 10px * s;
-    drop-shadow-blur: on ? 40px * s : 10px * s;
-    drop-shadow-color: on ? Theme.accent.with-alpha(0.45) : #000000c0;
-    Rectangle {
-        clip: true;
-        border-radius: parent.border-radius;
+    callback menu;
+    transform-scale-x: root.on ? 1.07 : 1;
+    transform-scale-y: root.on ? 1.07 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 170ms; easing: ease-out; }
+    // A colour of its own until its cover is in (not drawn under it).
+    if !g.has-cover: Rectangle {
         background: @linear-gradient(160deg, g.tint 0%, g.tint.darker(70%) 100%);
-        if !g.has-cover: Text { transform-scale-x: Theme.flip;
-            x: 14px * s;
-            width: parent.width - 28px * s;
+        Text { transform-scale-x: Theme.flip;
+            x: 18px * s;
+            width: parent.width - 36px * s;
             text: g.name;
             color: #ffffffd8;
             font-size: 24px * s;
@@ -35,26 +100,36 @@ component Tile inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        if g.has-cover: Image { transform-scale-x: Theme.flip;
-            width: parent.width;
-            height: parent.height;
-            source: g.cover;
-            image-fit: cover;
-            opacity: g.installed ? 1 : 0.5;
-        }
     }
-    Rectangle {
-        border-radius: parent.border-radius;
-        border-width: on ? 4px * s : 0px;
-        border-color: g.running ? Theme.ok : #ffffff;
+    // Not installed: its grey copy, until it's picked.
+    property <bool> two: !g.installed && g.has-gray;
+    if g.has-cover: Image { transform-scale-x: Theme.flip;
+        visible: !root.two || root.on;
+        width: parent.width;
+        height: parent.height;
+        source: g.cover;
+        image-fit: cover;
     }
-    if g.running: Rectangle {
-        x: 10px * s;
-        y: 10px * s;
-        height: 30px * s;
+    if root.two: Image { transform-scale-x: Theme.flip;
+        visible: !root.on;
+        width: parent.width;
+        height: parent.height;
+        source: g.gray;
+        image-fit: cover;
+    }
+    // One picture for each way it can look: choosing between them in `source`
+    // would send it again with every game that comes to this place.
+    Image { visible: !root.on && !g.favorite; width: parent.width; height: parent.height; image-fit: fill; source: root.frames.plain; }
+    Image { visible: !root.on && g.favorite; width: parent.width; height: parent.height; image-fit: fill; source: root.frames.star; }
+    Image { visible: root.on && !g.favorite; width: parent.width; height: parent.height; image-fit: fill; source: root.frames.on; }
+    Image { visible: root.on && g.favorite; width: parent.width; height: parent.height; image-fit: fill; source: root.frames.on-star; }
+    if g.running: Cut {
+        x: 12px * s;
+        y: parent.height - 46px * s;
+        height: 32px * s;
         width: rl.preferred-width;
-        border-radius: 15px * s;
-        background: Theme.ok;
+        cut: 7px * s;
+        fill: Cy.ok;
         rl := HorizontalLayout {
             padding-left: 10px * s;
             padding-right: 12px * s;
@@ -63,35 +138,59 @@ component Tile inherits Rectangle {
             Text { transform-scale-x: Theme.flip; text: @tr("Playing"); color: #002810; font-size: 15px * s; font-weight: 700; vertical-alignment: center; }
         }
     }
-    if g.favorite: Rectangle {
-        x: parent.width - 44px * s;
-        y: 10px * s;
-        width: 34px * s;
-        height: 34px * s;
-        border-radius: 17px * s;
-        background: #000000a8;
-        Icon { d: Icons.star; size: 20px * s; color: Theme.warn; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.down { root.menu(); } }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-/// A controller button as it looks on the controller, with what it does.
-component Hint inherits HorizontalLayout {
-    in property <string> glyph;
-    in property <color> tint;
-    in property <string> text;
+/// A controller button as it looks on the controller (or its key), with what
+/// it does. pad: 0 Xbox, 1 PlayStation, 2 the keyboard. swap: A and B changed.
+component Glyph inherits Rectangle {
+    in property <string> key;
+    in property <int> pad;
+    in property <bool> swap;
     in property <float> s;
-    spacing: 10px * s;
-    Rectangle {
-        width: 34px * s;
-        height: 34px * s;
-        border-radius: 17px * s;
-        background: #ffffff1a;
-        border-width: 2px * s;
-        border-color: root.tint;
-        Text { transform-scale-x: Theme.flip; text: root.glyph; color: root.tint; font-size: 17px * s; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    property <string> k: root.swap && root.pad != 2 ? (root.key == "A" ? "B" : root.key == "B" ? "A" : root.key) : root.key;
+    property <bool> round: root.pad != 2 && (k == "A" || k == "B" || k == "X" || k == "Y");
+    property <string> face: root.pad == 2 ? (k == "A" ? "Enter" : k == "B" ? "Esc" : k == "X" ? "F2" : k == "Y" ? "F3" : k == "Start" ? "F1" : k == "Back" ? "F4" : k == "LB" ? "Pg Up" : "Pg Dn")
+        : k == "Start" ? "≡" : k == "Back" ? "⧉"
+        : root.pad == 1 ? (k == "A" ? "✕" : k == "B" ? "○" : k == "X" ? "□" : k == "Y" ? "△" : k == "LB" ? "L1" : k == "RB" ? "R1" : k)
+        : k;
+    property <color> tint: !root.round ? #ffffffb0
+        : root.pad == 1 ? (k == "A" ? #7fb2ff : k == "B" ? #ff6b7a : k == "X" ? #f08fd0 : #4fd6b0)
+        : (k == "A" ? #5fd35f : k == "B" ? #ff5a5a : k == "X" ? #5aa8ff : #f5c542);
+    width: root.round ? 34px * s : max(34px * s, t.preferred-width + 18px * s);
+    height: 34px * s;
+    border-radius: root.round ? 17px * s : 7px * s;
+    background: #ffffff14;
+    border-width: 2px * s;
+    border-color: root.tint;
+    t := Text { transform-scale-x: Theme.flip; text: root.face; color: root.tint; font-size: (root.pad == 2 ? 14px : 17px) * s; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+component Hint inherits Rectangle {
+    in property <BigHint> h;
+    in property <int> pad;
+    in property <bool> swap;
+    in property <float> s;
+    callback clicked;
+    width: l.preferred-width;
+    height: 40px * s;
+    l := HorizontalLayout {
+        spacing: 10px * s;
+        VerticalLayout { alignment: center; Glyph { key: root.h.key; pad: root.pad; swap: root.swap; s: root.s; } }
+        Text { transform-scale-x: Theme.flip; text: root.h.text; color: ta.has-hover ? #ffffff : #ffffffc8; font-size: 19px * s; font-weight: 600; vertical-alignment: center; }
     }
-    Text { transform-scale-x: Theme.flip; text: root.text; color: #ffffffd0; font-size: 19px * s; font-weight: 600; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A start-aligned text. The window is mirrored in Arabic: turned back where
+/// it's used (a turn set in here isn't applied).
+component T inherits Text {
+    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    color: #ffffff;
 }
 
 export component BigWindow inherits Window {
@@ -101,60 +200,132 @@ export component BigWindow inherits Window {
     preferred-width: 1600px;
     preferred-height: 900px;
 
+    // 0 the rows, 1 the library's grid, 2 a game's page.
+    in property <int> view;
+    // 0 an Xbox controller, 1 a PlayStation one, 2 the keyboard and mouse.
+    in property <int> pad;
+    in property <bool> swap;
+    in property <[BigHint]> hints;
+    in property <string> clock;
+    in property <string> battery;
+    in property <string> pc-battery;
+    in property <string> toast;
+    in property <string> empty;
+    in property <bool> scanning;
+
+    in property <[BigItem]> tabs;
+    in property <bool> searching;
+    in property <bool> typing;
+    in property <string> query;
+    in property <string> found;
+
     in property <[BigRow]> rows;
     in property <int> cur-row;
+    in property <int> rows-jump;
+    in property <[BigCard]> grid;
+    in property <int> grid-at;
+    in property <int> grid-cols: 7;
+    in property <float> grid-w: 200;
+    in property <float> grid-step: 300;
+    in property <float> grid-scroll;
+    in property <int> grid-jump;
+    in property <BigFrames> row-frames;
+    in property <BigFrames> grid-frames;
+
+    // The picked game.
+    in property <string> name;
+    in property <string> meta;
+    in property <string> genres;
+    in property <bool> playing;
+    in property <color> tint;
     // Two backgrounds, so a new one fades in over the last.
     in property <image> bg-a;
     in property <image> bg-b;
     in property <bool> has-a;
     in property <bool> has-b;
     in property <bool> show-b;
-    in property <GameCard> cur;
     in property <image> logo;
     in property <bool> has-logo;
-    in property <string> meta;
-    in property <string> genres;
-    in property <string> clock;
-    in property <bool> playstation;
-    in property <string> toast;
-    in property <string> empty;
-    callback nav(string);
+
+    // Its page.
+    in property <[BigItem]> buttons;
+    in property <int> button-at;
+    in property <string> about;
+    in property <[BigFact]> facts;
+    in property <[image]> shots;
+    in property <int> shot-at: -1;
+    in property <bool> viewing;
+    in property <bool> has-photo;
+    in property <image> photo;
+
+    in property <bool> menu;
+    in property <string> menu-title;
+    in property <string> menu-note;
+    in property <[BigItem]> menu-items;
+    in property <int> menu-at;
+
+    in property <[BigKey]> keys;
+    in property <int> key-at;
+
+    // A key: its name ("A", "Left"…), or what was typed.
+    callback key(string, string);
     callback click(int, int);
+    callback click-grid(int);
+    callback right-click(int, int);
+    callback pick-tab(int);
+    callback pick-menu(int);
+    callback pick-button(int);
+    callback pick-shot(int);
+    callback pick-key(int);
+    callback wheel(int);
 
     property <float> s: min(self.height / 1080px, self.width / 1600px);
     property <length> card-w: 200px * s;
     property <length> card-h: 300px * s;
     property <length> step: card-w + 30px * s;
     property <length> side: 90px * s;
-    property <length> rows-y: max(480px * s, self.height - 470px * s);
+    property <length> rows-y: max(430px * s, self.height - 520px * s);
     property <length> row-h: card-h + 110px * s;
+    property <length> hero-h: root.view == 2 ? min(root.height, 800px * s) : root.rows-y + 54px * s;
 
     fs := FocusScope {
         init => { self.focus(); }
         key-pressed(e) => {
-            if e.text == Key.LeftArrow { root.nav("Left"); return accept; }
-            if e.text == Key.RightArrow { root.nav("Right"); return accept; }
-            if e.text == Key.UpArrow { root.nav("Up"); return accept; }
-            if e.text == Key.DownArrow { root.nav("Down"); return accept; }
-            if e.text == Key.Return || e.text == " " { root.nav("A"); return accept; }
-            if e.text == Key.Escape || e.text == Key.Backspace { root.nav("B"); return accept; }
-            if e.text == "f" || e.text == "F" { root.nav("Y"); return accept; }
-            if e.text == Key.PageUp { root.nav("LB"); return accept; }
-            if e.text == Key.PageDown { root.nav("RB"); return accept; }
-            reject
+            if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
+            if e.text == Key.LeftArrow { root.key("Left", ""); return accept; }
+            if e.text == Key.RightArrow { root.key("Right", ""); return accept; }
+            if e.text == Key.UpArrow { root.key("Up", ""); return accept; }
+            if e.text == Key.DownArrow { root.key("Down", ""); return accept; }
+            if e.text == Key.Return { root.key("A", ""); return accept; }
+            if e.text == Key.Escape { root.key("B", ""); return accept; }
+            if e.text == Key.Backspace { root.key("Erase", ""); return accept; }
+            if e.text == Key.F1 { root.key("Start", ""); return accept; }
+            if e.text == Key.F2 || e.text == Key.Menu { root.key("X", ""); return accept; }
+            if e.text == Key.F3 { root.key("Y", ""); return accept; }
+            if e.text == Key.F4 { root.key("Back", ""); return accept; }
+            if e.text == Key.PageUp { root.key("LB", ""); return accept; }
+            if e.text == Key.PageDown || e.text == Key.Tab { root.key("RB", ""); return accept; }
+            if e.text == Key.Home { root.key("LT", ""); return accept; }
+            if e.text == Key.End { root.key("RT", ""); return accept; }
+            root.key("", e.text);
+            accept
         }
     }
 
-    // The picked game's picture, behind everything.
-    Rectangle {
-        background: @linear-gradient(160deg, cur.tint.darker(30%) 0%, #000000 100%);
+    // The picked game's picture, over the top part; black under it.
+    if root.view != 1: Rectangle {
+        y: 0;
+        height: root.hero-h;
+        background: @linear-gradient(160deg, root.tint.darker(30%) 0%, #000000 100%);
+        clip: true;
         if root.has-a: Image {
             width: parent.width;
             height: parent.height;
             source: root.bg-a;
             image-fit: cover;
             opacity: root.show-b ? 0 : 1;
-            animate opacity { duration: 450ms; easing: ease-in-out; }
+            visible: self.opacity > 0.004;
+            animate opacity { duration: 380ms; easing: ease-in-out; }
         }
         if root.has-b: Image {
             width: parent.width;
@@ -162,37 +333,280 @@ export component BigWindow inherits Window {
             source: root.bg-b;
             image-fit: cover;
             opacity: root.show-b ? 1 : 0;
-            animate opacity { duration: 450ms; easing: ease-in-out; }
+            visible: self.opacity > 0.004;
+            animate opacity { duration: 380ms; easing: ease-in-out; }
         }
+        Rectangle { transform-scale-x: Theme.flip; background: @linear-gradient(90deg, #000000e8 0%, #00000088 45%, #00000000 80%); }
+        Rectangle { background: @linear-gradient(180deg, #00000090 0%, #00000010 20%, #00000010 45%, #000000c0 78%, #000000 100%); }
     }
     main := Rectangle {
         transform-scale-x: Theme.flip;
-        Rectangle { background: @linear-gradient(90deg, #000000e8 0%, #00000088 45%, #00000000 75%); }
-        Rectangle { background: @linear-gradient(180deg, #00000060 0%, #00000000 18%, #00000000 38%, #000000f0 72%); }
+        TouchArea {
+            scroll-event(e) => { if e.delta-y != 0 { root.wheel(e.delta-y > 0 ? -1 : 1); } accept }
+            pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.down { root.key("B", ""); } }
+        }
 
-        // Top: the app, and the time.
+        // ---- home: the picked game, and rows
+        if root.view != 1: Rectangle {
+            property <length> logo-h: root.view == 2 ? 190px * s : max(80px * s, root.rows-y - 290px * s);
+            if root.has-logo: Image { transform-scale-x: Theme.flip;
+                x: root.side;
+                y: 120px * s;
+                width: min(560px * s, parent.width * 0.45);
+                height: parent.logo-h;
+                source: root.logo;
+                image-fit: contain;
+                horizontal-alignment: Theme.rtl ? ImageHorizontalAlignment.right : ImageHorizontalAlignment.left;
+                vertical-alignment: ImageVerticalAlignment.bottom;
+            }
+            if !root.has-logo: T { transform-scale-x: Theme.flip;
+                x: root.side;
+                y: 120px * s;
+                width: parent.width * 0.55;
+                height: parent.logo-h;
+                text: root.name;
+                font-size: 60px * s;
+                font-family: Theme.title-font;
+                font-weight: Theme.rtl ? 400 : 800;
+                wrap: word-wrap;
+                overflow: elide;
+                vertical-alignment: bottom;
+            }
+            T { transform-scale-x: Theme.flip;
+                x: root.side;
+                y: 120px * s + parent.logo-h + 22px * s;
+                width: parent.width * 0.6;
+                text: root.meta;
+                color: root.playing ? Cy.ok : #ffffffe0;
+                font-size: 24px * s;
+                font-weight: 600;
+                overflow: elide;
+            }
+            T { transform-scale-x: Theme.flip;
+                x: root.side;
+                y: 120px * s + parent.logo-h + 60px * s;
+                width: parent.width * 0.6;
+                text: root.genres;
+                color: #ffffff99;
+                font-size: 19px * s;
+                overflow: elide;
+            }
+        }
+        if root.view == 0: Rectangle {
+            y: root.rows-y;
+            height: parent.height - self.y;
+            clip: true;
+            down := Glide { goal: root.cur-row * root.row-h / 1px; jump: root.rows-jump; }
+            Rectangle {
+                y: -down.at * 1px;
+                height: root.rows.length * root.row-h;
+                for r[ri] in root.rows: Rectangle {
+                    y: ri * root.row-h;
+                    height: root.row-h;
+                    along := Glide { goal: r.at; jump: root.rows-jump; }
+                    T { transform-scale-x: Theme.flip;
+                        x: root.side;
+                        y: 0px;
+                        width: parent.width - 2 * root.side;
+                        text: r.title;
+                        color: ri == root.cur-row ? #ffffff : #ffffff80;
+                        font-size: 24px * s;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        x: root.side - along.at * 1px;
+                        y: 54px * s;
+                        height: root.card-h;
+                        width: parent.width;
+                        for c in r.cards: Tile {
+                            visible: c.idx >= 0;
+                            s: root.s;
+                            g: c.g;
+                            frames: root.row-frames;
+                            on: ri == root.cur-row && c.idx == r.focus;
+                            x: c.idx * root.step;
+                            y: 0px;
+                            width: root.card-w;
+                            height: root.card-h;
+                            clicked => { root.click(ri, c.idx); }
+                            menu => { root.right-click(ri, c.idx); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- the library
+        if root.view == 1: Rectangle {
+            property <length> top: 116px * s;
+            y: self.top;
+            height: parent.height - self.top - (root.typing ? 440px * s : 72px * s);
+            clip: true;
+            lines := Glide { goal: root.grid-scroll; jump: root.grid-jump; }
+            Rectangle {
+                y: 14px * s - lines.at * 1px;
+                height: parent.height;
+                for c in root.grid: Tile {
+                    visible: c.idx >= 0;
+                    s: root.s;
+                    g: c.g;
+                    frames: root.grid-frames;
+                    on: c.idx == root.grid-at;
+                    x: root.side + Math.mod(c.idx, root.grid-cols) * (root.grid-w * 1px + 26px * s);
+                    y: Math.floor(c.idx / root.grid-cols) * root.grid-step * 1px;
+                    width: root.grid-w * 1px;
+                    height: root.grid-w * 1.5px;
+                    clicked => { root.click-grid(c.idx); }
+                    menu => { root.right-click(-1, c.idx); }
+                }
+            }
+        }
+
+        // ---- a game's page
+        if root.view == 2: Rectangle {
+            HorizontalLayout {
+                x: root.side;
+                y: 424px * s;
+                height: 66px * s;
+                spacing: 16px * s;
+                alignment: start;
+                for b[i] in root.buttons: Rectangle {
+                    property <bool> on: root.shot-at < 0 && root.button-at == i;
+                    width: bl.preferred-width;
+                    transform-scale-x: self.on ? 1.05 : 1;
+                    transform-scale-y: self.on ? 1.05 : 1;
+                    animate transform-scale-x, transform-scale-y { duration: 140ms; easing: ease-out; }
+                    // Its frame: white when picked.
+                    Cut { x: -4px * s; y: -4px * s; width: parent.width + 8px * s; height: parent.height + 8px * s; cut: 17px * s; visible: parent.on; fill: #ffffff; }
+                    Cut { cut: 15px * s; fill: b.kind == 1 ? Cy.green : b.kind == 2 ? Cy.red : b.kind == 3 ? #17452c : #2b2c32; }
+                    bl := HorizontalLayout {
+                        padding-left: 28px * s;
+                        padding-right: 32px * s;
+                        spacing: 12px * s;
+                        Icon { d: b.icon; size: 28px * s; color: b.kind == 3 ? Cy.ok : b.on ? Cy.warn : #ffffff; }
+                        Text { transform-scale-x: Theme.flip; text: b.name; color: b.kind == 3 ? Cy.ok : #ffffff; font-size: 24px * s; font-weight: 800; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.pick-button(i); } }
+                }
+            }
+            property <length> about-w: (parent.width - 2 * root.side) * 0.5;
+            T { transform-scale-x: Theme.flip;
+                x: root.side;
+                y: 530px * s;
+                width: parent.about-w;
+                height: 200px * s;
+                text: root.about;
+                color: #ffffffd0;
+                font-size: 22px * s;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+            for f[i] in root.facts: HorizontalLayout {
+                x: root.side + parent.about-w + 90px * s;
+                // All of them above the screenshots, however many there are.
+                y: 526px * s + i * min(40, 226 / max(1, root.facts.length)) * 1px * s;
+                width: (parent.width - 2 * root.side) * 0.5 - 90px * s;
+                height: 34px * s;
+                spacing: 12px * s;
+                Icon { d: f.icon; size: 22px * s; color: Cy.soft; }
+                T { transform-scale-x: Theme.flip; width: 170px * s; text: f.name; color: #ffffff90; font-size: 20px * s; vertical-alignment: center; }
+                T { transform-scale-x: Theme.flip; horizontal-stretch: 1; text: f.value; font-size: 21px * s; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            }
+            for p[i] in root.shots: Rectangle {
+                property <bool> on: root.shot-at == i;
+                x: root.side + i * 362px * s;
+                y: 766px * s;
+                width: 336px * s;
+                height: 189px * s;
+                transform-scale-x: self.on ? 1.05 : 1;
+                transform-scale-y: self.on ? 1.05 : 1;
+                animate transform-scale-x, transform-scale-y { duration: 140ms; easing: ease-out; }
+                Rectangle { background: parent.on ? Cy.accent : #1a1b1f; }
+                Image { transform-scale-x: Theme.flip;
+                    x: 4px * s;
+                    y: 4px * s;
+                    width: parent.width - 8px * s;
+                    height: parent.height - 8px * s;
+                    source: p;
+                    image-fit: cover;
+                }
+                CutCorners { cut: 18px * s; band: 5px * s; band-color: parent.on ? Cy.accent : #1a1b1f; outside: #000000; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.pick-shot(i); } }
+            }
+        }
+
+        // ---- the top: tabs (or what's searched for), batteries, the time
         HorizontalLayout {
-            y: 34px * s;
-            height: 48px * s;
+            y: 32px * s;
+            height: 52px * s;
             padding-left: root.side;
             padding-right: root.side;
-            spacing: 14px * s;
-            Image { source: @image-url("../assets/app/logo.png"); width: 44px * s; height: 44px * s; }
-            Text { transform-scale-x: Theme.flip;
-                text: @tr("Games");
-                color: #ffffff;
-                font-size: 30px * s;
-                font-family: Theme.title-font;
-                font-weight: Theme.rtl ? 400 : 700;
-                vertical-alignment: center;
+            spacing: 12px * s;
+            if !root.searching && root.view != 2: HorizontalLayout {
+                spacing: 10px * s;
+                VerticalLayout { alignment: center; Glyph { key: "LB"; pad: root.pad; s: root.s; } }
+                for t[i] in root.tabs: Cut {
+                    cut: 10px * s;
+                    width: tl.preferred-width;
+                    fill: t.on ? Cy.red : tt.has-hover ? #ffffff26 : #00000070;
+                    tl := HorizontalLayout {
+                        padding-left: 18px * s;
+                        padding-right: 20px * s;
+                        spacing: 9px * s;
+                        Icon { d: t.icon; size: 21px * s; color: t.on ? #ffffff : #ffffffb0; }
+                        Text { transform-scale-x: Theme.flip; text: t.name; color: t.on ? #ffffff : #ffffffb0; font-size: 20px * s; font-weight: 700; vertical-alignment: center; }
+                        if t.note != "": Text { transform-scale-x: Theme.flip; text: t.note; color: t.on ? #ffffffc0 : #ffffff70; font-size: 16px * s; font-family: Cy.mono; vertical-alignment: center; }
+                    }
+                    tt := TouchArea { mouse-cursor: pointer; clicked => { root.pick-tab(i); } }
+                }
+                VerticalLayout { alignment: center; Glyph { key: "RB"; pad: root.pad; s: root.s; } }
+            }
+            if root.searching && root.view != 2: Cut {
+                width: 760px * s;
+                cut: 10px * s;
+                fill: #1a1b20;
+                mark: root.typing ? 1 : 0;
+                HorizontalLayout {
+                    padding-left: 18px * s;
+                    padding-right: 20px * s;
+                    spacing: 12px * s;
+                    Icon { d: Icons.search; size: 24px * s; color: Cy.soft; }
+                    T { transform-scale-x: Theme.flip;
+                        horizontal-stretch: 1;
+                        text: root.query == "" ? @tr("Search your games") : root.query;
+                        color: root.query == "" ? #ffffff70 : #ffffff;
+                        font-size: 24px * s;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text { transform-scale-x: Theme.flip; text: root.found; color: #ffffff90; font-size: 17px * s; vertical-alignment: center; }
+                }
+            }
+            if root.view == 2: HorizontalLayout {
+                spacing: 14px * s;
+                Image { source: @image-url("../assets/app/logo.png"); width: 40px * s; image-fit: contain; }
+                Text { transform-scale-x: Theme.flip; text: "InputForge"; color: #ffffffb0; font-size: 22px * s; font-weight: 700; vertical-alignment: center; }
             }
             Rectangle { horizontal-stretch: 1; }
-            Hint { s: root.s; glyph: root.playstation ? "✕" : "A"; tint: root.playstation ? #7fb2ff : #5fd35f; text: root.cur.running ? @tr("Playing now") : @tr("Play"); }
-            Rectangle { width: 22px * s; }
-            Hint { s: root.s; glyph: root.playstation ? "△" : "Y"; tint: root.playstation ? #4fd6b0 : #f5c542; text: root.cur.favorite ? @tr("Remove from favorites") : @tr("Add to favorites"); }
-            Rectangle { width: 22px * s; }
-            Hint { s: root.s; glyph: root.playstation ? "○" : "B"; tint: root.playstation ? #ff6b7a : #ff5a5a; text: @tr("Exit"); }
-            Rectangle { width: 40px * s; }
+            if root.scanning: HorizontalLayout {
+                spacing: 10px * s;
+                VerticalLayout { alignment: center; Spinner { } }
+                Text { transform-scale-x: Theme.flip; text: @tr("Looking for games"); color: #ffffffb0; font-size: 18px * s; vertical-alignment: center; }
+                Rectangle { width: 14px * s; }
+            }
+            if root.battery != "": HorizontalLayout {
+                spacing: 8px * s;
+                Icon { d: Icons.gamepad; size: 24px * s; color: #ffffffb0; }
+                Text { transform-scale-x: Theme.flip; text: root.battery; color: #ffffffb0; font-size: 18px * s; font-weight: 600; vertical-alignment: center; }
+                Rectangle { width: 14px * s; }
+            }
+            if root.pc-battery != "": HorizontalLayout {
+                spacing: 6px * s;
+                Icon { d: Icons.battery; size: 22px * s; color: #ffffffb0; }
+                Text { transform-scale-x: Theme.flip; text: root.pc-battery; color: #ffffffb0; font-size: 18px * s; font-weight: 600; vertical-alignment: center; }
+                Rectangle { width: 14px * s; }
+            }
             Text { transform-scale-x: Theme.flip;
                 text: root.clock;
                 color: #ffffff;
@@ -202,102 +616,165 @@ export component BigWindow inherits Window {
             }
         }
 
-        // The picked game: its logo (or name) and what's known.
-        if root.has-logo: Image { transform-scale-x: Theme.flip;
-            x: root.side;
-            y: 120px * s;
-            width: min(620px * s, parent.width * 0.45);
-            height: max(80px * s, root.rows-y - 300px * s);
-            source: root.logo;
-            image-fit: contain;
-            horizontal-alignment: Theme.rtl ? ImageHorizontalAlignment.right : ImageHorizontalAlignment.left;
-            vertical-alignment: ImageVerticalAlignment.bottom;
-        }
-        if !root.has-logo: Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-            x: root.side;
-            y: 120px * s;
-            width: parent.width * 0.55;
-            height: max(80px * s, root.rows-y - 300px * s);
-            text: root.cur.name;
-            color: #ffffff;
-            font-size: 64px * s;
-            font-family: Theme.title-font;
-            font-weight: Theme.rtl ? 400 : 800;
-            wrap: word-wrap;
-            vertical-alignment: bottom;
-        }
-        VerticalLayout {
-            x: root.side;
-            y: root.rows-y - 160px * s;
+        // Nothing to show.
+        if root.empty != "": T { transform-scale-x: Theme.flip;
+            y: root.view == 0 ? root.rows-y + 60px * s : 300px * s;
+            x: parent.width * 0.2;
             width: parent.width * 0.6;
-            spacing: 8px * s;
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                text: root.meta;
-                color: root.cur.running ? Theme.ok : #ffffffe0;
-                font-size: 24px * s;
-                font-weight: 600;
-                overflow: elide;
-            }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                text: root.genres;
-                color: #ffffff99;
-                font-size: 19px * s;
-                overflow: elide;
-            }
-        }
-
-        if root.rows.length == 0: Text { transform-scale-x: Theme.flip;
-            y: root.rows-y;
-            width: parent.width;
             text: root.empty;
             color: #ffffffb0;
             font-size: 26px * s;
+            wrap: word-wrap;
             horizontal-alignment: center;
         }
 
-        // The rows: the picked one on top, the ones above slide away.
-        for r[ri] in root.rows: Rectangle {
-            property <float> sc: r.scroll;
-            animate sc { duration: 200ms; easing: ease-out; }
-            property <int> off: ri - root.cur-row;
-            y: root.rows-y + off * root.row-h;
-            animate y { duration: 260ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-            height: root.row-h;
-            opacity: off < 0 ? 0 : off == 0 ? 1 : 0.55;
-            animate opacity { duration: 220ms; }
-            Text { transform-scale-x: Theme.flip; horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        // ---- the bottom: the picked game in the library, and what the buttons do
+        Rectangle {
+            y: parent.height - self.height;
+            height: 72px * s;
+            background: #000000;
+            if root.view == 1 && !root.typing: HorizontalLayout {
                 x: root.side;
-                y: 0px;
-                width: parent.width - 2 * root.side;
-                text: r.title;
-                color: #ffffff;
-                font-size: 24px * s;
-                font-weight: 700;
+                width: parent.width * 0.46;
+                spacing: 16px * s;
+                alignment: start;
+                T { transform-scale-x: Theme.flip; text: root.name; font-size: 24px * s; font-weight: 800; vertical-alignment: center; }
+                T { transform-scale-x: Theme.flip; text: root.meta; color: root.playing ? Cy.ok : #ffffffa0; font-size: 19px * s; vertical-alignment: center; }
             }
-            for c in r.cards: Tile {
-                s: root.s;
-                g: c.g;
-                on: ri == root.cur-row && c.idx == r.focus;
-                x: root.side + (c.idx - parent.sc) * root.step;
-                y: 54px * s;
-                width: root.card-w;
-                height: root.card-h;
-                clicked => { root.click(ri, c.idx); }
+            HorizontalLayout {
+                padding-right: root.side;
+                alignment: end;
+                spacing: 30px * s;
+                for h in root.hints: VerticalLayout {
+                    alignment: center;
+                    Hint { h: h; pad: root.pad; swap: root.swap; s: root.s; clicked => { root.key(h.key, ""); } }
+                }
             }
         }
 
-        if root.toast != "": Rectangle {
+        // ---- the keyboard on screen (always left to right, as keyboards are)
+        if root.typing: Rectangle {
+            property <length> unit: 92px * s;
+            transform-scale-x: Theme.flip;
             x: (parent.width - self.width) / 2;
-            y: 110px * s;
-            width: tl.preferred-width;
-            height: 56px * s;
-            border-radius: 28px * s;
-            background: #000000c8;
-            border-width: 1px;
-            border-color: #ffffff30;
-            tl := HorizontalLayout {
-                padding-left: 26px * s;
-                padding-right: 26px * s;
+            y: parent.height - 72px * s - self.height;
+            width: 10 * self.unit;
+            height: 5 * 72px * s;
+            for k[i] in root.keys: Cut {
+                x: k.x * parent.unit + 4px * s;
+                y: k.y * 72px * s + 4px * s;
+                width: k.w * parent.unit - 8px * s;
+                height: 64px * s;
+                cut: 10px * s;
+                fill: root.key-at == i ? Cy.red : kt.has-hover ? #34353d : #202127;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px * s;
+                    if k.icon != "": Icon { transform-scale-x: Theme.flip; d: k.icon; size: 24px * s; color: #ffffff; }
+                    Text { text: k.label; color: #ffffff; font-size: (k.w > 1 ? 20px : 27px) * s; font-weight: 700; vertical-alignment: center; }
+                }
+                kt := TouchArea { mouse-cursor: pointer; clicked => { root.pick-key(i); } }
+            }
+        }
+
+        // ---- a screenshot, big
+        if root.viewing: Rectangle {
+            background: #000000;
+            if root.has-photo: Image { transform-scale-x: Theme.flip; width: parent.width; height: parent.height; source: root.photo; image-fit: contain; }
+            TouchArea { clicked => { root.key("B", ""); } }
+        }
+
+        // ---- menus, at the start side
+        if root.menu: Rectangle {
+            background: #000000a8;
+            TouchArea {
+                clicked => { root.key("B", ""); }
+                scroll-event(e) => { if e.delta-y != 0 { root.key(e.delta-y > 0 ? "Up" : "Down", ""); } accept }
+            }
+            Rectangle {
+                property <float> slid: 0;
+                init => { self.slid = 1; }
+                animate slid { duration: 170ms; easing: ease-out; }
+                x: (self.slid - 1) * 60px * s;
+                width: 620px * s;
+                background: #101115;
+                TouchArea { }
+                Rectangle { x: parent.width - 3px * s; width: 3px * s; background: Cy.accent; }
+                T { transform-scale-x: Theme.flip;
+                    x: 48px * s;
+                    y: 54px * s;
+                    width: parent.width - 96px * s;
+                    text: root.menu-title;
+                    font-size: 38px * s;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 800;
+                    overflow: elide;
+                }
+                if root.menu-note != "": T { transform-scale-x: Theme.flip;
+                    x: 48px * s;
+                    y: 112px * s;
+                    width: parent.width - 96px * s;
+                    text: root.menu-note;
+                    color: #ffffff98;
+                    font-size: 19px * s;
+                    overflow: elide;
+                }
+                Rectangle {
+                    y: 160px * s;
+                    height: parent.height - self.y - 80px * s;
+                    clip: true;
+                    property <length> line: 78px * s;
+                    property <int> fit: max(1, Math.floor(self.height / self.line));
+                    Rectangle {
+                        y: -max(0, root.menu-at - parent.fit + 1) * parent.line;
+                        height: root.menu-items.length * parent.line;
+                        for m[i] in root.menu-items: Cut {
+                            property <bool> on: root.menu-at == i;
+                            x: 28px * s;
+                            y: i * 78px * s;
+                            width: parent.width - 60px * s;
+                            height: 70px * s;
+                            cut: 14px * s;
+                            fill: self.on ? Cy.red : mt.has-hover ? #24252b : #18191e;
+                            HorizontalLayout {
+                                padding-left: 22px * s;
+                                padding-right: 22px * s;
+                                spacing: 18px * s;
+                                Icon { d: m.icon; size: 28px * s; color: root.menu-at == i ? #ffffff : m.kind == 2 ? Cy.soft : #ffffffb8; }
+                                T { transform-scale-x: Theme.flip; horizontal-stretch: 1; text: m.name; font-size: 23px * s; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                                if m.note != "": T { transform-scale-x: Theme.flip; text: m.note; color: root.menu-at == i ? #ffffffd0 : #ffffff88; font-size: 19px * s; vertical-alignment: center; }
+                                if m.on: Icon { d: Icons.check; size: 24px * s; color: #ffffff; }
+                                if m.more: Icon { d: Icons.chevron-right; size: 24px * s; color: #ffffffa0; }
+                            }
+                            mt := TouchArea { mouse-cursor: pointer; clicked => { root.pick-menu(i); } }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                y: parent.height - 72px * s;
+                height: 72px * s;
+                padding-right: root.side;
+                alignment: end;
+                spacing: 30px * s;
+                for h in root.hints: VerticalLayout {
+                    alignment: center;
+                    Hint { h: h; pad: root.pad; swap: root.swap; s: root.s; clicked => { root.key(h.key, ""); } }
+                }
+            }
+        }
+
+        if root.toast != "": Cut {
+            x: (parent.width - self.width) / 2;
+            y: 112px * s;
+            width: tol.preferred-width;
+            height: 58px * s;
+            cut: 14px * s;
+            fill: #202127;
+            mark: 1;
+            tol := HorizontalLayout {
+                padding-left: 28px * s;
+                padding-right: 28px * s;
                 Text { transform-scale-x: Theme.flip; text: root.toast; color: #ffffff; font-size: 22px * s; font-weight: 600; vertical-alignment: center; }
             }
         }

@@ -1,0 +1,335 @@
+// The whiteboard's own controls: what floats over the board, and pickers.
+// Everything else comes from ../widgets.slint.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { BIcons } from "icons.slint";
+import { Icon } from "../widgets.slint";
+
+export global Look {
+    out property <length> r: 12px * Theme.round;
+    out property <length> r-small: 9px * Theme.round;
+    out property <color> accent-soft: Theme.accent.with-alpha(0.17);
+    /// Bars over the board.
+    out property <color> float: Theme.panel.with-alpha(0.97);
+    out property <color> shadow: #000000a0;
+}
+
+/// Text that reads the right way in a mirrored (Arabic) window.
+export component T inherits HorizontalLayout {
+    in property <string> text;
+    in property <brush> color: Theme.text;
+    in property <length> font-size: 13px;
+    in property <int> font-weight: 400;
+    in property <string> font-family: Theme.font;
+    in property <length> letter-spacing: 0px;
+    in property <TextWrap> wrap: no-wrap;
+    in property <TextOverflow> overflow: clip;
+    in property <TextHorizontalAlignment> horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    Text {
+        transform-scale-x: Theme.flip;
+        text: root.text;
+        color: root.color;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-family: root.font-family;
+        letter-spacing: root.letter-spacing;
+        wrap: root.wrap;
+        overflow: root.overflow;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: center;
+    }
+}
+
+/// A small drawing of a shape (24×24, outlined), for the shape pickers.
+export component Outline {
+    in property <string> d;
+    in property <brush> color: Theme.text2;
+    in property <length> size: 19px;
+    width: size;
+    height: size;
+    Path {
+        transform-scale-x: Theme.flip;
+        commands: root.d;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.color;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        width: root.size;
+        height: root.size;
+    }
+}
+
+/// An icon and its name beside it, for the bar under the board.
+export component BarBtn inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> on;
+    callback clicked;
+    height: 26px;
+    horizontal-stretch: 0;
+    border-radius: 7px * Theme.round;
+    opacity: enabled ? 1 : 0.35;
+    background: root.on ? Theme.accent.with-alpha(0.18) : ta.has-hover && enabled ? Theme.panel3 : transparent;
+    animate background { duration: 100ms; }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    property <color> ink: root.on ? Theme.accent : ta.has-hover ? Theme.text : Theme.text2;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 8px;
+        spacing: 5px;
+        alignment: center;
+        Icon { d: root.icon; size: 15px; color: root.ink; }
+        T { text: root.text; color: root.ink; font-size: 11.5px; font-weight: 600; }
+    }
+}
+
+/// An icon with its name under it: a tool, or what's done to the selection.
+export component TileBtn inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> danger;
+    /// A color to show in place of the icon.
+    in property <color> dot: transparent;
+    /// A small one beside it: what the tool draws with.
+    in property <color> tint: transparent;
+    callback clicked;
+    width: max(42px, name.preferred-width + 10px);
+    height: 40px;
+    border-radius: 9px * Theme.round;
+    background: on ? Theme.accent.with-alpha(0.18) : ta.has-hover ? (danger ? Theme.danger.with-alpha(0.16) : Theme.panel3) : transparent;
+    animate background { duration: 100ms; }
+    property <color> ink: root.danger ? Theme.danger : root.on ? Theme.accent : ta.has-hover ? Theme.text : Theme.text2;
+    property <length> gap: (root.height - 16px - 14px) / 2;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if root.dot == transparent: Icon {
+        x: (parent.width - self.width) / 2;
+        y: root.gap;
+        height: 16px;
+        d: root.icon;
+        size: 16px;
+        color: root.ink;
+    }
+    if root.dot != transparent: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.gap;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.dot;
+        border-width: 1px;
+        border-color: #ffffff40;
+    }
+    if root.tint != transparent: Rectangle {
+        x: parent.width / 2 + 12px;
+        y: root.gap;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: root.tint;
+        border-width: 1px;
+        border-color: #ffffff50;
+    }
+    name := Text {
+        transform-scale-x: Theme.flip;
+        x: 0;
+        y: root.gap + 16px;
+        width: parent.width;
+        height: 15px;
+        text: root.text;
+        color: root.on ? #ffffff : root.ink;
+        font-size: 10px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+/// A round color to pick. `none` draws "no color" (a slash).
+export component Swatch inherits Rectangle {
+    in property <color> tint;
+    in property <bool> on;
+    in property <bool> none;
+    in property <length> size: 20px;
+    callback clicked;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: none ? Theme.panel3 : tint;
+    border-width: on ? 2px : 1px;
+    border-color: on ? Theme.accent : #ffffff2a;
+    if root.on: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.panel;
+    }
+    if root.none: Path {
+        commands: "M 5 19 L 19 5";
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Theme.danger;
+        stroke-width: 1.6px;
+        width: root.size;
+        height: root.size;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A thickness to pick: a dot of that size, or its number.
+export component SizeChip inherits Rectangle {
+    in property <float> value;
+    in property <bool> on;
+    in property <string> label;
+    callback clicked;
+    width: label != "" ? max(32px, lt.preferred-width + 12px) : 32px;
+    height: 26px;
+    border-radius: Look.r-small;
+    background: on ? Look.accent-soft : ta.has-hover ? Theme.panel3 : Theme.panel2;
+    border-width: on ? 1px : 0px;
+    border-color: Theme.accent;
+    if root.label == "": Rectangle {
+        width: min(18px, max(3px, root.value * 1px));
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.text;
+    }
+    lt := Text {
+        transform-scale-x: Theme.flip;
+        text: root.label;
+        color: Theme.text;
+        font-size: 12px;
+        font-weight: 600;
+        visible: root.label != "";
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A panel floating over the board.
+export component Float inherits Rectangle {
+    background: Look.float;
+    border-width: 1px;
+    border-color: Theme.line2;
+    border-radius: Look.r;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Look.shadow;
+    // Clicks and the wheel on it don't reach the board.
+    TouchArea { scroll-event(e) => { accept } }
+}
+
+/// A short upright line between buttons, centered in its row.
+export component VSep inherits Rectangle {
+    width: 7px;
+    Rectangle {
+        width: 1px;
+        height: min(22px, parent.height);
+        background: Theme.line2;
+    }
+}
+
+export component Label inherits T {
+    color: Theme.muted;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+export component MenuGap inherits Rectangle {
+    height: 9px;
+    Rectangle { height: 1px; background: Theme.line2; }
+}
+
+/// A line of a menu.
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> keys;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 28px;
+    border-radius: 7px * Theme.round;
+    opacity: enabled ? 1 : 0.4;
+    background: ta.has-hover && enabled ? (danger ? Theme.danger.with-alpha(0.16) : Theme.panel3) : transparent;
+    property <color> ink: root.danger ? Theme.danger : ta.has-hover ? Theme.text : Theme.text2;
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.icon != "": Icon { d: root.icon; size: 15px; color: root.ink; }
+        T { text: root.text; horizontal-stretch: 1; color: root.ink; font-size: 12.5px; }
+        if root.keys != "": Text {
+            transform-scale-x: Theme.flip;
+            text: root.keys;
+            color: Theme.muted;
+            font-size: 10.5px;
+            font-family: "Segoe UI Variable Text";
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// A menu's box (put MenuItems inside).
+export component MenuBox inherits Rectangle {
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line2;
+    border-radius: Look.r;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Look.shadow;
+    // As tall as its items, not the whole window.
+    height: items.preferred-height;
+    TouchArea { }
+    items := VerticalLayout {
+        padding: 5px;
+        @children
+    }
+}
+
+/// A short message at the bottom of the window.
+export component BoardToast inherits Rectangle {
+    in property <string> text;
+    height: 34px;
+    width: tt.preferred-width + 28px;
+    border-radius: Look.r;
+    background: Theme.panel2;
+    border-width: 1px;
+    border-color: Theme.line2;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: Look.shadow;
+    tt := Text {
+        transform-scale-x: Theme.flip;
+        text: root.text;
+        color: Theme.text;
+        font-size: 13px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}

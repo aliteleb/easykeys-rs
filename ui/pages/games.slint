@@ -1,9 +1,9 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Icon, Btn, Seg, Tag, PageHead, Dialog, Toggle, TextBox, SmoothWheel } from "../widgets.slint";
-import { State, Api, GameCard, CollRow, EmFolder, FindHit, StoreRow, PicChoice, SideRow, ShelfCard, OwnedOn, LinkRow } from "../state.slint";
-import { ScrollView, ComboBox, TextEdit } from "std-widgets.slint";
-import { Cy, Cut, CutCorners, Hex, StoreMark, CBtn, PlayBtn, CTag, Pill, MenuRow, MenuPanel, MenuLine, CField, FactRow, Spinner } from "cyber.slint";
+import { State, Api, GameCard, CollRow, EmFolder, FindHit, StoreRow, PicChoice, SideRow, ShelfCard, OwnedOn, LinkRow, GameStat } from "../state.slint";
+import { ScrollView, ComboBox, TextEdit, ListView } from "std-widgets.slint";
+import { Cy, Cut, CutCorners, Hex, StoreMark, CBtn, Tip, PlayBtn, CTag, Pill, MenuRow, MenuPanel, MenuLine, CField, FactRow, Spinner } from "cyber.slint";
 
 // ================================================================ the library
 
@@ -19,6 +19,144 @@ component SectionTitle inherits Rectangle {
         color: Theme.text;
         font-size: 15px;
         font-weight: 700;
+    }
+}
+
+/// One of the account's numbers.
+component AccountTile inherits Cut {
+    in property <GameStat> it;
+    cut: 9px;
+    fill: Cy.glass-box;
+    // Its rank's colour along the side.
+    Rectangle { x: 0; y: 16px; width: 2px; height: parent.height - 32px; background: root.it.tint.with-alpha(0.7); }
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.it.label;
+            color: Theme.muted;
+            font-size: 11.5px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.it.value;
+            color: root.it.tint;
+            font-size: 18px;
+            font-weight: 800;
+            overflow: elide;
+        }
+        Text {
+            transform-scale-x: Theme.flip;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.it.note;
+            color: Theme.muted;
+            font-size: 11.5px;
+            overflow: elide;
+        }
+    }
+}
+
+/// The statistics of the account signed in to the game on this PC.
+component AccountBox inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        height: 30px;
+        spacing: 10px;
+        Text {
+            transform-scale-x: Theme.flip;
+            text: @tr("Account statistics");
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if State.gd-acc-name != "": Text {
+            transform-scale-x: Theme.flip;
+            text: State.gd-acc-name;
+            color: Theme.muted;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if State.gd-acc == 3: Text {
+            transform-scale-x: Theme.flip;
+            text: State.gd-acc-note;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if State.gd-acc-busy: VerticalLayout { alignment: center; Spinner { } }
+        if State.gd-acc-can && !State.gd-acc-busy: CBtn {
+            height: 30px;
+            icon: Icons.repeat;
+            icon-size: 14px;
+            text: @tr("Refresh");
+            clicked => { Api.game-acc-refresh(); }
+        }
+    }
+    if State.gd-acc == 3: Rectangle {
+        property <length> gap: 8px;
+        property <int> n: State.gd-acc-rows.length;
+        property <int> cols: n <= 4 ? (self.width >= 560px ? max(n, 3) : 2) : self.width >= 900px ? 6 : self.width >= 400px ? 3 : 2;
+        property <length> tw: (self.width - gap * (cols - 1)) / cols;
+        property <int> rows: Math.ceil(State.gd-acc-rows.length / cols);
+        height: rows * 78px + max(0, rows - 1) * gap;
+        for r[i] in State.gd-acc-rows: AccountTile {
+            x: Math.mod(i, parent.cols) * (parent.tw + parent.gap);
+            y: Math.floor(i / parent.cols) * (78px + parent.gap);
+            width: parent.tw;
+            height: 78px;
+            it: r;
+        }
+    }
+    if State.gd-acc == 2 || State.gd-acc == 4: Cut {
+        cut: 12px;
+        fill: Cy.glass-box;
+        height: why.preferred-height;
+        why := VerticalLayout {
+            padding: 16px;
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                text: State.gd-acc == 2 ? @tr("Getting the account's statistics…") : State.gd-acc-note;
+                color: Theme.text2;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if State.gd-acc-offer: Cut {
+        cut: 12px;
+        fill: Cy.glass-box;
+        height: offer.preferred-height;
+        offer := HorizontalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: 16px;
+            Text {
+                transform-scale-x: Theme.flip;
+                horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: @tr("Your rank isn't in the game's files. InputForge can ask ValorantRank.Chat for it with your account's number, or vaccie's service with its name when that one is down: no key, nothing to link.");
+                color: Theme.text2;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                alignment: center;
+                CBtn { kind: 1; icon: Icons.star; icon-size: 15px; text: @tr("Show my rank"); clicked => { Api.game-acc-rank(); } }
+            }
+        }
     }
 }
 
@@ -59,6 +197,8 @@ component GameTile inherits Rectangle {
     // click ticks it.
     property <bool> choosing: State.gm-selecting;
     property <bool> ticked: root.choosing && g.picked;
+    // Where the light on the cards being looked up is (0 to 1).
+    in property <float> light;
     property <bool> hot: (ta.has-hover || pa.has-hover) && !root.choosing;
     // The frame's colour, faded as one: its straight edges and the bands
     // along its cut corners change together.
@@ -110,8 +250,7 @@ component GameTile inherits Rectangle {
             }
             // Being looked up: a light sweeps across it.
             if g.loading && !g.has-cover: Rectangle {
-                property <float> t: Math.mod(animation-tick() / 1ms, 1500) / 1500;
-                x: (t * 1.8 - 0.6) * parent.width;
+                x: (root.light * 1.8 - 0.6) * parent.width;
                 width: parent.width * 0.6;
                 height: parent.height;
                 background: @linear-gradient(100deg, #ffffff00 0%, #ffffff1c 50%, #ffffff00 100%);
@@ -549,6 +688,12 @@ component FilterSeg inherits Cut {
 }
 
 export component GamesPage inherits Rectangle {
+    // A light crosses the cards being looked up every few seconds, all at
+    // once. Not without a stop: looking up a hundred games takes minutes, and
+    // whatever moves has the whole window drawn again at every refresh.
+    property <float> light;
+    animate light { duration: 1100ms; easing: ease-in-out; }
+    Timer { interval: 5s; running: true; triggered => { root.light = root.light < 0.5 ? 1 : 0; } }
     background: #000000;
     opacity: State.page-in ? 1 : 0;
     animate opacity { duration: 220ms; easing: ease-out; }
@@ -623,17 +768,25 @@ export component GamesPage inherits Rectangle {
                 Text {
                     transform-scale-x: Theme.flip;
                     horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    text: State.gm-title;
+                    // Narrower still, the title too: the sidebar says where you are.
+                    text: sv.inner >= 700px ? State.gm-title : "";
                     color: #ffffff;
                     font-size: 31px;
                     font-family: Theme.title-font;
                     font-weight: Theme.rtl ? 400 : 700;
+                    // The Arabic font's lines are taller than the header has
+                    // room for: they pushed the numbers onto the line under it.
+                    height: 38px;
+                    vertical-alignment: center;
                 }
                 // "57 games in your library  12 installed  1,470 h played": coloured icons, bold numbers.
                 HorizontalLayout {
                     alignment: start;
                     spacing: 18px;
+                    // The numbers give way to the buttons in a narrow window.
                     for p in State.gm-stats: HorizontalLayout {
+                        visible: sv.inner >= (p.kind == 2 ? 975px : p.kind == 1 ? 860px : 750px);
+                        width: self.visible ? self.preferred-width : 0px;
                         spacing: 6px;
                         Icon {
                             d: p.kind == 0 ? Icons.gamepad : p.kind == 1 ? Icons.download : Icons.timer;
@@ -661,25 +814,15 @@ export component GamesPage inherits Rectangle {
             }
             VerticalLayout {
                 alignment: end;
+                CBtn { icon: Icons.disk; icon-size: 17px; text: @tr("Search the disks"); clicked => { Api.deep-open(); } }
+            }
+            VerticalLayout {
+                alignment: end;
                 CBtn { icon: Icons.joystick; icon-size: 17px; text: @tr("Emulators"); clicked => { Api.emu-open(); } }
             }
             VerticalLayout {
                 alignment: end;
-                // Not ready yet: shown locked, with "Soon" on its corner.
-                Rectangle {
-                    width: bp.width;
-                    height: bp.height;
-                    bp := CBtn { enabled: false; icon: Icons.lock; icon-size: 15px; text: @tr("Big Picture"); }
-                    Rectangle {
-                        x: parent.width - self.width + 6px;
-                        y: -8px;
-                        width: soon.preferred-width + 12px;
-                        height: 17px;
-                        border-radius: 3px;
-                        background: Cy.red;
-                        soon := Text { transform-scale-x: Theme.flip; text: @tr("Soon"); color: #ffffff; font-size: 10px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
-                    }
-                }
+                CBtn { icon: Icons.monitor; icon-size: 17px; text: @tr("Big Picture"); clicked => { Api.game-big(); } }
             }
             VerticalLayout {
                 alignment: end;
@@ -732,6 +875,7 @@ export component GamesPage inherits Rectangle {
                 alignment: center;
                 spacing: 10px;
                 CBtn { kind: 1; icon: Icons.search; text: @tr("Find my games"); clicked => { Api.game-scan(); } }
+                CBtn { icon: Icons.disk; text: @tr("Search the disks"); clicked => { Api.deep-open(); } }
                 CBtn { icon: Icons.plus; text: @tr("Add a game"); clicked => { Api.game-add(); } }
             }
         }
@@ -744,6 +888,7 @@ export component GamesPage inherits Rectangle {
             property <int> idx: at-row * sv.cols + Math.mod(k, sv.cols);
             visible: idx < State.games.length;
             g: State.games[idx];
+            light: root.light;
             x: sv.pad + Math.mod(k, sv.cols) * (sv.cw + sv.gx);
             y: sv.grid-y + at-row * sv.row-h;
             width: sv.cw;
@@ -796,7 +941,10 @@ export component GamesPage inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 CField {
-                    width: 250px;
+                    // Gives way in a narrow window, so that sorting stays on it.
+                    min-width: 90px;
+                    preferred-width: 250px;
+                    max-width: 250px;
                     icon: Icons.search;
                     placeholder: @tr("Search your library");
                     text <=> State.gm-query;
@@ -1010,6 +1158,9 @@ component Stat inherits HorizontalLayout {
     in property <string> icon;
     in property <string> label;
     in property <string> value;
+    // Clicking it changes it: a pencil beside its name.
+    in property <bool> edit;
+    in property <bool> hot;
     spacing: 10px;
     horizontal-stretch: 0;
     VerticalLayout {
@@ -1017,20 +1168,25 @@ component Stat inherits HorizontalLayout {
         Hex {
             width: 40px;
             height: 36px;
-            fill: #ff2a451f;
+            fill: root.hot ? #ff2a4540 : #ff2a451f;
             Icon { d: root.icon; size: 18px; color: Cy.soft; }
         }
     }
     VerticalLayout {
         alignment: center;
         spacing: 1px;
-        Text {
-            transform-scale-x: Theme.flip;
-            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-            text: root.label;
-            color: Theme.muted;
-            font-size: 11px;
-            font-weight: 600;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 5px;
+            Text {
+                transform-scale-x: Theme.flip;
+                text: root.label;
+                color: root.hot ? Theme.text : Theme.muted;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if root.edit: Icon { d: Icons.pencil; size: 11px; color: root.hot ? Cy.soft : Theme.muted; }
         }
         Text {
             transform-scale-x: Theme.flip;
@@ -1374,7 +1530,26 @@ export component GamePage inherits ScrollView {
                         clicked => { Api.game-play(State.gd.id); }
                     }
                 }
-                Stat { icon: Icons.timer; label: State.gd-playtime-label; value: State.gd-playtime; }
+                Rectangle {
+                    width: played.preferred-width;
+                    horizontal-stretch: 0;
+                    played := Stat { icon: Icons.timer; label: State.gd-playtime-label; value: State.gd-playtime; edit: true; hot: pta.has-hover; }
+                    pta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { ptip.close(); Api.game-time-open(); }
+                        changed has-hover => { if !self.has-hover { ptip.close(); } }
+                    }
+                    ptt := Timer {
+                        interval: 450ms;
+                        running: pta.has-hover;
+                        triggered => { ptip.show(); self.running = false; }
+                    }
+                    ptip := Tip {
+                        text: @tr("Edit play time");
+                        x: (parent.width - self.width) / 2 + (Theme.rtl ? self.width : 0px);
+                        y: parent.height + 6px;
+                    }
+                }
                 Stat { icon: Icons.history; label: @tr("Last played"); value: State.gd-last; }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 38px; background: Theme.line2; } }
                 VerticalLayout {
@@ -1446,6 +1621,7 @@ export component GamePage inherits ScrollView {
                             MenuPanel {
                                 transform-scale-x: Theme.flip;
                                 MenuRow { icon: Icons.pencil; text: @tr("Edit its details…"); clicked => { Api.game-edit-open(); } }
+                                MenuRow { icon: Icons.timer; text: @tr("Edit play time…"); clicked => { Api.game-time-open(); } }
                                 MenuRow { icon: Icons.image; text: @tr("Change its pictures…"); clicked => { Api.game-pictures-open(); } }
                                 MenuRow { icon: Icons.download; text: @tr("Get its full details"); clicked => { Api.game-full(); } }
                                 if State.gd-findable: MenuRow { icon: Icons.search; text: @tr("Find it online"); clicked => { Api.game-find-open(); } }
@@ -1501,6 +1677,10 @@ export component GamePage inherits ScrollView {
                     horizontal-stretch: 1;
                     alignment: start;
                     spacing: 0px;
+                    if State.gd-acc > 0: VerticalLayout {
+                        padding-bottom: 24px;
+                        AccountBox { }
+                    }
                     Text {
                         transform-scale-x: Theme.flip;
                         horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
@@ -2036,6 +2216,311 @@ export component EmulatorsDialog inherits Dialog {
             }
             Btn { text: @tr("Back"); clicked => { Api.emu-back(); } }
             Btn { kind: 1; icon: Icons.check; text: @tr("Save"); enabled: State.ed-ok; clicked => { Api.emu-save(); } }
+        }
+    }
+}
+
+
+// ================================================================ searching the disks
+
+/// A tick box with a cut corner.
+component TickBox inherits Rectangle {
+    in property <bool> on;
+    in property <bool> hot;
+    width: 20px;
+    height: 20px;
+    Cut { width: 20px; height: 20px; cut: 5px; fill: root.on ? Cy.accent : root.hot ? #5a5c66 : #3a3b42; }
+    if !root.on: Cut { x: 1.5px; y: 1.5px; width: 17px; height: 17px; cut: 4px; fill: #141519; }
+    if root.on: Icon { d: Icons.check; size: 13px; color: #ffffff; }
+}
+
+/// "Search the disks": where to look, then what was found, to choose from.
+export component DeepScanDialog inherits Rectangle {
+    property <bool> shown;
+    Timer { interval: 30ms; running: !root.shown; triggered => { root.shown = true; } }
+    background: shown ? #000000b0 : #00000000;
+    animate background { duration: 200ms; easing: ease-out; }
+    TouchArea { clicked => { Api.close-modal(); } }
+    FocusScope {
+        width: 0;
+        height: 0;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { Api.close-modal(); return accept; }
+            reject
+        }
+    }
+    panel := Cut {
+        width: min(780px, root.width - 60px);
+        height: min(620px, root.height - 40px);
+        cut: 18px;
+        fill: Cy.dialog;
+        opacity: root.shown ? 1 : 0;
+        transform-scale-x: root.shown ? 1 : 0.96;
+        transform-scale-y: root.shown ? 1 : 0.96;
+        animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+        TouchArea { }
+        Rectangle { x: 22px; y: 0; width: 80px; height: 3px; background: Cy.accent; }
+        VerticalLayout {
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 18px;
+                spacing: 10px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    horizontal-stretch: 1;
+                    text: @tr("Search the disks for games");
+                    color: #ffffff;
+                    font-size: Theme.rtl ? 25px : 23px;
+                    font-family: Theme.title-font;
+                    font-weight: Theme.rtl ? 400 : 700;
+                    vertical-alignment: center;
+                }
+                CBtn { square: true; icon: Icons.close; clicked => { Api.close-modal(); } }
+            }
+
+            // ---- 0: where to look
+            if State.dp-step == 0: VerticalLayout {
+                vertical-stretch: 1;
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 8px;
+                padding-bottom: 16px;
+                spacing: 14px;
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: @tr("Finds the games no store knows about: copied, unpacked, or left from an old Windows. It only looks, your files stay as they are, and you choose what's added.");
+                    color: Theme.text2;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        for r[i] in State.dp-roots: Rectangle {
+                            height: 64px;
+                            Cut {
+                                y: 0;
+                                height: 56px;
+                                width: parent.width;
+                                cut: 10px;
+                                fill: r.on ? #ff2a4518 : rt.has-hover ? Cy.field-hover : Cy.field;
+                                mark: r.on ? 1 : 0;
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 18px;
+                                    spacing: 14px;
+                                    VerticalLayout { alignment: center; TickBox { on: r.on; hot: rt.has-hover; } }
+                                    Icon { d: r.folder ? Icons.folder : Icons.disk; size: 20px; color: r.on ? Cy.soft : Theme.text2; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        Text {
+                                            transform-scale-x: Theme.flip;
+                                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                            text: r.name;
+                                            color: #ffffff;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            transform-scale-x: Theme.flip;
+                                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                            text: r.note;
+                                            color: Theme.muted;
+                                            font-size: 12px;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    if !r.folder: VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 150px;
+                                            height: 5px;
+                                            background: #ffffff14;
+                                            Rectangle { x: 0; width: parent.width * r.full; background: r.full > 0.92 ? Cy.warn : #8a8c96; }
+                                        }
+                                    }
+                                }
+                                rt := TouchArea { mouse-cursor: pointer; clicked => { Api.deep-root(i); } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- 1: what's found, as it comes
+            if State.dp-step == 1: VerticalLayout {
+                vertical-stretch: 1;
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 6px;
+                spacing: 10px;
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
+                    if State.dp-busy: VerticalLayout { alignment: center; Spinner { } }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            text: State.dp-head;
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        if State.dp-busy: Text {
+                            transform-scale-x: Theme.flip;
+                            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                            text: State.dp-at;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+                    }
+                    if State.dp-games > 1: VerticalLayout {
+                        alignment: center;
+                        CBtn {
+                            kind: 3;
+                            icon: Icons.select-all;
+                            icon-size: 16px;
+                            text: State.dp-all ? @tr("Select none") : @tr("Select all");
+                            clicked => { Api.deep-all(!State.dp-all); }
+                        }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #101114;
+                    clip: true;
+                    if State.dp-rows.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Icon { d: State.dp-busy ? Icons.search : Icons.joystick; size: 38px; color: Theme.muted; }
+                        Text {
+                            transform-scale-x: Theme.flip;
+                            text: State.dp-busy ? @tr("The games show here as they're found.") : @tr("Nothing to add.");
+                            color: Theme.muted;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        for r[i] in State.dp-rows: Rectangle {
+                            height: 58px;
+                            background: r.kind != 0 && ra.has-hover ? #ffffff0a : transparent;
+                            if r.kind == 0: HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 22px;
+                                spacing: 10px;
+                                Text {
+                                    transform-scale-x: Theme.flip;
+                                    text: r.name;
+                                    color: Cy.soft;
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    vertical-alignment: center;
+                                }
+                                VerticalLayout { horizontal-stretch: 1; alignment: center; Rectangle { height: 1px; background: Theme.line2; } }
+                            }
+                            if r.kind != 0: HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 13px;
+                                if r.kind == 1: VerticalLayout { alignment: center; TickBox { on: r.on; hot: ra.has-hover; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 34px;
+                                        height: 34px;
+                                        if r.has-icon: Image {
+                                            transform-scale-x: Theme.flip;
+                                            width: 34px;
+                                            height: 34px;
+                                            source: r.icon;
+                                            image-rendering: smooth;
+                                        }
+                                        if !r.has-icon: Icon { d: r.kind == 2 ? Icons.joystick : Icons.gamepad; size: 22px; color: Theme.muted; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        transform-scale-x: Theme.flip;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        text: r.name;
+                                        color: r.on || r.kind == 2 ? #ffffff : Theme.text2;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        transform-scale-x: Theme.flip;
+                                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                                        text: r.path;
+                                        color: Theme.muted;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+                                if r.tag != "": VerticalLayout { alignment: center; CTag { text: r.tag; } }
+                                if r.kind == 2: VerticalLayout {
+                                    alignment: center;
+                                    CTag { kind: 2; icon: Icons.plus; text: @tr("Set it up"); }
+                                }
+                            }
+                            ra := TouchArea {
+                                enabled: r.kind != 0;
+                                mouse-cursor: pointer;
+                                clicked => { Api.deep-row(i); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- the buttons, on a darker strip
+            Rectangle {
+                height: 66px;
+                background: #17181b;
+                Rectangle { y: 0; height: 1px; background: Theme.line2; }
+                HorizontalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    if State.dp-step == 0: CBtn { icon: Icons.folder; icon-size: 17px; text: @tr("Choose a folder…"); clicked => { Api.deep-folder(); } }
+                    if State.dp-step == 1 && State.dp-busy: CBtn { icon: Icons.stop; icon-size: 16px; text: @tr("Stop the search"); clicked => { Api.deep-stop(); } }
+                    if State.dp-step == 1 && !State.dp-busy: CBtn { icon: Icons.repeat; icon-size: 16px; text: @tr("Search somewhere else"); enabled: !State.dp-adding; clicked => { Api.deep-again(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if State.dp-step == 0: CBtn { text: @tr("Not now"); clicked => { Api.close-modal(); } }
+                    if State.dp-step == 0: CBtn { kind: 1; icon: Icons.search; text: @tr("Start the search"); enabled: State.dp-can; clicked => { Api.deep-start(); } }
+                    if State.dp-step == 1: CBtn {
+                        kind: 1;
+                        icon: Icons.plus;
+                        text: State.dp-adding ? @tr("Adding…") : State.dp-on > 0 ? @tr("Add the selected games ({})", State.dp-on) : @tr("Add the selected games");
+                        enabled: State.dp-on > 0 && !State.dp-adding;
+                        clicked => { Api.deep-add(); }
+                    }
+                }
+            }
         }
     }
 }
@@ -2738,6 +3223,153 @@ export component GameEditDialog inherits Rectangle {
                         enabled: State.ge-name != "";
                         clicked => { Api.game-edit-save(); }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// A number in the "Edit play time" window, with its unit after it.
+component TimeField inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> unit;
+    in property <length> field: 104px;
+    callback typed(string);
+    callback done();
+    public function grab() { f.grab(); }
+    spacing: 8px;
+    f := CField {
+        width: root.field;
+        height: 40px;
+        cut: 8px;
+        pad: 12px;
+        font: 16px;
+        fill: self.focused ? Cy.field-focus : #0a0a0b;
+        placeholder: "0";
+        text: root.text;
+        edited(t) => { root.typed(t); }
+        accepted => { root.done(); }
+        key(e) => {
+            if e.text == Key.Escape { Api.close-modal(); return accept; }
+            reject
+        }
+    }
+    Text { transform-scale-x: Theme.flip; text: root.unit; color: Theme.text2; font-size: 14px; vertical-alignment: center; }
+}
+
+/// "Edit play time": the hours and minutes of a game, for each store it's on.
+export component PlayTimeDialog inherits Rectangle {
+    property <bool> shown;
+    Timer { interval: 30ms; running: !root.shown; triggered => { root.shown = true; } }
+    background: shown ? #000000b0 : #00000000;
+    animate background { duration: 200ms; easing: ease-out; }
+    TouchArea { clicked => { Api.close-modal(); } }
+    Cut {
+        width: min(500px, root.width - 60px);
+        height: min(pb.preferred-height, root.height - 40px);
+        cut: 18px;
+        fill: Cy.dialog;
+        opacity: root.shown ? 1 : 0;
+        transform-scale-x: root.shown ? 1 : 0.96;
+        transform-scale-y: root.shown ? 1 : 0.96;
+        animate opacity, transform-scale-x, transform-scale-y { duration: 240ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+        TouchArea { }
+        Rectangle { x: 22px; y: 0; width: 80px; height: 3px; background: Cy.accent; }
+        pb := VerticalLayout {
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 18px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: @tr("Edit play time");
+                        color: #ffffff;
+                        font-size: Theme.rtl ? 25px : 23px;
+                        font-family: Theme.title-font;
+                        font-weight: Theme.rtl ? 400 : 700;
+                    }
+                    Text {
+                        transform-scale-x: Theme.flip;
+                        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                        text: State.gd.name;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout { alignment: start; CBtn { square: true; icon: Icons.close; clicked => { Api.close-modal(); } } }
+            }
+            VerticalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 16px;
+                padding-bottom: 18px;
+                spacing: 16px;
+                for r[i] in State.gt-rows: VerticalLayout {
+                    spacing: 8px;
+                    // Which store: only when there's more than one.
+                    if State.gt-rows.length > 1: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { transform-scale-x: Theme.flip; width: r.logo.width * 1phx * 1.2; height: r.logo.height * 1phx * 1.2; source: r.logo; }
+                        }
+                        Text { transform-scale-x: Theme.flip; text: r.name; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        spacing: 18px;
+                        alignment: start;
+                        hf := TimeField {
+                            unit: @tr("hours");
+                            field: 130px;
+                            text: r.hours;
+                            typed(t) => { Api.game-time-typed(i, 0, t); }
+                            done => { Api.game-time-save(); }
+                            init => { if i == 0 { self.grab(); } }
+                        }
+                        TimeField {
+                            unit: @tr("minutes");
+                            text: r.minutes;
+                            typed(t) => { Api.game-time-typed(i, 1, t); }
+                            done => { Api.game-time-save(); }
+                        }
+                    }
+                    // Changed before: what was counted, and back to it.
+                    if r.counted != "": HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        Text { transform-scale-x: Theme.flip; text: r.counted; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+                        CBtn { icon: Icons.history; icon-size: 15px; text: @tr("Put it back"); clicked => { Api.game-time-back(i); } }
+                    }
+                }
+                Text {
+                    transform-scale-x: Theme.flip;
+                    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    text: State.gt-ok ? @tr("What you play from now on is added to it.") : @tr("Write numbers only, up to 99,999 hours.");
+                    color: State.gt-ok ? Theme.muted : Cy.soft;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+            Rectangle {
+                height: 66px;
+                background: #17181b;
+                Rectangle { y: 0; height: 1px; background: Theme.line2; }
+                HorizontalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    Rectangle { horizontal-stretch: 1; }
+                    CBtn { text: @tr("Cancel"); clicked => { Api.close-modal(); } }
+                    CBtn { kind: 1; icon: Icons.check; text: @tr("Save"); enabled: State.gt-ok; clicked => { Api.game-time-save(); } }
                 }
             }
         }

@@ -14,13 +14,17 @@
 pub mod art;
 pub mod emu;
 pub mod epicstore;
+pub mod gogstore;
 pub mod igdb;
 mod db;
+pub mod deep;
 mod launch;
 pub(crate) mod reg;
 pub mod sources;
 pub mod steamstore;
 pub mod track;
+pub mod valorant;
+pub mod valrecord;
 mod vdf;
 
 use crate::events::{Event, emit};
@@ -493,6 +497,48 @@ pub fn extra(g: &Game) -> serde_json::Map<String, serde_json::Value> {
     serde_json::from_str(&g.extra).unwrap_or_default()
 }
 
+/// How much of a game's play time is the user's own correction, in seconds
+/// (below zero when they lowered it); the rest was counted.
+fn by_hand(g: &Game) -> i64 {
+    if !g.extra.contains("play_by") {
+        return 0;
+    }
+    extra(g).get("play_by").and_then(|v| v.as_i64()).unwrap_or(0)
+}
+
+/// The play time counted for it, when the user changed it.
+pub fn counted_time(g: &Game) -> Option<i64> {
+    Some(by_hand(g)).filter(|by| *by != 0).map(|by| (g.playtime - by).max(0))
+}
+
+/// Its play time as the user says. What's counted from now on is added to
+/// it: only the difference is kept, next to the count.
+pub fn set_playtime(id: &str, secs: i64) -> bool {
+    update(id, |g| retime(g, secs))
+}
+
+fn retime(g: &mut Game, secs: i64) {
+    let secs = secs.max(0);
+    let by = secs - (g.playtime - by_hand(g));
+    let mut e = extra(g);
+    if by == 0 {
+        e.remove("play_by");
+    } else {
+        e.insert("play_by".into(), by.into());
+    }
+    g.extra = if e.is_empty() { String::new() } else { serde_json::Value::Object(e).to_string() };
+    g.playtime = secs;
+}
+
+/// The launcher's own count, when it has more than what was counted here
+/// (played before InputForge, or on another PC). The user's correction stays.
+fn recount(g: &mut Game, launcher: i64) {
+    if launcher > 0 {
+        let by = by_hand(g);
+        g.playtime = ((g.playtime - by).max(launcher) + by).max(0);
+    }
+}
+
 /// Its full details from the store. Fields the user edited are kept.
 pub fn set_full(id: &str, d: &steamstore::Details) {
     update(id, |x| {
@@ -823,6 +869,46 @@ pub fn add_file(path: &str) -> Result<String, String> {
     Ok(id)
 }
 
+/// Adds the games the deep scan found and the user ticked, all at once.
+/// Returns how many are new.
+pub fn add_found(hits: &[deep::Hit]) -> usize {
+    let mut l = lib();
+    let games = Arc::make_mut(&mut l.games);
+    let mut fresh: Vec<Game> = Vec::new();
+    let mut back: Vec<Game> = Vec::new();
+    for h in hits {
+        let Ok(mut found) = sources::manual::from_file(&h.exe) else { continue };
+        found.name = clean_name(&h.name);
+        // Its whole folder: its play time counts whichever of its programs runs.
+        found.dir = h.dir.clone();
+        let id = format!("{}:{}", Source::Manual.id(), found.game_id);
+        match games.iter_mut().find(|g| g.id == id) {
+            Some(g) => {
+                g.hidden = false;
+                g.installed = true;
+                back.push(g.clone());
+            }
+            None => {
+                let mut g = new_game(Source::Manual, found);
+                if !h.appid.is_empty() {
+                    // Known for sure by its own files: named as the store names it.
+                    g.steam_id = h.appid.clone();
+                    g.extra = serde_json::json!({ "store_name": true }).to_string();
+                }
+                games.push(g.clone());
+                fresh.push(g);
+            }
+        }
+    }
+    let n = fresh.len();
+    l.reindex();
+    l.save(&fresh.iter().chain(&back).collect::<Vec<_>>(), &[]);
+    drop(l);
+    emit(Event::Library);
+    art::start();
+    n
+}
+
 /// Links a copy of a game the user has on this PC (its exe) to a game from a
 /// store: a game of its own with the same name, so the two show as one game
 /// with two places to play it from. It takes the store game's details and
@@ -974,8 +1060,7 @@ pub fn scan() -> Report {
                             g.rom = f.rom;
                         }
                     }
-                    // The launcher's own count, when it has more (played before InputForge).
-                    g.playtime = g.playtime.max(f.playtime);
+                    recount(g, f.playtime);
                     g.last_played = g.last_played.max(f.last_played);
                     if before != (g.name.clone(), g.dir.clone(), g.launch.clone(), g.exe.clone(), g.installed, g.playtime, g.last_played) {
                         changed.insert(i);
@@ -1218,5 +1303,62 @@ pub mod days {
         let day = today();
         let m = map().lock().unwrap();
         (day - 6..=day).map(|d| (d, m.get(&d).copied().unwrap_or(0))).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const H: i64 = 3600;
+
+    fn game(playtime: i64) -> Game {
+        new_game(Source::Steam, Found { game_id: "570".into(), name: "A game".into(), playtime, ..Default::default() })
+    }
+
+    #[test]
+    fn a_lowered_play_time_stays_and_grows() {
+        let mut g = game(50 * H);
+        retime(&mut g, 30 * H);
+        assert_eq!((g.playtime, counted_time(&g)), (30 * H, Some(50 * H)));
+        // The next look at Steam doesn't bring its 50 hours back.
+        recount(&mut g, 50 * H);
+        assert_eq!(g.playtime, 30 * H);
+        // An hour played, counted here and then by Steam too: once.
+        g.playtime += H;
+        recount(&mut g, 51 * H);
+        assert_eq!(g.playtime, 31 * H);
+        // Two hours on another PC, which only Steam knows of.
+        recount(&mut g, 53 * H);
+        assert_eq!(g.playtime, 33 * H);
+    }
+
+    #[test]
+    fn a_raised_play_time_grows_too() {
+        let mut g = game(2 * H);
+        retime(&mut g, 120 * H);
+        recount(&mut g, 3 * H);
+        assert_eq!(g.playtime, 121 * H);
+        // A launcher that doesn't count, or lost its count, changes nothing.
+        recount(&mut g, 0);
+        recount(&mut g, H);
+        assert_eq!(g.playtime, 121 * H);
+        // Changed again, then put back to what was counted.
+        retime(&mut g, 10 * H);
+        assert_eq!(counted_time(&g), Some(3 * H));
+        retime(&mut g, 3 * H);
+        assert_eq!((g.playtime, counted_time(&g)), (3 * H, None));
+        assert_eq!(by_hand(&g), 0);
+    }
+
+    #[test]
+    fn a_changed_play_time_keeps_the_other_details() {
+        let mut g = game(H);
+        g.extra = r#"{"publisher":"Someone","full":true}"#.into();
+        retime(&mut g, 0);
+        assert_eq!((g.playtime, counted_time(&g)), (0, Some(H)));
+        assert_eq!(extra(&g).get("publisher").and_then(|v| v.as_str()), Some("Someone"));
+        retime(&mut g, H);
+        assert_eq!(extra(&g).len(), 2);
     }
 }

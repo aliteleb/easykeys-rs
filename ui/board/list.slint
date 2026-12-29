@@ -1,0 +1,210 @@
+// The whiteboard's side list: the latest designs, always beside the board
+// being drawn on. A click opens one in the same window.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon, Btn, TextBox } from "../widgets.slint";
+import { SideTab } from "../clips.slint";
+import { BoardState as State, BoardApi as Api, BoardCard } from "state.slint";
+import { Look, T, Label } from "parts.slint";
+import { ListView } from "std-widgets.slint";
+
+/// A board's name being changed where it stands: Enter or a click elsewhere
+/// keeps it, Esc doesn't.
+export component NameBox inherits Rectangle {
+    height: 28px;
+    FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape {
+                State.naming = "";
+                State.board-focus += 1;
+                return accept;
+            }
+            reject
+        }
+        box := TextBox {
+            height: 28px;
+            font-size: 12.5px;
+            clearable: false;
+            autofocus: true;
+            text <=> State.rename-text;
+            init => { box.select-all(); }
+            accepted => { Api.act("rename", State.rename-text); }
+            changed has-focus => {
+                if !box.has-focus { Api.act("rename", State.rename-text); }
+            }
+        }
+    }
+}
+
+component Line inherits Rectangle {
+    in property <BoardCard> card;
+    /// The one on the board now; the one the arrow keys are at.
+    in property <bool> on;
+    in property <bool> at;
+    callback opened;
+    callback menu(length, length);
+    property <bool> naming: State.naming != "" && State.naming == root.card.id && !State.naming-top;
+    height: 50px;
+    lta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.opened(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.menu(self.mouse-x, self.mouse-y);
+            }
+        }
+        double-clicked => { Api.act("ask-rename", root.card.id); }
+    }
+    Rectangle {
+        x: 6px;
+        y: 2px;
+        width: parent.width - 12px;
+        height: parent.height - 4px;
+        border-radius: 9px * Theme.round;
+        background: root.on ? Theme.accent.with-alpha(0.18) : lta.has-hover ? Theme.panel3 : transparent;
+        border-width: root.at ? 1px : 0px;
+        border-color: Theme.accent.with-alpha(0.75);
+        animate background { duration: 100ms; }
+        if root.on: Rectangle { x: 0px; y: 9px; width: 3px; height: parent.height - 18px; border-radius: 1.5px; background: Theme.accent; }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 6px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 48px;
+                    height: 34px;
+                    border-radius: 7px * Theme.round;
+                    background: root.card.has-thumb ? #f7f8fa : Theme.panel3;
+                    clip: true;
+                    if root.card.has-thumb: Image { transform-scale-x: Theme.flip; source: root.card.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                    if !root.card.has-thumb: Icon { d: Icons.draw; size: 17px; color: Theme.accent; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                if root.naming: NameBox { }
+                if !root.naming: T { text: root.card.name; color: root.on ? #ffffff : Theme.text; font-size: 12px; font-weight: 600; overflow: elide; }
+                if !root.naming: T { text: root.card.unsaved ? @tr("Not saved") : root.card.when; color: root.card.unsaved ? Theme.warn : Theme.muted; font-size: 10.5px; overflow: elide; }
+            }
+        }
+    }
+}
+
+export component BoardList inherits Rectangle {
+    /// A board was opened from it.
+    callback went;
+    property <length> row-h: 50px;
+    property <int> count: State.boards.length;
+    property <int> at: max(0, min(root.count - 1, State.pick));
+    background: Theme.bg2;
+    TouchArea { scroll-event(e) => { accept } }
+
+    function run(i: int) {
+        State.naming = "";
+        Api.act("open-board", State.boards[i].id);
+        root.went();
+    }
+    function step(by: int) {
+        State.pick = max(0, min(root.count - 1, root.at + by));
+        // It stays in view.
+        let list-y = root.at * root.row-h;
+        if list-y < -list.content-y {
+            list.content-y = -list-y;
+        } else if list-y + root.row-h > -list.content-y + list.visible-height {
+            list.content-y = -(list-y + root.row-h - list.visible-height);
+        }
+    }
+    function see() {
+        let from = Math.floor(-list.content-y / root.row-h);
+        Api.boards-view(from, from + Math.ceil(list.visible-height / root.row-h) + 1);
+    }
+
+    VerticalLayout {
+        padding-top: 8px;
+        VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            Btn { kind: 1; icon: Icons.plus; text: @tr("New board"); clicked => { Api.act("new-board", ""); root.went(); } }
+            // The keys work in it: up, down, Enter.
+            FocusScope {
+                height: 30px;
+                focus-on-click: false;
+                capture-key-pressed(e) => {
+                    if e.text == Key.UpArrow { root.step(-1); return accept; }
+                    if e.text == Key.DownArrow { root.step(1); return accept; }
+                    if e.text == Key.Return {
+                        if root.count > 0 { root.run(root.at); }
+                        return accept;
+                    }
+                    if e.text == Key.Escape {
+                        if State.search != "" {
+                            State.search = "";
+                            Api.search-changed("");
+                        } else {
+                            State.board-focus += 1;
+                        }
+                        return accept;
+                    }
+                    if e.modifiers.control && (e.text == "n" || e.text == "N" || e.text == "o" || e.text == "O") { return Api.key(e.text, 1) ? accept : reject; }
+                    reject
+                }
+                search := TextBox {
+                    height: 30px;
+                    font-size: 12px;
+                    icon: Icons.search;
+                    placeholder-text: @tr("Search");
+                    text <=> State.search;
+                    edited(t) => { State.pick = 0; Api.search-changed(t); }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 28px;
+            padding-left: 14px;
+            padding-right: 14px;
+            Label { text: @tr("Latest designs"); horizontal-stretch: 1; }
+            Label { text: State.search == "" ? State.board-count : root.count; color: Theme.accent; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if root.count == 0 && State.search != "": VerticalLayout {
+                alignment: start;
+                padding: 14px;
+                T { text: @tr("No boards match your search."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            }
+            list := ListView {
+                changed content-y => { root.see(); }
+                changed visible-height => { root.see(); }
+                init => { root.see(); }
+                for b[n] in State.boards: line := Line {
+                    card: b;
+                    on: b.id == State.open-id;
+                    at: search.has-focus && n == root.at;
+                    opened => { root.run(n); }
+                    menu(x, y) => {
+                        State.menu-id = b.id;
+                        // (It starts where the window does.)
+                        State.menu-x = x;
+                        State.menu-y = line.absolute-position.y + y;
+                        State.menu-on = true;
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line2; }
+        VerticalLayout {
+            padding: 4px;
+            padding-left: 8px;
+            padding-right: 8px;
+            SideTab { height: 30px; icon: Icons.folder; text: @tr("Open a file"); clicked => { Api.act("open-file", ""); root.went(); } }
+        }
+    }
+}

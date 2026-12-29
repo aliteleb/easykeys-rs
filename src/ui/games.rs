@@ -4,7 +4,7 @@
 //! covers (and a few rows around) are decoded, on one worker thread, newest
 //! request first. At most `KEEP_COVERS` stay in memory.
 
-use super::{Api, CollRow, GameCard, LinkRow, OwnedOn, PickRow, HeadStat, ShelfCard, SideRow, Ui, color_hex, spawn, with};
+use super::{Api, CollRow, GameCard, LinkRow, OwnedOn, PickRow, TimeRow, HeadStat, ShelfCard, SideRow, Ui, color_hex, spawn, with};
 use crate::i18n::tr;
 use crate::library::{self, Game, Source, art};
 use crate::trf;
@@ -24,6 +24,8 @@ pub struct State {
     query: String,
     /// The collection shown ("" for all).
     coll: String,
+    /// The "Edit play time" window's rows.
+    times: Vec<TimeEdit>,
     /// Where the games shown are from ("" for all): a store's or launcher's name.
     source: String,
     /// The spotlight ("Continue playing"): each game's pictures, and those being read.
@@ -71,6 +73,8 @@ pub struct State {
     /// The game shown's cover blurred.
     blur: Option<(String, Image)>,
     error: String,
+    /// The signed-in account's statistics.
+    pub(super) acc: super::account::State,
 }
 
 /// A game's pictures in the spotlight: its background, a small copy with cut
@@ -196,6 +200,10 @@ pub fn wire(api: &Api) {
     api.on_game_select(|on| with(move |u| select_mode(u, on)));
     api.on_game_edit_open(|| with(edit_open));
     api.on_game_edit_save(|| with(edit_save));
+    api.on_game_time_open(|| with(time_open));
+    api.on_game_time_typed(|i, part, t| with(move |u| time_typed(u, i.max(0) as usize, part, t.as_str())));
+    api.on_game_time_back(|i| with(move |u| time_back(u, i.max(0) as usize)));
+    api.on_game_time_save(|| with(time_save));
     api.on_game_full(|| {
         with(|u| {
             let id = u.arg.clone();
@@ -628,6 +636,25 @@ pub fn card(u: &mut Ui, g: &Game, running: bool) -> GameCard {
     card_with(u, g, running, &stores)
 }
 
+/// A card with only what the full screen draws of it.
+pub fn big_card(u: &Ui, g: &Game, running: bool) -> GameCard {
+    let cover = u.g.covers.get(&g.id).map(|c| c.0.clone());
+    let gray = if g.installed { None } else { u.g.grays.get(&g.id).cloned() };
+    GameCard {
+        id: g.id.as_str().into(),
+        name: g.name.as_str().into(),
+        tint: tint(&g.id),
+        has_cover: cover.is_some(),
+        cover: cover.unwrap_or_default(),
+        installed: g.installed,
+        running,
+        favorite: g.favorite,
+        has_gray: gray.is_some(),
+        gray: gray.unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
 /// A card with these stores' logos at the end of its line.
 fn card_with(u: &mut Ui, g: &Game, running: bool, stores: &[String]) -> GameCard {
     let cover = u.g.covers.get(&g.id).map(|c| c.0.clone());
@@ -839,7 +866,7 @@ fn rank(copies: &mut [&Game], running: &[String]) {
 
 /// These games with each game's copies together (in the order first met),
 /// each group best first.
-fn group<'a>(games: &[&'a Game], running: &[String]) -> Vec<Vec<&'a Game>> {
+pub fn group<'a>(games: &[&'a Game], running: &[String]) -> Vec<Vec<&'a Game>> {
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<Vec<&'a Game>> = Vec::new();
     for g in games {
@@ -859,7 +886,7 @@ fn group<'a>(games: &[&'a Game], running: &[String]) -> Vec<Vec<&'a Game>> {
 }
 
 /// The copies as one game: the best one, with all their time played.
-fn merged(copies: &[&Game]) -> Game {
+pub fn merged(copies: &[&Game]) -> Game {
     let mut g = copies[0].clone();
     g.playtime = copies.iter().map(|c| c.playtime).sum();
     g.plays = copies.iter().map(|c| c.plays).sum();
@@ -892,13 +919,13 @@ pub fn copies_of(id: &str) -> Vec<Game> {
 }
 
 /// Play asks which copy to open (a game owned on more than one store).
-fn ask_store(u: &Ui) -> bool {
+pub fn ask_store(u: &Ui) -> bool {
     let v = &u.doc["settings"]["AskStoreToPlay"];
     v.is_null() || super::truthy(v)
 }
 
 /// A tiny-skia picture (premultiplied RGBA) as Slint's pixels.
-fn pixmap_px(pm: &tiny_skia::Pixmap) -> SharedPixelBuffer<Rgba8Pixel> {
+pub fn pixmap_px(pm: &tiny_skia::Pixmap) -> SharedPixelBuffer<Rgba8Pixel> {
     let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(pm.width(), pm.height());
     for (o, p) in out.make_mut_slice().iter_mut().zip(pm.data().chunks_exact(4)) {
         *o = Rgba8Pixel { r: p[0], g: p[1], b: p[2], a: p[3] };
@@ -1025,7 +1052,7 @@ pub fn source_name(g: &Game) -> String {
 }
 
 /// A color of its own for a game without its picture yet.
-fn tint(id: &str) -> slint::Color {
+pub fn tint(id: &str) -> slint::Color {
     const COLORS: [u32; 8] = [0x34497a, 0x5b3a7c, 0x2c6657, 0x7a4a2c, 0x2c5a7a, 0x6c2f4c, 0x4a682c, 0x6e5f28];
     let h = id.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
     slint::Color::from_argb_encoded(0xff000000 | COLORS[(h % 8) as usize])
@@ -1163,15 +1190,22 @@ fn want_covers(u: &mut Ui) {
 /// Reads these covers (in this order) when they aren't in memory, and
 /// forgets the oldest others past `KEEP_COVERS`.
 pub fn want_ids(u: &mut Ui, order: Vec<String>) {
+    want_pictures(u, &order);
+    let t = u.g.tick;
+    want_labels(u, &order, t);
+}
+
+/// `want_ids` without the cards' names (the full screen shows none).
+pub fn want_pictures(u: &mut Ui, order: &[String]) {
     u.g.tick += 1;
     let t = u.g.tick;
-    for id in &order {
+    for id in order {
         if let Some(c) = u.g.covers.get_mut(id) {
             c.1 = t;
         }
     }
     let mut todo = Vec::new();
-    for id in &order {
+    for id in order {
         if u.g.covers.contains_key(id) || u.g.broken.contains(id) {
             continue;
         }
@@ -1182,7 +1216,6 @@ pub fn want_ids(u: &mut Ui, order: Vec<String>) {
         }
     }
     loader::request(todo);
-    want_labels(u, &order, t);
 
     if u.g.covers.len() > KEEP_COVERS {
         let near: HashSet<&String> = order.iter().collect();
@@ -1246,6 +1279,11 @@ fn cover_loaded(u: &mut Ui, id: String, px: Option<(SharedPixelBuffer<Rgb8Pixel>
             u.g.covers.insert(id.clone(), (Image::from_rgb8(px), u.g.tick));
             if let Some(gray) = gray {
                 u.g.grays.insert(id.clone(), Image::from_rgb8(gray));
+            }
+            // Only the full screen is open: this window catches up after it.
+            if super::big::alone(u) {
+                super::big::cover_changed(u, &id);
+                return;
             }
             refresh_row(u, &id);
             if u.page == "games" {
@@ -1515,6 +1553,7 @@ pub fn open_detail(u: &mut Ui, id: &str) {
             fetch_full(u, id, false);
         }
         want_size(u, &g);
+        super::account::open(u, &g);
     }
     // Not looked up yet: this game first, ahead of the others waiting.
     let want = id.to_string();
@@ -1686,6 +1725,8 @@ pub fn render_detail(u: &mut Ui) {
         _ => String::new(),
     };
     s.set_gd_size(size.into());
+    super::account::render(u, &g);
+    let s = u.st();
     if s.get_modal() == "collections" {
         render_colls(u);
     }
@@ -1830,6 +1871,137 @@ fn edit_save(u: &mut Ui) {
     }
 }
 
+/// One copy of the game in the "Edit play time" window, as typed so far.
+struct TimeEdit {
+    id: String,
+    hours: String,
+    minutes: String,
+    /// What the fields said at first: untouched, its seconds stay too.
+    was: (String, String),
+    /// What was counted, when the user changed it before.
+    counted: Option<i64>,
+}
+
+/// Seconds as the window's two fields.
+fn time_fields(secs: i64) -> (String, String) {
+    ((secs / 3600).to_string(), (secs % 3600 / 60).to_string())
+}
+
+/// The two fields in seconds: digits as any keyboard types them, "12.5"
+/// hours too, nothing for 0. None when it isn't a time.
+fn typed_time(hours: &str, minutes: &str) -> Option<i64> {
+    let num = |s: &str| -> Option<f64> {
+        let mut out = String::new();
+        for c in s.trim().chars() {
+            match c {
+                '0'..='9' => out.push(c),
+                '٠'..='٩' => out.push((b'0' + (c as u32 - '٠' as u32) as u8) as char),
+                '۰'..='۹' => out.push((b'0' + (c as u32 - '۰' as u32) as u8) as char),
+                '.' | '٫' => out.push('.'),
+                ',' | '٬' => {}
+                _ => return None,
+            }
+        }
+        if out.is_empty() { Some(0.0) } else { out.parse().ok() }
+    };
+    let secs = (num(hours)? * 60.0).round() * 60.0 + num(minutes)?.round() * 60.0;
+    (secs <= 99_999.0 * 3600.0 + 59.0 * 60.0).then_some(secs as i64)
+}
+
+/// The window for changing how long a game was played: a row for each store
+/// it's on, as each has its own time.
+pub fn time_open(u: &mut Ui) {
+    let mut copies = copies_of(&u.arg);
+    // The one on the page first.
+    copies.sort_by_key(|c| c.id != u.arg);
+    u.g.times = copies
+        .iter()
+        .map(|c| {
+            let (hours, minutes) = time_fields(c.playtime);
+            TimeEdit { id: c.id.clone(), was: (hours.clone(), minutes.clone()), hours, minutes, counted: library::counted_time(c) }
+        })
+        .collect();
+    if u.g.times.is_empty() {
+        return;
+    }
+    render_times(u);
+    u.set_modal("game-time");
+}
+
+fn render_times(u: &mut Ui) {
+    let times = std::mem::take(&mut u.g.times);
+    let rows: Vec<TimeRow> = times
+        .iter()
+        .filter_map(|t| {
+            let g = library::get(&t.id)?;
+            let logo = marks_pic(u, &own_mark(&g).into_iter().collect::<Vec<_>>());
+            let counted = t.counted.map(|c| trf!("Counted: {}", duration(c))).unwrap_or_default();
+            Some(TimeRow { id: t.id.as_str().into(), name: source_name(&g).into(), logo, hours: t.hours.as_str().into(), minutes: t.minutes.as_str().into(), counted: counted.into() })
+        })
+        .collect();
+    u.g.times = times;
+    let s = u.st();
+    s.set_gt_ok(u.g.times.iter().all(|t| typed_time(&t.hours, &t.minutes).is_some()));
+    s.set_gt_rows(super::model(rows));
+}
+
+fn time_typed(u: &mut Ui, i: usize, part: i32, text: &str) {
+    if let Some(t) = u.g.times.get_mut(i) {
+        *(if part == 0 { &mut t.hours } else { &mut t.minutes }) = text.to_string();
+    }
+    // The rows stay as they are: remade, the field would lose the keyboard.
+    u.st().set_gt_ok(u.g.times.iter().all(|t| typed_time(&t.hours, &t.minutes).is_some()));
+}
+
+/// Back to what was counted (saved with the rest).
+fn time_back(u: &mut Ui, i: usize) {
+    if let Some(t) = u.g.times.get_mut(i)
+        && let Some(c) = t.counted
+    {
+        (t.hours, t.minutes) = time_fields(c);
+        render_times(u);
+    }
+}
+
+fn time_save(u: &mut Ui) {
+    let times = std::mem::take(&mut u.g.times);
+    let new: Option<Vec<(String, i64)>> = times
+        .iter()
+        .filter(|t| t.was != (t.hours.clone(), t.minutes.clone()))
+        .map(|t| {
+            let secs = typed_time(&t.hours, &t.minutes)?;
+            // The very time that was counted: with its seconds, so it's no change of the user's.
+            Some((t.id.clone(), t.counted.filter(|c| c / 60 == secs / 60).unwrap_or(secs)))
+        })
+        .collect();
+    let Some(new) = new else {
+        u.g.times = times;
+        return;
+    };
+    u.close_modal();
+    if new.is_empty() {
+        return;
+    }
+    for (id, secs) in &new {
+        library::set_playtime(id, *secs);
+    }
+    u.toast(&tr("Saved"), 1);
+    render_detail(u);
+}
+
+/// `--shot time <png> [ar] <id>`: the "Edit play time" window; `counted`:
+/// as if the time had been changed before (nothing is saved).
+pub fn time_shot(u: &mut Ui, counted: bool) {
+    time_open(u);
+    if counted {
+        if let Some(t) = u.g.times.first_mut() {
+            t.counted = Some(178_860);
+            (t.hours, t.minutes) = ("120".into(), "x".into());
+        }
+        render_times(u);
+    }
+}
+
 /// The collections window: every collection, and whether this game is in it.
 fn render_colls(u: &mut Ui) {
     let Some(g) = library::get(&u.arg) else { return };
@@ -1892,7 +2064,8 @@ pub fn changed(u: &mut Ui) {
                 let id = std::mem::take(&mut u.g.detail);
                 open_detail(u, &id);
             }
-            render_detail(u)
+            render_detail(u);
+            super::account::changed(u);
         }
         _ => {}
     }
@@ -2076,5 +2249,24 @@ fn open_profile(u: &mut Ui, g: &Game, exe: &str) {
     });
     if u.call("saveProfile", json!({ "profile": profile }), &tr("Profile created")).is_some() {
         u.go("profile", &name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::typed_time;
+
+    #[test]
+    fn a_play_time_as_typed() {
+        assert_eq!(typed_time("49", "41"), Some(49 * 3600 + 41 * 60));
+        assert_eq!(typed_time("", ""), Some(0));
+        assert_eq!(typed_time(" 1,250 ", ""), Some(1250 * 3600));
+        assert_eq!(typed_time("12.5", ""), Some(12 * 3600 + 30 * 60));
+        assert_eq!(typed_time("٤٩", "٤١"), typed_time("49", "41"));
+        assert_eq!(typed_time("0", "90"), Some(90 * 60));
+        assert_eq!(typed_time("99999", "59"), Some(99_999 * 3600 + 59 * 60));
+        for (h, m) in [("ten", ""), ("-5", ""), ("5", "x"), ("1.2.3", ""), ("100000", ""), ("nan", ""), ("1e9", "")] {
+            assert_eq!(typed_time(h, m), None, "{h} {m}");
+        }
     }
 }

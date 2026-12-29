@@ -45,6 +45,15 @@ pub fn open(u: &mut Ui) {
     render(u);
 }
 
+/// A folder of console games found on a disk: set up here, its console known.
+pub fn set_up(u: &mut Ui, dir: String, platform: &str) {
+    open(u);
+    u.em.edit = Some(emu::Folder { dir, platform: platform.to_string(), ..Default::default() });
+    fill_choices(u);
+    count(u);
+    render(u);
+}
+
 /// For screenshots: the window, or a folder being set up.
 pub fn shot(u: &mut Ui, dir: &str) {
     open(u);

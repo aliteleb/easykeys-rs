@@ -1,0 +1,212 @@
+// The whiteboard's dialogs.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { BIcons } from "icons.slint";
+import { Icon, Btn, Seg, Dialog, TextBox } from "../widgets.slint";
+import { BoardState as State, BoardApi as Api } from "state.slint";
+import { Look, T } from "parts.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component Buttons inherits HorizontalLayout {
+    padding-top: 6px;
+    spacing: 8px;
+    alignment: end;
+    @children
+}
+
+export component BoardConfirm inherits Dialog {
+    in property <string> text;
+    in property <string> yes;
+    callback confirmed;
+    panel-width: 440px;
+    close => { State.dialog = 0; }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 4px;
+        spacing: 16px;
+        T { text: root.text; color: Theme.text2; wrap: word-wrap; }
+        Buttons {
+            Btn { text: @tr("Cancel"); clicked => { State.dialog = 0; } }
+            Btn { kind: 2; icon: Icons.trash; text: root.yes; clicked => { root.confirmed(); } }
+        }
+    }
+}
+
+/// Before what isn't saved goes off the screen.
+export component BoardSave inherits Dialog {
+    title: @tr("Save the changes?");
+    panel-width: 460px;
+    close => { Api.act("stay", ""); }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 4px;
+        spacing: 16px;
+        T { text: @tr("What you drew on \"{}\" isn't saved yet.", State.confirm-name); color: Theme.text2; wrap: word-wrap; }
+        Buttons {
+            Btn { text: @tr("Cancel"); clicked => { Api.act("stay", ""); } }
+            Btn { kind: 2; icon: Icons.trash; text: @tr("Don't save"); clicked => { Api.act("drop-go", ""); } }
+            Btn { kind: 1; icon: BIcons.save; text: @tr("Save"); clicked => { Api.act("save-go", ""); } }
+        }
+    }
+}
+
+export component BoardChart inherits Dialog {
+    title: State.chart-editing ? @tr("Edit chart") : @tr("Insert chart");
+    panel-width: 940px;
+    close => { State.dialog = 0; }
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 2px;
+        spacing: 10px;
+        // (Dragged along where they don't all fit.)
+        Flickable {
+            height: 28px;
+            content-width: max(self.width, chips.preferred-width);
+            chips := HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for p in State.chart-presets: Rectangle {
+                    height: 28px;
+                    width: pt.preferred-width + 18px;
+                    border-radius: 14px;
+                    background: pta.has-hover ? Theme.panel3 : Theme.panel2;
+                    border-width: 1px;
+                    border-color: Theme.line2;
+                    pt := T { text: p.name; font-size: 11.5px; horizontal-alignment: center; }
+                    pta := TouchArea { mouse-cursor: pointer; clicked => { Api.act("chart-preset", p.key); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                width: 420px;
+                spacing: 8px;
+                Seg {
+                    items: [{ text: @tr("Bars") }, { text: @tr("Horizontal") }, { text: @tr("Line") }, { text: @tr("Area") }, { text: @tr("Pie") }, { text: @tr("Donut") }];
+                    current: State.chart-kind == "bar" ? 0 : State.chart-kind == "hbar" ? 1 : State.chart-kind == "line" ? 2 : State.chart-kind == "area" ? 3 : State.chart-kind == "pie" ? 4 : 5;
+                    picked(i) => { Api.act("chart-kind", i == 0 ? "bar" : i == 1 ? "hbar" : i == 2 ? "line" : i == 3 ? "area" : i == 4 ? "pie" : "donut"); }
+                }
+                TextBox {
+                    placeholder-text: @tr("Title");
+                    text <=> State.chart-title;
+                    edited(t) => { Api.act("chart-title", t); }
+                }
+                // The data: a label and a value for each series.
+                ScrollView {
+                    // As tall as the window has room for.
+                    height: max(90px, min(260px, root.height - 316px));
+                    VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Rectangle { width: 120px; }
+                            for s[si] in State.chart-series: TextBox {
+                                width: 90px;
+                                height: 30px;
+                                clearable: false;
+                                font-size: 12px;
+                                text: s;
+                                edited(t) => { Api.chart-series-name(si, t); }
+                            }
+                        }
+                        for r[ri] in State.chart-rows: HorizontalLayout {
+                            spacing: 4px;
+                            TextBox {
+                                width: 120px;
+                                height: 30px;
+                                clearable: false;
+                                font-size: 12px;
+                                text: r.label;
+                                edited(t) => { Api.chart-cell(ri, -1, t); }
+                            }
+                            for v[ci] in r.values: TextBox {
+                                width: 90px;
+                                height: 30px;
+                                clearable: false;
+                                font-size: 12px;
+                                text: v;
+                                input-type: decimal;
+                                edited(t) => { Api.chart-cell(ri, ci, t); }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Look.r;
+                background: #f7f8fa;
+                Image { transform-scale-x: Theme.flip; source: State.chart-preview; width: parent.width - 16px; height: parent.height - 16px; image-fit: contain; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Btn { small: true; icon: Icons.plus; text: @tr("Row"); clicked => { Api.act("chart-add-row", ""); } }
+            Btn { small: true; icon: BIcons.minus; text: @tr("Row"); enabled: State.chart-rows.length > 1; clicked => { Api.act("chart-del-row", ""); } }
+            Btn { small: true; icon: Icons.plus; text: @tr("Series"); enabled: State.chart-kind != "pie" && State.chart-kind != "donut"; clicked => { Api.act("chart-add-series", ""); } }
+            Btn { small: true; icon: BIcons.minus; text: @tr("Series"); enabled: State.chart-series.length > 1; clicked => { Api.act("chart-del-series", ""); } }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { small: true; text: @tr("Cancel"); clicked => { State.dialog = 0; } }
+            Btn { small: true; kind: 1; icon: Icons.check; text: State.chart-editing ? @tr("Save") : @tr("Insert"); clicked => { Api.act("chart-done", ""); } }
+        }
+    }
+}
+
+export component BoardShortcuts inherits Dialog {
+    title: @tr("Keyboard shortcuts");
+    panel-width: 560px;
+    close => { State.dialog = 0; }
+    ScrollView {
+        min-height: min(State.shortcuts.length * 30px + 30px, root.height - 140px);
+        VerticalLayout {
+            padding: 20px;
+            padding-top: 4px;
+            for s in State.shortcuts: HorizontalLayout {
+                height: 30px;
+                spacing: 12px;
+                T { text: s.what; color: Theme.text2; horizontal-stretch: 1; }
+                Rectangle {
+                    width: kt.preferred-width + 14px;
+                    height: 22px;
+                    border-radius: Look.r-small;
+                    background: Theme.panel3;
+                    kt := Text { transform-scale-x: Theme.flip; text: s.keys; font-size: 11.5px; color: Theme.text; font-weight: 600; }
+                }
+            }
+        }
+    }
+}
+
+export component BoardColor inherits Dialog {
+    title: @tr("Custom color");
+    panel-width: 360px;
+    close => { State.pick-for = ""; }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 8px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: Look.r;
+                border-width: 1px;
+                border-color: Theme.line2;
+                background: Api.parse-color(State.pick-hex);
+            }
+            TextBox {
+                text <=> State.pick-hex;
+                placeholder-text: "#4f6bed";
+                autofocus: true;
+                accepted => { Api.act("pick-done", State.pick-hex); }
+            }
+        }
+        Buttons {
+            Btn { text: @tr("Cancel"); clicked => { State.pick-for = ""; } }
+            Btn { kind: 1; text: @tr("Use"); clicked => { Api.act("pick-done", State.pick-hex); } }
+        }
+    }
+}

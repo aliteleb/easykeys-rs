@@ -4,6 +4,7 @@
 mod api;
 mod app;
 mod backup;
+mod board;
 mod data;
 mod engine;
 mod events;
@@ -31,12 +32,13 @@ mod sysinfo;
 mod ui;
 mod update;
 
-/// Ends InputForge at once.
+/// Ends InputForge at once: what it has to write is written before this.
 pub fn end() -> ! {
     log::flush();
-    // A development build watches its pages from a thread, which can't be
-    // waited for once the process is ending.
-    #[cfg(feature = "live-ui")]
+    // Not through `exit`: Windows ends the other threads first and then lets
+    // go of the windows, and a graphics driver (AMD's OpenGL) waits for ever
+    // for a thread of its own that's gone, on a full core. (A development
+    // build's thread that watches its pages can't be waited for either.)
     unsafe {
         use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
         let _ = TerminateProcess(GetCurrentProcess(), 0);
@@ -92,7 +94,7 @@ fn main() {
     // place, without the window (diagnostics; point LOCALAPPDATA at a copy).
     if let Some(i) = args.iter().position(|a| a == "--backup") {
         app::init(data::Store::load(&data::data_path()));
-        match backup::export(std::path::Path::new(args.get(i + 1).map_or("backup.zip", |s| s.as_str())), backup::Parts { profiles: true, library: true, clipboard: has("--clips") }) {
+        match backup::export(std::path::Path::new(args.get(i + 1).map_or("backup.zip", |s| s.as_str())), backup::Parts { profiles: true, library: true, boards: true, clipboard: has("--clips") }) {
             Ok(v) => println!("{v}"),
             Err(e) => println!("failed: {e}"),
         }
@@ -267,6 +269,14 @@ fn main() {
     }
     backup::apply_pending();
 
+    // Development: INPUTFORGE_SECOND runs beside another copy (to compare two builds).
+    let second = cfg!(debug_assertions) && std::env::var_os("INPUTFORGE_SECOND").is_some();
+    // A board opened from its folder.
+    let board = args.iter().map(std::path::PathBuf::from).find(|p| board::store::is_board_file(p)).map(|p| std::path::absolute(&p).unwrap_or(p));
+    if !second && single_instance::hand_off(board.as_deref()) {
+        return;
+    }
+
     // "Run as administrator": start again elevated (unless declined).
     let path = data::data_path();
     let store = data::Store::load(&path);
@@ -274,13 +284,12 @@ fn main() {
         return;
     }
 
-    // Development: INPUTFORGE_SECOND runs beside another copy (to compare two builds).
-    let _guard = if cfg!(debug_assertions) && std::env::var_os("INPUTFORGE_SECOND").is_some() {
+    let _guard = if second {
         None
     } else {
-        match single_instance::acquire() {
-            single_instance::Role::Primary(g) => Some(g),
-            single_instance::Role::HandedOff => return,
+        match single_instance::acquire(board.as_deref()) {
+            Some(g) => Some(g),
+            None => return,
         }
     };
 
@@ -298,7 +307,7 @@ fn main() {
     // The startup task from when it was called Easy Keys: one for InputForge instead.
     std::thread::spawn(|| startup::replace_old(setting("StartEasyKeysOnSystemStartup", false), setting("RunAsadministrator", false)));
 
-    ui::run(has("--startup"));
+    ui::run(has("--startup"), board);
 }
 
 fn setting(key: &str, default: bool) -> bool {

@@ -135,6 +135,9 @@ fn run(g: &Game, started: Option<Started>) {
         }
     }
     crate::log::info(&format!("library: {} closed after {} min", g.name, start.elapsed().as_secs() / 60));
+    if super::valorant::is_for(g) {
+        super::valrecord::closed();
+    }
 }
 
 /// Whether every handle ended within `ms` (false: still running).

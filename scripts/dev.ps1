@@ -12,19 +12,20 @@ param([switch]$Full, [switch]$BuildOnly, [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $sw = [Diagnostics.Stopwatch]::StartNew()
+$live = "$PWD\target\live"
 if (-not $NoBuild) {
     $options = @()
     if (-not $Full) {
         # Each build gets its own copy of the pages: a running InputForge
         # reloads its pages when they change, and a half-made change ends it.
-        $live = "$PWD\target\live"
         $old = @(Get-ChildItem $live -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
         $pages = "$live\$(Get-Date -Format yyyyMMdd-HHmmss)"
         New-Item -ItemType Directory -Force "$pages\assets" | Out-Null
         Copy-Item ui, lang $pages -Recurse
         Copy-Item assets\fonts, assets\app "$pages\assets" -Recurse
-        # The one before may still be running.
-        $old | Select-Object -Skip 3 | Remove-Item -Recurse -Force
+        # Not the one the running copy reads its pages from.
+        $running = Get-Content "$live\running.txt" -ErrorAction SilentlyContinue
+        $old | Select-Object -Skip 3 | Where-Object Name -ne $running | Remove-Item -Recurse -Force
         $env:INPUTFORGE_PAGES = $pages
         $env:SLINT_LIVE_PREVIEW = '1'
         $options = '--features', 'live-ui'
@@ -33,6 +34,7 @@ if (-not $NoBuild) {
     $code = $LASTEXITCODE
     Remove-Item Env:INPUTFORGE_PAGES, Env:SLINT_LIVE_PREVIEW -ErrorAction SilentlyContinue
     if ($code -ne 0) { exit $code }
+    if (-not $Full) { Set-Content "$live\built.txt" (Split-Path $pages -Leaf) }
     Write-Host ("Built in {0:n1} s" -f $sw.Elapsed.TotalSeconds)
 }
 if ($BuildOnly) { exit 0 }
@@ -77,6 +79,7 @@ for ($i = 0; $i -lt 40; $i++) {
     try { Copy-Item target\debug\inputforge.exe target\debug\inputforge.dev.exe -Force -ErrorAction Stop; break }
     catch { if ($i -eq 39) { throw }; Start-Sleep -Milliseconds 250 }
 }
+Copy-Item "$live\built.txt" "$live\running.txt" -Force -ErrorAction SilentlyContinue
 # Through Explorer: started from a packaged app (an editor, Claude), Windows
 # would give it that app's private copy of %LOCALAPPDATA%, not the real data.
 Start-Process explorer.exe -ArgumentList "`"$(Resolve-Path target\debug\inputforge.dev.exe)`""

@@ -88,7 +88,17 @@ export struct HeadStat { kind: int, pre: string, num: string, post: string }
 /// (0–1), whether it's today, and the time played ("2.5 h").
 export struct WeekDay { name: string, part: float, today: bool, time: string }
 export struct PickRow { id: string, name: string, sub: string, logo: image, best: bool, installed: bool }
+/// A copy of a game in the "Edit play time" window: its store, the time in
+/// the fields, and what was counted ("" while the user hasn't changed it).
+export struct TimeRow { id: string, name: string, logo: image, hours: string, minutes: string, counted: string }
+/// One of the signed-in account's numbers on a game's page: its name, the
+/// number, a line under it, and the number's colour.
+export struct GameStat { label: string, value: string, note: string, tint: color }
 export struct EmFolder { title: string, sub: string }
+/// A disk or folder to search for games; full: how much of it is used (0 to 1).
+export struct DeepDrive { name: string, note: string, full: float, folder: bool, on: bool }
+/// kind 0: a heading, 1: a game found, 2: a folder of console games.
+export struct DeepRow { kind: int, name: string, path: string, tag: string, on: bool, has-icon: bool, icon: image }
 /// A game found online. pre, mid, post: its name around what was typed (lit).
 export struct FindHit { name: string, year: string, cover: image, has-cover: bool, owned: bool, owned-id: string, meta: string, pre: string, mid: string, post: string }
 export struct StoreRow { name: string, note: string, exe: bool, letter: string, tint: color }
@@ -120,6 +130,7 @@ export global State {
     // What a backup takes (the clipboard history's pictures can be large).
     in-out property <bool> backup-profiles: true;
     in-out property <bool> backup-library: true;
+    in-out property <bool> backup-boards: true;
     in-out property <bool> backup-clips;
     // 0 English, 1 Arabic.
     in property <int> set-language;
@@ -512,8 +523,19 @@ export global State {
     in property <string> gd-size;
     in property <[LinkRow]> gd-links;
     in property <bool> gd-fetching;
+    // The signed-in account's statistics: 0 none, 1 a key is needed, 2
+    // waiting, 3 shown, 4 only why there are none; can: asking again works.
+    in property <int> gd-acc;
+    in property <bool> gd-acc-busy;
+    in property <bool> gd-acc-can;
+    in property <string> gd-acc-name;
+    in property <string> gd-acc-note;
+    in property <[GameStat]> gd-acc-rows;
+    in property <bool> gd-acc-offer;
     // The edit window for a game's details.
     in-out property <string> ge-name;
+    in property <[TimeRow]> gt-rows;
+    in property <bool> gt-ok: true;
     in-out property <string> ge-developer;
     in-out property <string> ge-publisher;
     in-out property <string> ge-release;
@@ -533,6 +555,18 @@ export global State {
     in property <[CollRow]> cd-rows;
     in-out property <string> cd-new;
     // The emulators window: game folders, the emulators found, and a folder being set up.
+    // Searching the disks: 0 where to look, 1 what's found.
+    in property <int> dp-step;
+    in property <[DeepDrive]> dp-roots;
+    in property <bool> dp-can;
+    in property <bool> dp-busy;
+    in property <bool> dp-adding;
+    in property <string> dp-head;
+    in property <string> dp-at;
+    in property <[DeepRow]> dp-rows;
+    in property <int> dp-games;
+    in property <int> dp-on;
+    in property <bool> dp-all;
     in property <[EmFolder]> em-folders;
     in property <[string]> em-found;
     in property <bool> em-looking;
@@ -625,6 +659,9 @@ export global State {
     /// The user's IGDB key (a Twitch app's Client ID and Client Secret).
     in-out property <string> set-igdb-id;
     in-out property <string> set-igdb-secret;
+    /// Their HenrikDev key (VALORANT statistics).
+    in-out property <string> set-henrik;
+    in property <bool> set-val-rank;
     in property <string> gd-error;
     // Its backgrounds taking turns, and each one flipped and blurred under the page.
     in property <[image]> gd-slides;
@@ -821,6 +858,15 @@ export global Api {
     // its pictures straight away.
     callback game-edit-open();
     callback game-edit-save();
+    // Its play time: the window, a field typed in (its row, 0 hours or
+    // 1 minutes), back to what was counted, and saving.
+    callback game-acc-rank();
+    callback game-acc-site();
+    callback game-acc-refresh();
+    callback game-time-open();
+    callback game-time-typed(int, int, string);
+    callback game-time-back(int);
+    callback game-time-save();
     callback game-full();
     callback game-link(string);
     callback game-pictures-open();
@@ -830,6 +876,7 @@ export global Api {
     callback game-hide-store(string);
     callback clear-library();
     callback set-igdb(string, string);
+    callback set-henrik(string);
     callback game-link-exe(string);
     callback game-unlink(string);
     callback game-folder(string);
@@ -856,6 +903,15 @@ export global Api {
     callback ag-add();
     callback ag-open(string);
     callback ag-restart();
+    callback deep-open();
+    callback deep-root(int);
+    callback deep-folder();
+    callback deep-start();
+    callback deep-stop();
+    callback deep-again();
+    callback deep-row(int);
+    callback deep-all(bool);
+    callback deep-add();
     callback emu-open();
     callback emu-add();
     callback emu-remove(int);

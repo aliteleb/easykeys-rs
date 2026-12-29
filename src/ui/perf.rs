@@ -17,7 +17,7 @@ struct Frames {
     done: Vec<(Instant, Duration)>,
 }
 
-fn stats(f: &[(Instant, Duration)]) -> String {
+pub fn stats(f: &[(Instant, Duration)]) -> String {
     if f.is_empty() {
         return "no frames".into();
     }
@@ -263,9 +263,39 @@ pub fn watch() {
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
         let done = std::mem::take(&mut frames.borrow_mut().done);
-        if done.len() >= 20 {
+        // INPUTFORGE_FRAMES: those of a page standing still too.
+        if done.len() >= 20 || (!done.is_empty() && std::env::var_os("INPUTFORGE_FRAMES").is_some()) {
             with(move |u| crate::log::info(&format!("frames on {}: {}", u.page, stats(&done))));
         }
     });
     std::mem::forget(timer);
+}
+
+/// The same for another window: development builds log how long its frames
+/// take while it's drawing. The timer stops when let go.
+pub fn note(w: &slint::Window, name: &'static str) -> Option<slint::Timer> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let frames = Rc::new(RefCell::new(Frames::default()));
+    let f = frames.clone();
+    w.set_rendering_notifier(move |state, _| match state {
+        slint::RenderingState::BeforeRendering => f.borrow_mut().start = Some(Instant::now()),
+        slint::RenderingState::AfterRendering => {
+            let mut f = f.borrow_mut();
+            if let Some(s) = f.start.take() {
+                f.done.push((s, s.elapsed()));
+            }
+        }
+        _ => {}
+    })
+    .ok()?;
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
+        let done = std::mem::take(&mut frames.borrow_mut().done);
+        if done.len() >= 20 {
+            crate::log::info(&format!("frames on {name}: {}", stats(&done)));
+        }
+    });
+    Some(timer)
 }
