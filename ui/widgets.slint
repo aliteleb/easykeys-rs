@@ -84,6 +84,8 @@ export component DeleteBtn inherits HorizontalLayout {
     in property <string> text: @tr("Delete");
     in property <bool> small;
     callback confirmed;
+    /// Clicked once: it waits for the second click.
+    out property <bool> asking: armed;
     property <bool> armed;
     // It never gets narrower while it asks: the second click would miss it.
     property <length> was;

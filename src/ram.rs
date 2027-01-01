@@ -54,7 +54,7 @@ pub fn start() {
             // Now, and every hour: anything that piles up shows in the log.
             if n.is_multiple_of(180) {
                 let ((own, ram), (used, held)) = (crate::monitor::own_memory(), heaps());
-                crate::log::info(&format!("memory: {} MB, {} in RAM; small pieces {} of {} MB; the last minutes {:.0} MB", own / MB, ram / MB, used / MB, held / MB, crate::recorder::state().held_mb));
+                crate::log::info(&format!("memory: {} MB, {} in RAM; small pieces {} of {} MB; the last minutes {:.0} MB; screen captures {}", own / MB, ram / MB, used / MB, held / MB, crate::recorder::state().held_mb, crate::recorder::captures()));
             }
             n += 1;
             std::thread::sleep(Duration::from_secs(20));

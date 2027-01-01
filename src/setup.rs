@@ -299,6 +299,7 @@ fn remove(dir: &Path, data: bool, report: &dyn Fn(f32, &str)) -> Result<(), Stri
     report(0.8, &crate::i18n::tr("Removing InputForge from Windows"));
     reg_delete();
     board_files(None);
+    crate::locks::explorer::menu(false);
     // This exe is in that folder: it goes once this window closes.
     let what = if data { format!("rmdir /s /q \"{}\"", dir.display()) } else { format!("del /f /q \"{}\" \"{}\"", dir.join(EXE).display(), dir.join("inputforge.log").display()) };
     let _ = Command::new("cmd.exe").args(["/c", &format!("ping 127.0.0.1 -n 3 >nul & {what}")]).creation_flags(NO_WINDOW | 0x0000_0008).spawn();

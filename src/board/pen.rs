@@ -23,14 +23,40 @@ pub fn install(hwnd: isize) {
     unsafe {
         let h = HWND(hwnd as _);
         let _ = SetWindowSubclass(h, Some(proc_), 0x9E7, 0);
-        // Files dropped on it, the old way: InputForge often runs as
-        // administrator, and only this way can Explorer still give it files.
+        take_drops(h);
+    }
+}
+
+/// Files can be dropped on the window, the old way (WM_DROPFILES): InputForge
+/// often runs as administrator, and only so can Explorer still give it files.
+pub fn take_drops(h: HWND) {
+    unsafe {
         let _ = windows::Win32::System::Ole::RevokeDragDrop(h);
         for m in [WM_DROPFILES, WM_COPYDATA, WM_COPYGLOBALDATA] {
             let _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
         }
         windows::Win32::UI::Shell::DragAcceptFiles(h, true);
     }
+}
+
+/// What a WM_DROPFILES brought, and where on the window.
+pub fn dropped(wp: WPARAM) -> (Vec<std::path::PathBuf>, windows::Win32::Foundation::POINT) {
+    use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, DragQueryPoint, HDROP};
+    let drop = HDROP(wp.0 as _);
+    let mut paths = Vec::new();
+    let mut pt = windows::Win32::Foundation::POINT::default();
+    unsafe {
+        let n = DragQueryFileW(drop, u32::MAX, None);
+        for i in 0..n {
+            let len = DragQueryFileW(drop, i, None) as usize;
+            let mut buf = vec![0u16; len + 1];
+            DragQueryFileW(drop, i, Some(&mut buf));
+            paths.push(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])));
+        }
+        let _ = DragQueryPoint(drop, &mut pt);
+        DragFinish(drop);
+    }
+    (paths, pt)
 }
 
 /// The pen is on the screen (the last pointer was a pen).
@@ -71,21 +97,7 @@ unsafe extern "system" fn proc_(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: 
         }
         WM_POINTERLEAVE => ERASER.store(false, Ordering::Relaxed),
         WM_DROPFILES => {
-            use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, DragQueryPoint, HDROP};
-            let drop = HDROP(wp.0 as _);
-            let mut paths = Vec::new();
-            let mut pt = windows::Win32::Foundation::POINT::default();
-            unsafe {
-                let n = DragQueryFileW(drop, u32::MAX, None);
-                for i in 0..n {
-                    let len = DragQueryFileW(drop, i, None) as usize;
-                    let mut buf = vec![0u16; len + 1];
-                    DragQueryFileW(drop, i, Some(&mut buf));
-                    paths.push(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])));
-                }
-                let _ = DragQueryPoint(drop, &mut pt);
-                DragFinish(drop);
-            }
+            let (paths, pt) = dropped(wp);
             crate::ui::board::files_dropped(paths, pt.x as f32, pt.y as f32);
             return LRESULT(0);
         }

@@ -580,7 +580,7 @@ fn host(pid: u32) -> Option<(u32, String)> {
     None
 }
 
-fn started(pid: u32) -> Option<u64> {
+pub(crate) fn started(pid: u32) -> Option<u64> {
     use windows::Win32::Foundation::{CloseHandle, FILETIME};
     use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
     unsafe {
@@ -603,7 +603,7 @@ struct Tree {
 
 static TREE: LazyLock<Mutex<Tree>> = LazyLock::new(Default::default);
 
-fn processes() -> HashMap<u32, u32> {
+pub(crate) fn processes() -> HashMap<u32, u32> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::*;
     let mut all = HashMap::new();
@@ -621,7 +621,7 @@ fn processes() -> HashMap<u32, u32> {
 }
 
 /// The process that started `pid`, if it's still the same one.
-fn parent(pid: u32) -> Option<u32> {
+pub(crate) fn parent(pid: u32) -> Option<u32> {
     let mut t = TREE.lock().unwrap();
     if let Some(p) = t.checked.get(&pid) {
         return *p;
@@ -676,7 +676,7 @@ fn store_name(pid: u32) -> Option<String> {
 }
 
 /// What to call the program at `path`: a game's own name, or what it calls itself.
-fn name_of(pid: u32, path: &str) -> String {
+pub(crate) fn name_of(pid: u32, path: &str) -> String {
     let low = path.to_lowercase();
     if crate::library::db_path().exists()
         && let Some(g) = crate::library::games().iter().find(|g| g.listed() && g.exe.to_lowercase() == low)

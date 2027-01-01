@@ -258,6 +258,9 @@ export global State {
     in property <int> clip-days;
     in property <string> clip-skip;
     in property <bool> topmost-border;
+    in property <bool> who-menu;
+    // It's in Windows 11's own menu, not only under "Show more options".
+    in property <bool> who-menu-top;
     // A search box has the keyboard (keys then don't light shortcuts).
     in-out property <bool> typing;
     // Scroll the page so this point (window y) is in the middle.

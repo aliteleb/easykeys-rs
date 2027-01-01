@@ -102,6 +102,29 @@ pub struct Screen {
     pace: Arc<AtomicU32>,
 }
 
+/// Captures going on (for the log: one that nobody takes pictures from fills
+/// the memory).
+static RUNNING: AtomicU32 = AtomicU32::new(0);
+
+pub fn running() -> u32 {
+    RUNNING.load(Relaxed)
+}
+
+struct Counted;
+
+impl Counted {
+    fn new() -> Counted {
+        RUNNING.fetch_add(1, Relaxed);
+        Counted
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        RUNNING.fetch_sub(1, Relaxed);
+    }
+}
+
 impl Drop for Screen {
     fn drop(&mut self) {
         self.stop.store(true, Relaxed);
@@ -137,6 +160,7 @@ impl Screen {
         let s = Screen { quality, monitor, stop: Arc::new(AtomicBool::new(false)), key: Arc::new(AtomicBool::new(false)), pace: Arc::new(AtomicU32::new(quality.fps)) };
         let (stop, key, pace) = (s.stop.clone(), s.key.clone(), s.pace.clone());
         let _ = std::thread::Builder::new().name("screen recorder".into()).spawn(move || {
+            let _counted = Counted::new();
             super::files::start();
             let mut tries = 0;
             let mut any = false;
@@ -867,6 +891,39 @@ mod tests {
         };
         let each = crate::ram::tests::stays("a picture of the video", 2400, &mut one);
         assert!(each < 20.0, "{each} bytes");
+    }
+
+    /// One long capture, its pictures thrown away at once: what each part of
+    /// Windows' work leaves in memory while it goes on.
+    #[test]
+    #[ignore = "captures the screen for most of a minute, in memory"]
+    fn a_long_capture_stays_small() {
+        let clock = Clock::new();
+        let q = Quality { lines: 1080, fps: 60, level: 1, pointer: true };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let s = Screen::start(q, main_screen(), clock, tx);
+        let used = || crate::ram::heaps().0 as f64 / 1_048_576.0;
+        let (mut first, mut bytes, mut got, mut grew) = (0.0, 0, 0, 0.0);
+        let began = Instant::now();
+        for n in 0..6 {
+            while began.elapsed() < Duration::from_secs(5 + n * 9) {
+                // A whole picture each time: as much as a game gives.
+                s.whole_picture();
+                while let Ok(o) = rx.try_recv() {
+                    if let Out::Picture(p) = o {
+                        (got, bytes) = (got + 1, bytes + p.data.len());
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            if n == 0 {
+                (first, got, bytes) = (used(), 0, 0);
+            }
+            grew = used() - first;
+            println!("{:2} s: {grew:+.1} MB in memory; {got} pictures, {:.1} MB", n * 9, bytes as f64 / 1_048_576.0);
+        }
+        drop(s);
+        assert!(grew < 4.0, "{grew:.1} MB stay");
     }
 
     /// The same with the screen captured (in memory only) for a moment.

@@ -14,6 +14,7 @@ mod screen;
 pub mod shelf;
 
 pub use engine::{is_writing, levels, state};
+pub use screen::running as captures;
 use engine::{Cmd, Kept, Note};
 use mix::{Save, What};
 use screen::Quality;

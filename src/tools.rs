@@ -10,7 +10,7 @@ use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTE
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The tools, as (step name, built-in command name).
-pub const TOOLS: [(&str, &str); 15] = [
+pub const TOOLS: [(&str, &str); 16] = [
     ("Guide", "Shortcut Guide"),
     ("TopMost", "Always On Top"),
     ("Awake", "Keep Awake"),
@@ -26,6 +26,7 @@ pub const TOOLS: [(&str, &str); 15] = [
     ("SaveLast", "Save Last Minutes"),
     ("Mixer", "Volume Mixer"),
     ("Board", "Whiteboard"),
+    ("Who", "Who Uses This File"),
 ];
 
 pub fn run(name: &str, arg: &str) {
@@ -48,6 +49,7 @@ pub fn run(name: &str, arg: &str) {
         "SaveLast" => crate::recorder::save_last(),
         "Mixer" => crate::ui::mixer::toggle(),
         "Board" => crate::ui::board::toggle(),
+        "Who" => crate::ui::locks::toggle(),
         _ => crate::log::warn(&format!("unknown tool {name}")),
     }
 }

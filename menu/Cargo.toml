@@ -1,0 +1,24 @@
+# The line in Windows 11's own right-click menu: a small DLL that Windows
+# loads by itself (not into InputForge, and not into Explorer).
+[package]
+name = "inputforge-menu"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Not a part of InputForge's own build.
+[workspace]

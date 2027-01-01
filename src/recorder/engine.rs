@@ -233,6 +233,12 @@ fn run(rx: Receiver<Cmd>, report: fn(Note)) {
     let mut away = false;
     loop {
         let idle = ring.is_none() && rec.is_none();
+        if idle {
+            // Let go before the wait, which lasts until the next order: a screen
+            // left open goes on sending pictures that nobody takes, and fills
+            // the memory for as long as the app runs.
+            (pc, mic, screen) = (None, None, None);
+        }
         let wait = Duration::from_millis(if away { 500 } else { 15 });
         let cmd = if idle {
             match rx.recv() {
@@ -487,4 +493,89 @@ fn save_last(all: Vec<super::mix::Second>, at: u64, reel: Vec<Packet>, mut s: Sa
             Err(e) => report(Note::Failed(e)),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static NOTES: Mutex<Vec<Note>> = Mutex::new(Vec::new());
+
+    /// For real, into a folder of its own that goes at the end: the screen and
+    /// the computer's sound, without the microphone.
+    fn save(folder: &std::path::Path) -> Save {
+        let q = Quality { lines: 1080, fps: 60, level: 1, pointer: true };
+        Save { what: What::Computer, split: false, format: 1, quality: 1, folder: folder.into(), screen: Some(q), inside: true, own: false }
+    }
+
+    fn used() -> f64 {
+        crate::ram::heaps().0 as f64 / 1_048_576.0
+    }
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let d = std::env::temp_dir().join(format!("inputforge-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            Folder(d)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn stop(tx: &Sender<Cmd>) {
+        let (d, closed) = channel();
+        tx.send(Cmd::Stop(Some(d))).unwrap();
+        closed.recv_timeout(Duration::from_secs(10)).expect("its file is closed");
+    }
+
+    /// Once a recording ends, the screen and the sound are let go: nothing is
+    /// captured any more, and nothing piles up. Twice, as it's used.
+    #[test]
+    #[ignore = "records the screen for a few seconds"]
+    fn nothing_goes_on_after_a_recording() {
+        let f = Folder::new("after");
+        let tx = start(|n| NOTES.lock().unwrap().push(n));
+        for n in 1..=2 {
+            tx.send(Cmd::Start(save(&f.0), format!("try {n}"))).unwrap();
+            std::thread::sleep(Duration::from_secs(4));
+            assert_eq!(screen::running(), 1);
+            stop(&tx);
+            std::thread::sleep(Duration::from_millis(1500));
+            let (left, before) = (screen::running(), used());
+            std::thread::sleep(Duration::from_secs(8));
+            println!("{n}: captures going on {left}; {:+.2} MB in 8 s after it", used() - before);
+        }
+        let saved: Vec<f64> = NOTES.lock().unwrap().iter().filter_map(|n| if let Note::Saved { secs, .. } = n { Some(*secs) } else { None }).collect();
+        println!("saved: {saved:.1?} s");
+        assert!(saved.len() == 2 && saved.iter().all(|s| (3.0..6.0).contains(s)));
+        assert_eq!(screen::running(), 0, "the screen is still captured");
+    }
+
+    /// What's in memory while a recording goes on, and its file's size.
+    /// (TENS: how many times ten seconds.)
+    #[test]
+    #[ignore = "records the screen for most of a minute"]
+    fn a_recording_stays_small_in_memory() {
+        let f = Folder::new("during");
+        let tx = start(|_| {});
+        tx.send(Cmd::Start(save(&f.0), "try".into())).unwrap();
+        std::thread::sleep(Duration::from_secs(8));
+        let size = || std::fs::read_dir(&f.0).unwrap().flatten().map(|e| std::fs::metadata(e.path()).map_or(0, |m| m.len())).sum::<u64>() as f64 / 1_048_576.0;
+        let (first, was) = (used(), size());
+        let tens = std::env::var("TENS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+        for s in 1..=tens {
+            std::thread::sleep(Duration::from_secs(10));
+            println!("{:2} s: {:+.1} MB in memory, {:+.1} MB in the file", s * 10, used() - first, size() - was);
+        }
+        let grew = used() - first;
+        stop(&tx);
+        println!("closed: {:+.1} MB in memory, the file {:.1} MB", used() - first, size());
+        assert!(grew < 6.0 + size() / 10.0, "{grew:.1} MB stayed");
+    }
 }

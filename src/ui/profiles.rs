@@ -452,6 +452,7 @@ pub fn tool_icon(icons: &super::Icons<'_>, name: &str) -> SharedString {
         "Save Last Minutes" => icons.get_history(),
         "Volume Mixer" => icons.get_volume(),
         "Whiteboard" => icons.get_draw(),
+        "Who Uses This File" => icons.get_lock(),
         _ => icons.get_mic_off(),
     }
 }

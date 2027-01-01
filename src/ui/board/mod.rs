@@ -268,7 +268,7 @@ fn tell_windows(hwnd: isize) {
 }
 
 /// The thin edge of the clipboard history's window.
-fn edge(hwnd: isize) {
+pub(super) fn edge(hwnd: isize) {
     use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute};
     let (r, g, b) = crate::overlay::look().line;
     let edge = (b as u32 + 0x18) << 16 | (g as u32 + 0x18) << 8 | (r as u32 + 0x18);

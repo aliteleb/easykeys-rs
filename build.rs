@@ -1,4 +1,24 @@
+/// The small DLL for Windows 11's right-click menu (menu/), on its own: it's
+/// put into InputForge (src/locks/win11.rs), which takes it out where needed.
+fn menu_dll() {
+    for f in ["menu/src", "menu/Cargo.toml", "menu/Cargo.lock"] {
+        println!("cargo:rerun-if-changed={f}");
+    }
+    let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let target = root.join("target").join("menu");
+    let out = std::process::Command::new(std::env::var_os("CARGO").unwrap())
+        .args(["build", "--release", "--locked", "--lib", "--target-dir"])
+        .arg(&target)
+        .current_dir(root.join("menu"))
+        .output()
+        .expect("cargo for menu/");
+    assert!(out.status.success(), "menu/: {}", String::from_utf8_lossy(&out.stderr));
+    let to = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("inputforge_menu.dll");
+    std::fs::copy(target.join("release").join("inputforge_menu.dll"), to).unwrap();
+}
+
 fn main() {
+    menu_dll();
     // A development build reads the pages when it starts, from a copy of
     // ui, lang and assets that scripts/dev.ps1 makes for it.
     println!("cargo:rerun-if-env-changed=INPUTFORGE_PAGES");

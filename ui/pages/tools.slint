@@ -153,7 +153,8 @@ export component ToolsPage inherits Page {
                         { icon: Icons.monitor, tint: Theme.warn, title: @tr("Keep awake"), at: 4 },
                         { icon: Icons.mouse, tint: Theme.pink, title: @tr("Find my mouse"), at: 5 },
                         { icon: Icons.copy, tint: Theme.orange, title: @tr("Paste plain text"), at: 6 },
-                        { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen"), at: 8 }]: ToolTab {
+                        { icon: Icons.ocr, tint: Theme.ok, title: @tr("Copy text from screen"), at: 8 },
+                        { icon: Icons.lock, tint: Theme.accent, title: @tr("Who's using this file?"), at: 17 }]: ToolTab {
                         icon: t.icon;
                         tint: t.tint;
                         title: t.title;
@@ -383,6 +384,43 @@ export component ToolsPage inherits Page {
                         last: true;
                         title: @tr("Take it with you");
                         desc: @tr("Export the board, or only what's selected, as a picture, a PDF or a board file.");
+                    }
+                }
+            }
+        }
+        if root.sel == 17: VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 900px;
+            alignment: start;
+            ToolHead {
+                icon: Icons.lock;
+                tint: Theme.accent;
+                title: @tr("Who's using this file?");
+                desc: @tr("When Windows won't delete or move something, this finds the programs that keep it, and closes them for you.");
+                uses: State.tool-uses[17];
+                at: 17;
+                optional: true;
+                name: "Who Uses This File";
+                tray: 13;
+                tray-desc: @tr("One click asks about what's selected in the folder in front.");
+                run-text: @tr("Open now");
+            }
+            Rectangle { height: 10px; }
+            Card {
+                VerticalLayout {
+                    Option {
+                        title: @tr("In the right-click menu");
+                        desc: State.who-menu-top ? @tr("Right-click a file or a folder and choose \"Who's using this?\". If it isn't there yet, restart Windows once. For a disk it's under \"Show more options\".") : @tr("Right-click a file, a folder or a disk and choose \"Who's using this?\". On Windows 11 it's under \"Show more options\".");
+                        Toggle { on: State.who-menu; toggled(v) => { Api.pk-set("who-menu", v ? 1 : 0); } }
+                    }
+                    Option {
+                        title: @tr("By its shortcut");
+                        desc: @tr("Asks about what's selected in the folder in front, also while Windows says the file is in use.");
+                    }
+                    Option {
+                        last: true;
+                        title: @tr("As soon as it's free");
+                        desc: @tr("Delete it or move it by itself, the moment the last program lets go. What's deleted goes to the Recycle Bin.");
                     }
                 }
             }

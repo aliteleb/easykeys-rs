@@ -73,7 +73,7 @@ pub fn render(u: &mut Ui) {
     u.lists.pk_history.set(colors.iter().map(|c| slint::Color::from_rgb_u8(c.0, c.1, c.2)).collect());
     u.lists.pk_history_text.set(colors.iter().map(|c| crate::picker::format(fmt, *c).into()).collect());
     let (mic, pick) = (uses(u, "Mute Mic"), uses(u, "Pick Color"));
-    const NAMES: [&str; 17] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory", "Start or Stop Recording", "Save Last Minutes", "Volume Mixer", "Whiteboard"];
+    const NAMES: [&str; 18] = ["Pick Color", "Mute Mic", "Shortcut Guide", "Always On Top", "Keep Awake", "Find My Mouse", "Paste Plain Text", "Screenshot", "Copy Text From Screen", "Clipboard History", "Paste Previous Clip", "System Monitor", "Free Memory", "Start or Stop Recording", "Save Last Minutes", "Volume Mixer", "Whiteboard", "Who Uses This File"];
     let all: Vec<slint::SharedString> = NAMES.iter().map(|n| uses(u, n).into()).collect();
     u.lists.tool_uses.set(all);
     let chips: Vec<slint::ModelRc<super::ToolUse>> = NAMES.iter().map(|n| slint::ModelRc::new(slint::VecModel::from(chips(u, n)))).collect();
@@ -96,6 +96,7 @@ pub fn render(u: &mut Ui) {
     s.set_clip_days(crate::clips::KEEP_DAYS.iter().position(|d| *d == days).unwrap_or(2) as i32);
     s.set_clip_skip(st["ClipSkip"].as_str().unwrap_or("").into());
     s.set_topmost_border(st["TopMostBorder"].is_null() || truthy(&st["TopMostBorder"]));
+    s.set_who_menu(st["WhoMenu"].is_null() || truthy(&st["WhoMenu"]));
     let m = super::statsbar::cfg();
     s.set_mon_on(m.on);
     s.set_tray_on(slint::ModelRc::new(slint::VecModel::from(super::traytools::flags(u))));
@@ -211,10 +212,16 @@ pub fn wire(api: &Api) {
             "clip-days" => ("ClipKeepDays", json!(crate::clips::KEEP_DAYS[(v.max(0) as usize).min(6)])),
             "mix-level" => ("MixLevel", json!(v.clamp(0, 2))),
             "topmost-border" => ("TopMostBorder", json!(v != 0)),
+            "who-menu" => ("WhoMenu", json!(v != 0)),
             "awake-display" => ("AwakeDisplay", json!(v != 0)),
             _ => ("PickerNotify", json!(v != 0)),
         };
-        with(move |u| super::settings::set(u, key.into(), value));
+        with(move |u| {
+            super::settings::set(u, key.into(), value);
+            if key == "WhoMenu" {
+                std::thread::spawn(super::locks::menu);
+            }
+        });
     });
     api.on_clip_skip(|t| {
         let t = t.to_string();

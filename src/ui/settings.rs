@@ -65,6 +65,7 @@ pub fn wire(api: &Api) {
             crate::i18n::set(code);
             u.build_tray();
             set(u, "UiLanguage".into(), json!(name));
+            std::thread::spawn(super::locks::menu);
         })
     });
     api.on_upd_check(|| with(|u| check_now(u, true)));

@@ -5610,3 +5610,195 @@ msgstr "‏ما رسمته على \"{}\" لم يُحفظ بعد."
 
 msgid "Don't save"
 msgstr "‏عدم الحفظ"
+
+msgid ", "
+msgstr "‏، "
+
+msgid "A Windows service"
+msgstr "‏خدمة من خدمات ويندوز"
+
+msgid "A part of Windows. It mostly lets go by itself."
+msgstr "‏جزء من ويندوز، وغالبًا يتركه من تلقاء نفسه."
+
+msgid "Another one"
+msgstr "‏غيره"
+
+msgid "As soon as it's free"
+msgstr "‏فور تحرره"
+
+msgid "Asks about what's selected in the folder in front, also while Windows says the file is in use."
+msgstr "‏يسأل عن العنصر المحدد في المجلد المفتوح أمامك، حتى أثناء ظهور رسالة ويندوز بأن الملف قيد الاستخدام."
+
+msgid "By its shortcut"
+msgstr "‏بالاختصار"
+
+msgid "Choose a folder"
+msgstr "‏اختيار مجلد"
+
+msgid "Close all"
+msgstr "‏إغلاق الكل"
+
+msgid "Close folders"
+msgstr "‏إغلاق المجلدات"
+
+msgid "Delete it or move it by itself, the moment the last program lets go. What's deleted goes to the Recycle Bin."
+msgstr "‏يُحذف أو يُنقل تلقائيًا لحظة أن يتركه آخر برنامج. المحذوف يذهب إلى سلة المحذوفات."
+
+msgid "Delete when it's free"
+msgstr "‏الحذف فور تحرره"
+
+msgid "Disk {}"
+msgstr "‏القرص {}"
+
+msgid "Drop a file or a folder here"
+msgstr "‏أفلت ملفًا أو مجلدًا هنا"
+
+msgid "End it"
+msgstr "‏إنهاء"
+
+msgid "Enough"
+msgstr "‏يكفي"
+
+msgid "File Explorer"
+msgstr "‏مستكشف الملفات"
+
+msgid "Find the programs that keep the selected file or folder in use"
+msgstr "‏معرفة البرامج التي تستخدم الملف أو المجلد المحدد"
+
+msgid "In the right-click menu"
+msgstr "‏في قائمة النقر بالزر الأيمن"
+
+msgid "InputForge itself has it open"
+msgstr "‏InputForge نفسه يفتحه"
+
+msgid "It goes to the Recycle Bin once it's free. Keep this window open."
+msgstr "‏سيذهب إلى سلة المحذوفات فور تحرره. اترك هذه النافذة مفتوحة."
+
+msgid "It isn't there any more."
+msgstr "‏لم يعد موجودًا."
+
+msgid "It moves to {} once it's free. Keep this window open."
+msgstr "‏سيُنقل إلى {} فور تحرره. اترك هذه النافذة مفتوحة."
+
+msgid "It runs as administrator, and Windows wasn't allowed to close it."
+msgstr "‏يعمل بصلاحيات المسؤول، ولم يُسمح لويندوز بإغلاقه."
+
+msgid "It's in the Recycle Bin."
+msgstr "‏أصبح في سلة المحذوفات."
+
+msgid "Looking… {} files so far"
+msgstr "‏جارٍ البحث… فُحص {} ملف حتى الآن"
+
+msgid "Move it to"
+msgstr "‏نقله إلى"
+
+msgid "Move to…"
+msgstr "‏نقل إلى…"
+
+msgid "Move when it's free…"
+msgstr "‏النقل فور تحرره…"
+
+msgid "Moved to {}."
+msgstr "‏نُقل إلى {}."
+
+msgid "Nobody at first sight. Asking about each file: {} of {}"
+msgstr "‏لم يظهر أحد من النظرة الأولى. جارٍ السؤال عن كل ملف: {} من {}"
+
+msgid "Nobody is using anything on it."
+msgstr "‏لا يوجد برنامج يستخدم شيئًا عليه."
+
+msgid "Nobody is using it. You can delete or move it now."
+msgstr "‏لا يستخدمه أي برنامج. يمكنك حذفه أو نقله الآن."
+
+msgid "Nobody was found, but not every file was asked about."
+msgstr "‏لم يُعثر على برنامج، لكن لم يُسأل عن كل الملفات."
+
+msgid "Not closed yet: it may be asking you something."
+msgstr "‏لم يُغلق بعد: ربما يسألك عن شيء."
+
+msgid "One click asks about what's selected in the folder in front."
+msgstr "‏نقرة واحدة تسأل عن العنصر المحدد في المجلد المفتوح أمامك."
+
+msgid "One program is using it"
+msgstr "‏يستخدمه برنامج واحد"
+
+msgid "Open its folder"
+msgstr "‏فتح مكانه"
+
+msgid "Or right-click it in its folder and choose \"Who's using this?\"."
+msgstr "‏أو انقر عليه بالزر الأيمن في مجلده واختر «من يستخدم هذا؟»."
+
+msgid "Or select it in its folder and press {}."
+msgstr "‏أو حدده في مجلده واضغط {}."
+
+msgid "Restart it"
+msgstr "‏إعادة تشغيله"
+
+msgid "Right-click a file, a folder or a disk and choose \"Who's using this?\". On Windows 11 it's under \"Show more options\"."
+msgstr "‏انقر بالزر الأيمن على ملف أو مجلد أو قرص واختر «من يستخدم هذا؟». في ويندوز 11 تجده تحت «إظهار المزيد من الخيارات»."
+
+msgid "Runs in the background"
+msgstr "‏يعمل في الخلفية"
+
+msgid "Runs in the background, started from {}"
+msgstr "‏يعمل في الخلفية، بدأ من {}"
+
+msgid "Something still keeps it. Looking closer…"
+msgstr "‏ما زال شيء يستخدمه. جارٍ البحث بدقة أكبر…"
+
+msgid "The desktop and the folder windows"
+msgstr "‏سطح المكتب ونوافذ المجلدات"
+
+msgid "The desktop goes for a moment and comes back."
+msgstr "‏سيختفي سطح المكتب لحظة ثم يعود."
+
+msgid "The folder itself"
+msgstr "‏المجلد نفسه"
+
+msgid "Waiting for it to close…"
+msgstr "‏بانتظار أن يُغلق…"
+
+msgid "What isn't saved in it will be lost."
+msgstr "‏سيضيع ما لم يُحفظ فيه."
+
+msgid "When Windows won't delete or move something, this finds the programs that keep it, and closes them for you."
+msgstr "‏عندما يرفض ويندوز حذف شيء أو نقله، تعرّفك هذه الأداة على البرامج التي تستخدمه وتغلقها لك."
+
+msgid "Who's using this file?"
+msgstr "‏من يستخدم هذا الملف؟"
+
+msgid "Who's using this?"
+msgstr "‏من يستخدم هذا؟"
+
+msgid "Who Uses This File"
+msgstr "‏من يستخدم هذا الملف"
+
+msgid "Windows can't go on without it."
+msgstr "‏لا يستطيع ويندوز العمل من دونه."
+
+msgid "Windows didn't allow it."
+msgstr "‏لم يسمح ويندوز بذلك."
+
+msgid "Windows didn't let it be closed. It's protected."
+msgstr "‏لم يسمح ويندوز بإغلاقه لأنه محمي."
+
+msgid "Windows didn't let the service be stopped."
+msgstr "‏لم يسمح ويندوز بإيقاف الخدمة."
+
+msgid "Windows services"
+msgstr "‏خدمات ويندوز"
+
+msgid "Working…"
+msgstr "‏جارٍ التنفيذ…"
+
+msgid "and {} more"
+msgstr "‏+{} أخرى"
+
+msgid "{} files and folders"
+msgstr "‏ملفات ومجلدات: {}"
+
+msgid "{} programs are using it"
+msgstr "‏عدد البرامج التي تستخدمه: {}"
+
+msgid "Right-click a file or a folder and choose \"Who's using this?\". If it isn't there yet, restart Windows once. For a disk it's under \"Show more options\"."
+msgstr "‏انقر بالزر الأيمن على ملف أو مجلد واختر «من يستخدم هذا؟». إن لم يظهر بعد فأعد تشغيل ويندوز مرة واحدة. للأقراص تجده تحت «إظهار المزيد من الخيارات»."

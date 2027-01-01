@@ -236,3 +236,128 @@ fn part(from: &Path, to: &Path, kind: &Kind, a: i64, b: i64) -> windows::core::R
         w.Finalize()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::screen::{Out, Quality, Screen, main_screen};
+    use super::*;
+    use std::time::Duration;
+
+    /// A silent video made of a few pictures of the screen, `secs` long.
+    fn made(secs: f64) -> (std::path::PathBuf, u64) {
+        let some = pictures();
+        let path = std::env::temp_dir().join(format!("inputforge-play-{}.mp4", std::process::id()));
+        let mut m = Movie::new(&path, &some[0].kind, Some(160)).unwrap();
+        let end = (secs * RATE as f64) as u64;
+        for k in 0..end / (RATE as u64 / 60) {
+            m.picture(&some[if k % 240 == 0 { 0 } else { 1 + k as usize % 4 }], k * RATE as u64 / 60).unwrap();
+        }
+        m.sound(&vec![0i16; end as usize * 2]).unwrap();
+        m.finish(end).unwrap();
+        (path, end)
+    }
+
+    fn pictures() -> Vec<Packet> {
+        let q = Quality { lines: 1080, fps: 60, level: 1, pointer: true };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _s = Screen::start(q, main_screen(), super::super::capture::Clock::new(), tx);
+        let mut some: Vec<Packet> = Vec::new();
+        while some.len() < 5 {
+            match rx.recv_timeout(Duration::from_secs(8)).expect("a picture") {
+                Out::Picture(p) if p.key || !some.is_empty() => some.push(p),
+                Out::Picture(_) => {}
+                Out::Failed(e) => panic!("{e}"),
+            }
+        }
+        some
+    }
+
+    /// Three minutes of the screen and its sound go into a file, in pieces as
+    /// small as the recorder gives them: what's written leaves the memory.
+    /// (WHOLE: bigger pieces; SPEED: how many times faster than real.)
+    #[test]
+    #[ignore = "takes a few pictures of the screen"]
+    fn a_long_video_goes_to_the_file() {
+        let some = pictures();
+        let path = std::env::temp_dir().join(format!("inputforge-long-{}.mp4", std::process::id()));
+        let mut m = Movie::new(&path, &some[0].kind, Some(160)).unwrap();
+        let used = || crate::ram::heaps().0 as f64 / 1_048_576.0;
+        let size = || std::fs::metadata(&path).map_or(0, |m| m.len()) as f64 / 1_048_576.0;
+        let of = |m: &Movie, i| unsafe {
+            let mut s = MF_SINK_WRITER_STATISTICS { cb: size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
+            let _ = m.w.GetStatistics(i, &mut s);
+            format!("in {} done {} waiting {} KB", s.qwNumSamplesReceived, s.qwNumSamplesProcessed, s.dwByteCountQueued / 1024)
+        };
+        let speed: f64 = std::env::var("SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(12.0);
+        // 15 ms of sound at a time and 60 pictures a second, or half a second and 10.
+        let (piece, between) = if std::env::var_os("WHOLE").is_some() { (RATE as u64 / 2, RATE as u64 / 10) } else { (RATE as u64 * 15 / 1000, RATE as u64 / 60) };
+        let mut first = 0.0;
+        let (mut at, mut next, mut k, mut most, mut said) = (0u64, 0u64, 0usize, 0f64, 0u64);
+        let began = std::time::Instant::now();
+        while at < 180 * RATE as u64 {
+            while next < at + piece {
+                // A whole picture every 4 seconds, as the recorder asks for.
+                m.picture(&some[if k.is_multiple_of((4 * RATE as u64 / between) as usize) { 0 } else { 1 + k % 4 }], next).unwrap();
+                (next, k) = (next + between, k + 1);
+            }
+            m.sound(&vec![0i16; piece as usize * 2]).unwrap();
+            at += piece;
+            let due = Duration::from_secs_f64(at as f64 / RATE as f64 / speed);
+            std::thread::sleep(due.saturating_sub(began.elapsed()));
+            let secs = at / RATE as u64;
+            if secs / 20 > said {
+                said = secs / 20;
+                if said == 1 {
+                    first = used();
+                }
+                most = most.max(used() - first);
+                println!("{secs:3} s: {:+.1} MB in memory, {:.1} MB in the file; pictures {}; sound {}", used() - first, size(), of(&m, m.pictures), of(&m, m.sound.unwrap()));
+            }
+        }
+        m.finish(at).unwrap();
+        println!("closed: {:+.1} MB in memory, {:.1} MB in the file", used() - first, size());
+        let _ = std::fs::remove_file(&path);
+        assert!(most < 6.0, "{most:.1} MB waited in memory");
+    }
+
+    /// A silent video played inside InputForge: nothing stays while it plays,
+    /// while it's stopped, or once it's closed.
+    #[test]
+    #[ignore = "takes a few pictures of the screen, and plays them unseen"]
+    fn playing_a_video_leaves_nothing() {
+        use super::super::preview::Preview;
+        use super::super::shelf::{File, Take};
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let (path, _) = made(20.0);
+        let used = || crate::ram::heaps().0 as f64 / 1_048_576.0;
+        let mut after = Vec::new();
+        for n in 1..=3 {
+            let t = Take { name: "try".into(), files: vec![File { path: path.clone(), size: 1, time: 0 }] };
+            let p = Preview::open(&t).unwrap();
+            p.play();
+            let (mut got, mut first) = (0, 0.0);
+            for s in 0..3 {
+                for _ in 0..130 {
+                    got += p.picture().is_some() as usize;
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                if s == 0 {
+                    first = used();
+                }
+                if s == 1 {
+                    p.pause();
+                }
+            }
+            println!("{n}: {got} pictures, {:+.1} MB while it was open", used() - first);
+            p.close();
+            std::thread::sleep(Duration::from_millis(1500));
+            after.push(used());
+            println!("{n}: closed, {:.1} MB in all", used());
+        }
+        let _ = std::fs::remove_file(&path);
+        assert!(after[2] - after[1] < 2.0);
+    }
+}

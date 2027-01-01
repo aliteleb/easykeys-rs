@@ -22,6 +22,7 @@ pub(crate) mod profiles;
 mod recorder;
 mod dragout;
 mod lit;
+pub(crate) mod locks;
 mod perf;
 pub(crate) mod settings;
 mod tools;
@@ -323,6 +324,15 @@ fn take_shot() {
             let _ = u.win.show();
         });
         board::shot(out, &arg);
+        return;
+    }
+    if page == "locks" {
+        crate::i18n::set(if arabic { "ar" } else { "en" });
+        with(|u| {
+            u.win.window().set_position(slint::LogicalPosition::new(-4000.0, -4000.0));
+            let _ = u.win.show();
+        });
+        locks::shot(out, arg);
         return;
     }
     if page == "big" {
@@ -729,9 +739,21 @@ pub fn run(start_hidden: bool, file: Option<std::path::PathBuf>) -> ! {
     crate::events::set_sink(|e| {
         let _ = slint::invoke_from_event_loop(move || with(move |u| u.on_engine(e)));
     });
-    crate::single_instance::listen(|| {
+    let last = std::cell::Cell::new(None::<std::time::Instant>);
+    crate::single_instance::listen(move || {
+        // "Who's using this?" in a folder. With several files selected, one
+        // start may have brought another's too: that one comes with nothing.
+        let who = crate::locks::explorer::take();
+        if !who.is_empty() {
+            last.set(Some(std::time::Instant::now()));
+            let _ = slint::invoke_from_event_loop(move || locks::open_paths(who));
+            return;
+        }
         // A board opened from its folder, or only InputForge again.
         let files = crate::single_instance::take_files();
+        if files.is_empty() && last.get().is_some_and(|t| t.elapsed().as_secs() < 4) {
+            return;
+        }
         let _ = slint::invoke_from_event_loop(move || match files.into_iter().last() {
             Some(f) => board::open(Some(f)),
             None => with(|u| u.show()),
@@ -770,8 +792,12 @@ pub fn run(start_hidden: bool, file: Option<std::path::PathBuf>) -> ! {
         slint::Timer::single_shot(std::time::Duration::from_secs(4), || when_idle("mixer panel", || with(mixer::ready)));
         slint::Timer::single_shot(std::time::Duration::from_secs(6), || when_idle("whiteboard", || with(board::ready)));
     }
+    std::thread::spawn(locks::menu);
+    let who = crate::locks::explorer::take();
     if let Some(f) = file {
         slint::Timer::single_shot(std::time::Duration::ZERO, move || board::open(Some(f)));
+    } else if !who.is_empty() {
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || locks::open_paths(who));
     } else if !start_hidden {
         with(|u| u.show());
     }

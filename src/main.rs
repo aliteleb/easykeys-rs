@@ -12,6 +12,7 @@ mod gamepad;
 mod hardware;
 mod i18n;
 mod library;
+mod locks;
 mod log;
 mod mic;
 mod mixer;
@@ -273,6 +274,12 @@ fn main() {
     let second = cfg!(debug_assertions) && std::env::var_os("INPUTFORGE_SECOND").is_some();
     // A board opened from its folder.
     let board = args.iter().map(std::path::PathBuf::from).find(|p| board::store::is_board_file(p)).map(|p| std::path::absolute(&p).unwrap_or(p));
+    // "Who's using this?" in a folder's right-click menu: left for the copy
+    // that runs, or for this one once it does.
+    if let Some(i) = args.iter().position(|a| a == locks::explorer::WHO) {
+        let paths: Vec<_> = args[i + 1..].iter().map(|p| locks::explorer::clean(p)).collect();
+        locks::explorer::leave(&paths);
+    }
     if !second && single_instance::hand_off(board.as_deref()) {
         return;
     }

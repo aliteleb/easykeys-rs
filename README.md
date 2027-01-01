@@ -13,6 +13,7 @@ InputForge is a small, fast tray app written in Rust with a [Slint](https://slin
 - **Volume mixer** — the volume and mute of every app and sound device in a panel by the clock. Drag an app onto another device to play it there, or play it on several at once, kept together and each with its own volume. Turn a quiet one up to 300%, or let it keep an even level by itself: loud parts come down, quiet ones go up. The wheel over its icon changes the volume.
 - **Recorder** — one shortcut starts and stops a recording of the sound, or of the screen with its sound in one MP4 file. It can also keep the last 1 to 30 minutes in memory and save them when you ask. The result is copied right away, and a list lets you play, copy, cut, rename and clear recordings.
 - **Whiteboard** — an endless board in a small window: pens, shapes, lines that stay fastened, sticky notes, text, tables, charts and pictures, with ready templates and your latest designs beside it. Saved when you press Save; exports as PNG, JPG, PDF or a board file.
+- **Who's using this file?** — when Windows won't delete or move a file, a folder or a disk, it names the programs that keep it, without opening any of them. Right-click it, or press the shortcut while it's selected. (On Windows 11 the line is in the main menu when Windows is in developer mode, and otherwise under "Show more options": InputForge isn't signed.) Programs are asked to close first (so they can offer to save); the file can go to the Recycle Bin or move by itself the moment it's free.
 - **Light** — one ~40 MB exe, no runtime to install, starts in the tray.
 
 ---
@@ -265,11 +266,13 @@ src/
   mixer/             volumes, moving apps between devices, one app on several, past 100% and the automatic level
   recorder/          sound and screen recording, the last minutes in memory, the recordings folder
   board/             the whiteboard: items, drawing, templates, charts, its files (its window is in ui/board)
+  locks/             who uses a file: the search, closing programs, Windows' folders and their right-click menu
   overlay/           on-screen badges, screen border, notifications
   mic.rs             microphone mute, lock and level meter
   startup.rs         start with Windows (scheduled task), elevation
   ui/                the window: pages' logic (profiles, macros, mouse, settings)
 ui/                  Slint markup: app.slint, pages/, widgets, theme, icons, setup window
+menu/                the small DLL behind the line in Windows 11's own right-click menu (build.rs builds it)
 assets/app/          icon, manifest, resources
 scripts/             dev.ps1, package.ps1
 docs/                C# behaviour the port matches
